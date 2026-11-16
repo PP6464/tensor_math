@@ -141,7 +141,11 @@ mod gram_schmidt_tests {
         let result = gram_schmidt_f64(vectors.clone());
         assert!(matches!(result.unwrap_err(), TensorErrors::DeterminantZero));
 
-        let result2 = gram_schmidt_c64(vectors.map(Complex64::from));
+        let result2 = gram_schmidt_c64(
+            vectors
+                .map(Complex64::from)
+                .map(|x| Complex64 { re: x.re, im: x.re }),
+        );
         assert!(matches!(
             result2.unwrap_err(),
             TensorErrors::DeterminantZero
@@ -159,10 +163,11 @@ mod gram_schmidt_tests {
             .mat_mul_mt(orthogonal_vectors.clone())
             .unwrap();
         let id = identity::<f64>(3);
-        println!("Dot product:\n{:?}", dot_product);
         assert!(approx_eq!(Matrix<f64>, dot_product, id, epsilon = 1e-10));
 
-        let vectors_c64 = vectors.map(Complex64::from);
+        let vectors_c64 = vectors
+            .map(Complex64::from)
+            .map(|x| Complex64 { re: x.re, im: x.re });
         let orthogonal_vectors_c64 = gram_schmidt_c64(vectors_c64.clone()).unwrap();
         let dot_product_c64 = orthogonal_vectors_c64
             .clone()
