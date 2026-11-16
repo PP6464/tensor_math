@@ -80,6 +80,11 @@ path = "benches/math/transformation_rank.rs"
 harness = false
 
 [[bench]]
+name = "gram_schmidt"
+path = "benches/math/gram_schmidt.rs"
+harness = false
+
+[[bench]]
 name = "clip"
 path = "benches/utilities/clip.rs"
 harness = false
