@@ -252,11 +252,11 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(self.mat_mul_unchecked_mt(other))
+        Ok(unsafe { self.mat_mul_unchecked_mt(other) })
     }
 
     /// Does matrix multiplication on multiple threads without validity checking.
-    pub fn mat_mul_unchecked_mt(self, other: Matrix<T>) -> Matrix<T>
+    pub(crate) unsafe fn mat_mul_unchecked_mt(self, other: Matrix<T>) -> Matrix<T>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
     {
