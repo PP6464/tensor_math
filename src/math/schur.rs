@@ -6,6 +6,9 @@ use crate::{
     utilities::matrix::identity,
 };
 
+pub(crate) const EIGENVALUE_QR_DEFLATION_TOLERANCE: f64 = 1e-15;
+pub(crate) const MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION: usize = 30;
+
 impl Matrix<Complex64> {
     /// Returns the Schur decomposition for a given matrix A.,
     /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
@@ -27,7 +30,7 @@ impl Matrix<Complex64> {
         // The leading m-by-m Hessenberg block is active; trailing eigenvalues are converged.
         while m > 1 {
             // A negligible subdiagonal isolates the final eigenvalue of the active block.
-            if t[(m - 1, m - 2)].abs() < 1e-15 {
+            if t[(m - 1, m - 2)].abs() < EIGENVALUE_QR_DEFLATION_TOLERANCE {
                 t[(m - 1, m - 2)] = Complex64::ZERO;
                 m -= 1;
                 iters_since_deflation = 0;
@@ -35,7 +38,7 @@ impl Matrix<Complex64> {
             }
 
             // Fail if we have not converged
-            if iters_since_deflation >= 30 {
+            if iters_since_deflation >= MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION {
                 return Err(TensorErrors::SchurDecompositionDidNotConverge);
             }
 

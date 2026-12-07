@@ -10,6 +10,8 @@ use rand::distr::Distribution;
 use std::f64::consts::PI;
 use std::ops::Add;
 
+const GAUSSIAN_SAMPLE_INTERVALS: usize = 1000;
+
 /// Creates a tensor of values of the Gaussian pdf with a specified standard deviation.
 /// The shape of the result is also specified by the user. The mean is the centre value,
 /// but when tensors have an even number of elements in a certain axis, then the centre
@@ -116,7 +118,7 @@ pub fn gaussian_sample(
         return Err(TensorErrors::NonPositiveSigma(sigma));
     }
 
-    let step_size = (max - min) / 1e3;
+    let step_size = (max - min) / GAUSSIAN_SAMPLE_INTERVALS as f64;
 
     let mut res = Tensor::<f64>::from_shape(shape.clone());
 
@@ -125,8 +127,13 @@ pub fn gaussian_sample(
     }
 
     let dist = WeightedIndex::new(
-        (0..=1000)
-            .map(|x| f64::exp(-(x.to_f64().unwrap() - 500.0).powi(2)) / (2.0 * sigma.powi(2)))
+        (0..=GAUSSIAN_SAMPLE_INTERVALS)
+            .map(|x| {
+                f64::exp(
+                    -(x.to_f64().unwrap() - GAUSSIAN_SAMPLE_INTERVALS as f64 / 2.0).powi(2)
+                        / (2.0 * sigma.powi(2)),
+                )
+            })
             .collect::<Vec<f64>>(),
     )
     .unwrap();

@@ -6,6 +6,8 @@ use rayon::slice::ParallelSlice;
 use std::ops::{AddAssign, Mul};
 
 const PARALLEL_THRESHOLD: usize = 4096;
+const DOT_PRODUCT_PAR_CHUNK_SIZE: usize = 4096;
+const DOT_PRODUCT_UNROLL_FACTOR: usize = 4;
 
 /// This computes the dot product of two vectors of any type `T` that implements `Add` and `Mul`
 pub(crate) fn dot_vectors<T: AddAssign + Mul<Output = T> + Zero + Clone>(
@@ -13,20 +15,22 @@ pub(crate) fn dot_vectors<T: AddAssign + Mul<Output = T> + Zero + Clone>(
     vec2: &[T],
 ) -> T {
     // Use accumulators so that the compiler can optimise this when possible
-    let mut acc = [T::zero(), T::zero(), T::zero(), T::zero()];
+    let mut acc: [T; DOT_PRODUCT_UNROLL_FACTOR] = std::array::from_fn(|_| T::zero());
 
-    let chunks = vec1.len() / 4;
+    let chunks = vec1.len() / DOT_PRODUCT_UNROLL_FACTOR;
 
     for i in 0..chunks {
-        let base = i * 4;
-        acc[0] += vec1[base].clone() * vec2[base].clone();
-        acc[1] += vec1[base + 1].clone() * vec2[base + 1].clone();
-        acc[2] += vec1[base + 2].clone() * vec2[base + 2].clone();
-        acc[3] += vec1[base + 3].clone() * vec2[base + 3].clone();
+        let base = i * DOT_PRODUCT_UNROLL_FACTOR;
+        for (offset, accumulator) in acc.iter_mut().enumerate() {
+            *accumulator += vec1[base + offset].clone() * vec2[base + offset].clone();
+        }
     }
 
-    let mut total = acc[0].clone() + acc[1].clone() + acc[2].clone() + acc[3].clone();
-    for i in (chunks * 4)..vec1.len() {
+    let mut total = acc[0].clone();
+    for accumulator in &acc[1..] {
+        total = total + accumulator.clone();
+    }
+    for i in (chunks * DOT_PRODUCT_UNROLL_FACTOR)..vec1.len() {
         total += vec1[i].clone() * vec2[i].clone();
     }
     total
@@ -37,8 +41,8 @@ pub(crate) fn dot_vectors_mt<T: AddAssign + Mul<Output = T> + Zero + Clone + Sen
     vec1: &[T],
     vec2: &[T],
 ) -> T {
-    vec1.par_chunks(4096)
-        .zip(vec2.par_chunks(4096))
+    vec1.par_chunks(DOT_PRODUCT_PAR_CHUNK_SIZE)
+        .zip(vec2.par_chunks(DOT_PRODUCT_PAR_CHUNK_SIZE))
         .map(|(chunk1, chunk2)| dot_vectors(chunk1, chunk2))
         .reduce(|| T::zero(), |a, b| a + b)
 }

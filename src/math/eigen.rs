@@ -1,6 +1,9 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::math::polynomials::solve_quadratic;
+use crate::math::schur::{
+    EIGENVALUE_QR_DEFLATION_TOLERANCE, MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION,
+};
 use float_cmp::approx_eq;
 use num::complex::{Complex64, ComplexFloat};
 
@@ -45,7 +48,7 @@ impl Matrix<Complex64> {
 
         while m > 1 {
             // Check if we can deflate
-            if h[(m - 1, m - 2)].abs() < 1e-15 {
+            if h[(m - 1, m - 2)].abs() < EIGENVALUE_QR_DEFLATION_TOLERANCE {
                 buf[m - 1].write(h[(m - 1, m - 1)]);
                 m -= 1;
                 iters_since_deflation = 0;
@@ -53,7 +56,7 @@ impl Matrix<Complex64> {
             }
 
             // Fail if we have not converged
-            if iters_since_deflation >= 30 {
+            if iters_since_deflation >= MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION {
                 return Err(TensorErrors::EigenDecompositionDidNotConverge);
             }
 

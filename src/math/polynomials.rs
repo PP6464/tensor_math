@@ -60,6 +60,8 @@ pub fn solve_cubic(coefficients: &[Complex64; 4]) -> Result<Vec<Complex64>, Tens
     ])
 }
 
+const QUARTIC_BRANCH_MATCH_TOLERANCE: f64 = 2e-10;
+
 /// Solves a quartic. The coefficients are entered as a `&[Complex64; 5]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3, 4, 5\] would be 1 + 2x + 3x² + 4x³ + 5x⁴.
 pub fn solve_quartic(coefficients: &[Complex64; 5]) -> Result<Vec<Complex64>, TensorErrors> {
@@ -97,7 +99,7 @@ pub fn solve_quartic(coefficients: &[Complex64; 5]) -> Result<Vec<Complex64>, Te
                 y2 = yi_squared[2].sqrt() * (-1.0).powi(k);
 
                 if (y0 * y1 * y2 - (-b.powi(3) + 4.0 * a * b * c - 8.0 * a.powi(2) * d)).abs()
-                    < 2e-10
+                    < QUARTIC_BRANCH_MATCH_TOLERANCE
                 {
                     found = true;
                     break;
