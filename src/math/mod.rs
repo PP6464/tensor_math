@@ -19,3 +19,4 @@ pub mod sum;
 pub mod transformation_rank;
 mod fft_internals;
 pub mod gram_schmidt;
+pub mod schur;

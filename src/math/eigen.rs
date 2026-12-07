@@ -1,90 +1,25 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::math::polynomials::solve_quadratic;
+use float_cmp::approx_eq;
 use num::complex::{Complex64, ComplexFloat};
+
+const SCHUR_BACKSUBSTITUTION_TOLERANCE: f64 = 1e-14;
 
 impl Matrix<Complex64> {
     /// Returns the eigendecomposition for a matrix in the form `(values, vectors)`
-    /// where `values` is a vector of eigenvalues and `vectors` is a matrix where
-    /// the columns are the eigenvectors the matrix.
+    /// where `vectors` is an n-by-n matrix and column `i` is an eigenvector
+    /// corresponding to `values[i]`. Defective repeated eigenvalues may cause
+    /// columns to repeat an earlier eigenvector for that eigenvalue.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
     pub fn eigendecompose(self) -> Result<(Vec<Complex64>, Matrix<Complex64>), TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
+        let (q, h) = self.schur_decompose()?;
+        let eigenvalues = (0..h.rows)
+            .map(|i| unsafe { *h.get_unchecked((i, i)) })
+            .collect::<Vec<_>>();
 
-        if self.rows <= 1 {
-            return Ok((self.elements.clone(), self.clone()));
-        }
-
-        let ord = self.rows;
-        let (mut h, mut q) = self.upper_hessenberg()?;
-        let mut m = ord;
-        let mut iters_since_deflation = 0;
-
-        let mut eigenvalues = Vec::with_capacity(ord);
-        let buf = eigenvalues.spare_capacity_mut();
-
-        unsafe {
-            while m > 1 {
-                // Check if we can deflate
-                if h[(m - 1, m - 2)].abs() < 1e-15 {
-                    buf[m - 1].write(h[(m - 1, m - 1)]);
-                    m -= 1;
-                    iters_since_deflation = 0;
-                    continue;
-                }
-
-                // Fail if we have not converged
-                if iters_since_deflation >= 30 {
-                    return Err(TensorErrors::EigenDecompositionDidNotConverge);
-                }
-
-                iters_since_deflation += 1;
-
-                // Calculate the Wilkinson shift
-                let bottom_right_mat = h.slice_unchecked(m - 2..m, m - 2..m).clone_into_matrix();
-                let bottom_right = h[(m - 1, m - 1)];
-
-                let trace = bottom_right_mat.trace()?;
-
-                let roots = solve_quadratic(&[bottom_right_mat.det()?, -trace, Complex64::ONE])?;
-
-                let dist0 = (roots[0] - bottom_right).abs();
-                let dist1 = (roots[1] - bottom_right).abs();
-
-                let mut ws = roots[0];
-
-                if dist1 < dist0 {
-                    ws = roots[1]
-                }
-
-                // Shift the matrix and perform a QR decomposition
-                let mut shifted = h.slice_unchecked(0..m, 0..m).clone_into_matrix();
-                for i in 0..m {
-                    shifted[(i, i)] -= ws;
-                }
-                let (mut rs, reflectors) = shifted.householder_r();
-                reflectors.apply_right_unchecked(&mut rs);
-                for i in 0..m {
-                    rs[(i, i)] += ws;
-                }
-
-                h.slice_unchecked_mut(0..m, 0..m).set_all(&rs)?;
-                let mut slice_copy = q.slice_unchecked(0..ord, 0..m).clone_into_matrix();
-                reflectors.apply_right_unchecked(&mut slice_copy);
-                q.slice_unchecked_mut(0..ord, 0..m).set_all(&slice_copy)?;
-            }
-        }
-
-        // At this point we must have converged on all eigenvalues
-        buf[0].write(h[(0, 0)]);
-
-        unsafe {
-            eigenvalues.set_len(ord);
-        }
-
-        Ok((eigenvalues, q))
+        let eigenvectors = eigenvectors_from_schur_form(&h, &q, &eigenvalues)?;
+        Ok((eigenvalues, eigenvectors))
     }
 
     /// Returns the eigenvalues for a matrix.
@@ -144,11 +79,13 @@ impl Matrix<Complex64> {
                     shifted[(i, i)] -= ws;
                 }
                 let (mut rs, reflectors) = shifted.householder_r();
-                reflectors.apply_right_unchecked(&mut rs);
+                reflectors.apply_right_unchecked(rs.as_matrix_slice_mut());
                 for i in 0..m {
                     rs[(i, i)] += ws;
                 }
 
+                // We only need to update h[0:m, 0:m] as we only
+                // need the diagonal entries to be correct.
                 h.slice_unchecked_mut(0..m, 0..m).set_all(&rs)?;
             }
         }
@@ -164,10 +101,98 @@ impl Matrix<Complex64> {
     }
 }
 
+/// Constructs an `n`-by-`n` eigenvector matrix from the Schur form `h` and
+/// its unitary factor `q`, preserving the order of `eigenvalues` by column.
+/// If back-substitution shows that a repeated eigenvalue has no independent
+/// eigenvector for a column, that column reuses an earlier eigenvector for it.
+fn eigenvectors_from_schur_form(
+    h: &Matrix<Complex64>,
+    q: &Matrix<Complex64>,
+    eigenvalues: &[Complex64],
+) -> Result<Matrix<Complex64>, TensorErrors> {
+    let ord = eigenvalues.len();
+    let mut eigenvectors = Matrix::new(ord, ord, vec![Complex64::ZERO; ord * ord])?;
+
+    for (col, &eigenvalue) in eigenvalues.iter().enumerate() {
+        let mut schur_vector = vec![Complex64::ZERO; ord];
+        schur_vector[col] = Complex64::ONE;
+        let mut duplicate_from = None;
+
+        for row in (0..col).rev() {
+            let mut sum = Complex64::ZERO;
+            let mut sum_scale: f64 = 0.0;
+            for next_col in row + 1..=col {
+                let term = h[(row, next_col)] * schur_vector[next_col];
+                sum += term;
+                sum_scale += term.abs();
+            }
+            let denominator = h[(row, row)] - eigenvalue;
+            let denominator_scale = h[(row, row)].abs().max(eigenvalue.abs()).max(1.0);
+            if approx_eq!(
+                f64,
+                denominator.abs(),
+                0.0,
+                epsilon = SCHUR_BACKSUBSTITUTION_TOLERANCE * denominator_scale
+            ) {
+                if approx_eq!(
+                    f64,
+                    sum.abs(),
+                    0.0,
+                    epsilon = SCHUR_BACKSUBSTITUTION_TOLERANCE * sum_scale.max(1.0)
+                ) {
+                    continue;
+                }
+
+                duplicate_from = Some(
+                    (0..col)
+                        .rev()
+                        .find(|&previous_col| {
+                            approx_eq!(
+                                f64,
+                                (eigenvalues[previous_col] - eigenvalue).abs(),
+                                0.0,
+                                epsilon = SCHUR_BACKSUBSTITUTION_TOLERANCE * denominator_scale
+                            )
+                        })
+                        .unwrap_or(row),
+                );
+                break;
+            } else {
+                schur_vector[row] = -sum / denominator;
+            }
+        }
+
+        if let Some(previous_col) = duplicate_from {
+            for row in 0..ord {
+                eigenvectors[(row, col)] = eigenvectors[(row, previous_col)];
+            }
+            continue;
+        }
+
+        let norm = schur_vector
+            .iter()
+            .map(|value| value.norm_sqr())
+            .sum::<f64>()
+            .sqrt();
+
+        for row in 0..ord {
+            let mut value = Complex64::ZERO;
+            for schur_row in 0..ord {
+                value += q[(row, schur_row)] * schur_vector[schur_row];
+            }
+            eigenvectors[(row, col)] = value / norm;
+        }
+    }
+
+    Ok(eigenvectors)
+}
+
 impl Matrix<f64> {
     /// Returns the eigendecomposition for a matrix in the form `(values, vectors)`
-    /// where `values` is a vector of eigenvalues and `vectors` is a matrix where
-    /// the columns are the eigenvectors the matrix. The entries of both will be `Complex64`.
+    /// where `vectors` is an n-by-n matrix and column `i` is an eigenvector
+    /// corresponding to `values[i]`. Defective repeated eigenvalues may cause
+    /// columns to repeat an earlier eigenvector for that eigenvalue. The entries
+    /// of both will be `Complex64`.
     /// This fails if the matrix is not square.
     pub fn eigendecompose(self) -> Result<(Vec<Complex64>, Matrix<Complex64>), TensorErrors> {
         self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 })
@@ -276,6 +301,7 @@ mod eigen_tests {
                 ],
             )
             .unwrap(),
+            eye(2),
         ];
 
         for m in ms {
@@ -288,6 +314,9 @@ mod eigen_tests {
             }
 
             let ord = m.rows();
+            assert_eq!(vals.len(), ord);
+            assert_eq!(vecs.rows(), ord);
+            assert_eq!(vecs.cols(), ord);
 
             for i in 0..ord {
                 let vec = vecs.slice(0..ord, i..i + 1).unwrap();
@@ -300,6 +329,99 @@ mod eigen_tests {
                     epsilon = 1e-10
                 ));
             }
+        }
+    }
+
+    #[test]
+    fn eigendecompose_handles_nonsymmetric_non_orthogonal_f64_matrices() {
+        let m = Matrix::<f64>::new(2, 2, vec![-1.0, 2.0, -4.0, 5.0]).unwrap();
+        let (vals, vecs) = m.clone().eigendecompose().unwrap();
+        let complex_m = m.clone().map(Complex64::from);
+
+        assert_eigenvalues_match(
+            vals.clone(),
+            &[Complex64::new(1.0, 0.0), Complex64::new(3.0, 0.0)],
+        );
+        for i in 0..vals.len() {
+            let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
+            assert!(approx_eq!(
+                Matrix<Complex64>,
+                vec.clone() * vals[i],
+                complex_m.clone().mat_mul_mt(vec).unwrap(),
+                epsilon = 1e-10
+            ));
+        }
+    }
+
+    #[test]
+    fn eigendecompose_handles_nonsymmetric_non_orthogonal_complex_matrices() {
+        let m = Matrix::<Complex64>::new(
+            2,
+            2,
+            vec![
+                Complex64::new(-1.0, 5.0),
+                Complex64::new(2.0, -3.0),
+                Complex64::new(-4.0, 6.0),
+                Complex64::new(5.0, -4.0),
+            ],
+        )
+        .unwrap();
+        let (vals, vecs) = m.clone().eigendecompose().unwrap();
+
+        assert_eq!(vals.len(), 2);
+        assert_eq!(vecs.rows(), 2);
+        assert_eq!(vecs.cols(), 2);
+        assert_eigenvalues_match(
+            vals.clone(),
+            &[Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)],
+        );
+        for i in 0..vals.len() {
+            let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
+            assert!(approx_eq!(
+                Matrix<Complex64>,
+                vec.clone() * vals[i],
+                m.clone().mat_mul_mt(vec).unwrap(),
+                epsilon = 1e-10
+            ));
+        }
+    }
+
+    #[test]
+    fn eigendecompose_reuses_eigenvectors_for_defective_repeated_eigenvalues() {
+        let m = Matrix::<Complex64>::new(
+            2,
+            2,
+            vec![
+                Complex64::new(2.0, 1.0),
+                Complex64::new(3.0, -2.0),
+                Complex64::ZERO,
+                Complex64::new(2.0, 1.0),
+            ],
+        )
+        .unwrap();
+        let (vals, vecs) = m.clone().eigendecompose().unwrap();
+
+        assert_eigenvalues_match(
+            vals.clone(),
+            &[Complex64::new(2.0, 1.0), Complex64::new(2.0, 1.0)],
+        );
+        let first = vecs.slice(0..2, 0..1).unwrap().clone_into_matrix();
+        let second = vecs.slice(0..2, 1..2).unwrap().clone_into_matrix();
+        assert!(approx_eq!(
+            Matrix<Complex64>,
+            first.clone(),
+            second,
+            epsilon = 1e-10
+        ));
+
+        for i in 0..vals.len() {
+            let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
+            assert!(approx_eq!(
+                Matrix<Complex64>,
+                vec.clone() * vals[i],
+                m.clone().mat_mul_mt(vec).unwrap(),
+                epsilon = 1e-10
+            ));
         }
     }
 

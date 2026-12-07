@@ -62,6 +62,8 @@ pub enum TensorErrors {
     TensorEmpty { op: &'static str },
     #[error("Eigendecomposition did not converge")]
     EigenDecompositionDidNotConverge,
+    #[error("Schur decomposition did not converge")]
+    SchurDecompositionDidNotConverge,
     #[error("Row {row} out of bounds for operation {op}")]
     RowOutOfBounds { row: usize, op: &'static str },
     #[error("Negative value in reslicing new {0:?}: {1:?}")]

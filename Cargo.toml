@@ -70,6 +70,11 @@ path = "benches/math/row_echelon.rs"
 harness = false
 
 [[bench]]
+name = "schur"
+path = "benches/math/schur.rs"
+harness = false
+
+[[bench]]
 name = "sum"
 path = "benches/math/sum.rs"
 harness = false

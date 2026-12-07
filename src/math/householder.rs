@@ -101,16 +101,54 @@ impl HouseholderReflectors<Complex64> {
         q
     }
 
-    /// Applies the reflectors to the right of a matrix B, in place.
-    pub(crate) unsafe fn apply_right_unchecked(&self, b: &mut Matrix<Complex64>) {
-        let mut y = vec![Complex64::ZERO; b.rows];
+    /// Applies the conjugate transpose to the left of a matrix B in place
+    ///
+    /// # Safety
+    /// `b` must have at least `self.rows` rows.
+    pub(crate) unsafe fn apply_conj_transpose_left_unchecked<'a>(
+        &self,
+        b: MatrixSliceMut<'a, Complex64>,
+    ) {
+        let rows = b.rows();
+        let cols = b.cols();
+        let mut w = vec![Complex64::ZERO; cols];
         let mut uc = Vec::with_capacity(self.rows);
+        let mut block = b
+            .reslice_mut((0, 0), (self.rows as isize - rows as isize, 0))
+            .unwrap_unchecked();
+
         for (k, u) in self.vectors.iter().enumerate() {
-            if u.rows == 0 {
-                continue;
+            if u.rows != 0 {
+                reflect_left_c64(&mut block, &u.elements, &mut uc, &mut w);
             }
-            let mut block = b.slice_unchecked_mut(0..b.rows, k..self.rows);
-            reflect_right_c64(&mut block, &u.elements, &mut uc, &mut y);
+
+            if k + 1 < self.vectors.len() {
+                block = block.reslice_mut((1, 0), (0, 0)).unwrap_unchecked();
+            }
+        }
+    }
+
+    /// Applies the reflectors to the right of a matrix B, in place.
+    ///
+    /// # Safety
+    /// `b` must have at least `self.rows` columns.
+    pub(crate) unsafe fn apply_right_unchecked<'a>(&self, b: MatrixSliceMut<'a, Complex64>) {
+        let rows = b.rows();
+        let cols = b.cols();
+        let mut y = vec![Complex64::ZERO; rows];
+        let mut uc = Vec::with_capacity(self.rows);
+        let mut block = b
+            .reslice_mut((0, 0), (0, self.rows as isize - cols as isize))
+            .unwrap_unchecked();
+
+        for (k, u) in self.vectors.iter().enumerate() {
+            if u.rows != 0 {
+                reflect_right_c64(&mut block, &u.elements, &mut uc, &mut y);
+            }
+
+            if k + 1 < self.vectors.len() {
+                block = block.reslice_mut((0, 1), (0, 0)).unwrap_unchecked();
+            }
         }
     }
 }
@@ -573,5 +611,86 @@ mod householder_tests {
             rows: 2,
         };
         assert_eq!(noop_complex.accumulate_q(), eye(2));
+    }
+
+    #[test]
+    fn complex_reflectors_apply_to_mutable_matrix_slices() {
+        let complex = |re, im| Complex64::new(re, im);
+        let (_, reflectors) = Matrix::new(
+            3,
+            3,
+            vec![
+                complex(1.0, 2.0),
+                complex(-2.0, 1.0),
+                complex(0.5, -1.0),
+                complex(3.0, -1.0),
+                complex(2.0, 2.0),
+                complex(-1.0, 0.5),
+                complex(0.0, 1.0),
+                complex(4.0, -2.0),
+                complex(1.0, 1.0),
+            ],
+        )
+        .unwrap()
+        .householder_r();
+        let q = reflectors.accumulate_q();
+        let b = Matrix::new(
+            3,
+            3,
+            vec![
+                complex(1.0, 0.0),
+                complex(2.0, -1.0),
+                complex(3.0, 2.0),
+                complex(-1.0, 3.0),
+                complex(0.5, 1.0),
+                complex(4.0, -2.0),
+                complex(2.0, 2.0),
+                complex(-3.0, 1.0),
+                complex(0.0, -1.0),
+            ],
+        )
+        .unwrap();
+        let margin = F64Margin::default().epsilon(1e-10);
+
+        let mut right_parent = Matrix::new(5, 5, vec![complex(9.0, -2.0); 25]).unwrap();
+        for ((row, col), value) in b.enumerated_iter() {
+            right_parent[(row + 1, col + 1)] = *value;
+        }
+        let right_before = right_parent.clone();
+        unsafe {
+            reflectors.apply_right_unchecked(right_parent.slice_mut(1..4, 1..4).unwrap());
+        }
+        let expected_right = b.clone().mat_mul(q.clone()).unwrap();
+        let actual_right = right_parent
+            .slice(1..4, 1..4)
+            .unwrap()
+            .map_refs(|value| *value);
+        assert!(actual_right.approx_eq(expected_right, margin));
+        for ((row, col), value) in right_parent.enumerated_iter() {
+            if !(1..4).contains(&row) || !(1..4).contains(&col) {
+                assert_eq!(*value, right_before[(row, col)]);
+            }
+        }
+
+        let mut left_parent = Matrix::new(5, 5, vec![complex(9.0, -2.0); 25]).unwrap();
+        for ((row, col), value) in b.enumerated_iter() {
+            left_parent[(row + 1, col + 1)] = *value;
+        }
+        let left_before = left_parent.clone();
+        unsafe {
+            reflectors
+                .apply_conj_transpose_left_unchecked(left_parent.slice_mut(1..4, 1..4).unwrap());
+        }
+        let expected_left = q.conj_transpose().mat_mul(b).unwrap();
+        let actual_left = left_parent
+            .slice(1..4, 1..4)
+            .unwrap()
+            .map_refs(|value| *value);
+        assert!(actual_left.approx_eq(expected_left, margin));
+        for ((row, col), value) in left_parent.enumerated_iter() {
+            if !(1..4).contains(&row) || !(1..4).contains(&col) {
+                assert_eq!(*value, left_before[(row, col)]);
+            }
+        }
     }
 }
