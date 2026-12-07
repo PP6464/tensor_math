@@ -6,6 +6,7 @@ use crate::definitions::traits::{IntoMatrix, IntoTensor};
 use crate::{mat_addr, shape};
 use rayon::iter::{FromParallelIterator, IntoParallelIterator};
 use rayon::iter::{IndexedParallelIterator, ParallelIterator};
+use std::fmt::{self, Debug, Display, Formatter};
 use std::ops::{Deref, DerefMut, Index, IndexMut};
 use std::vec::IntoIter;
 /*
@@ -15,11 +16,65 @@ use std::vec::IntoIter;
 */
 
 /// This struct represents a matrix, i.e. a rank 2 tensor.
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub struct Matrix<T> {
     pub(crate) elements: Vec<T>,
     pub(crate) rows: usize,
     pub(crate) cols: usize,
+}
+
+fn fmt_matrix<T>(
+    matrix: &Matrix<T>,
+    formatter: &mut Formatter<'_>,
+    mut format_element: impl FnMut(&T, &mut Formatter<'_>) -> fmt::Result,
+) -> fmt::Result {
+    formatter.write_str("[")?;
+    for row in 0..matrix.rows {
+        if row == 0 {
+            formatter.write_str("\n\t")?;
+        } else {
+            formatter.write_str(",\n\t")?;
+        }
+
+        formatter.write_str("[")?;
+        for col in 0..matrix.cols {
+            if col > 0 {
+                formatter.write_str(", ")?;
+            }
+            format_element(&matrix.elements[row * matrix.cols + col], formatter)?;
+        }
+        formatter.write_str("]")?;
+    }
+    if matrix.rows > 0 {
+        formatter.write_str("\n")?;
+    }
+    formatter.write_str("]")
+}
+
+impl<T: Debug> Debug for Matrix<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        fmt_matrix(self, formatter, Debug::fmt)
+    }
+}
+
+impl<T: Display> Display for Matrix<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        fmt_matrix(self, formatter, Display::fmt)
+    }
+}
+
+#[cfg(test)]
+mod formatting_tests {
+    use super::Matrix;
+
+    #[test]
+    fn debug_and_display_format_rows_on_separate_lines() {
+        let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+        let expected = "[\n\t[1, 2],\n\t[3, 4]\n]";
+
+        assert_eq!(format!("{matrix:?}"), expected);
+        assert_eq!(format!("{matrix}"), expected);
+    }
 }
 
 impl<T> Matrix<T> {

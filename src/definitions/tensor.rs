@@ -6,6 +6,7 @@ use crate::definitions::traits::{IntoTensor, TryIntoMatrix};
 use crate::shape;
 use crate::utilities::internal_functions::dot_vectors;
 use rayon::iter::{FromParallelIterator, IntoParallelIterator, ParallelIterator};
+use std::fmt::{self, Debug, Display, Formatter};
 use std::ops::{Deref, DerefMut, Index, IndexMut};
 use std::vec::IntoIter;
 /*
@@ -14,11 +15,94 @@ use std::vec::IntoIter;
 --------------------------------------------
 */
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub struct Tensor<T> {
     pub(crate) shape: Shape,
     pub(crate) strides: Strides,
     pub(crate) elements: Vec<T>,
+}
+
+fn fmt_tensor<T>(
+    formatter: &mut Formatter<'_>,
+    dimensions: &[usize],
+    elements: &[T],
+    depth: usize,
+    format_element: impl Fn(&T, &mut Formatter<'_>) -> fmt::Result + Copy,
+) -> fmt::Result {
+    if dimensions.is_empty() {
+        return format_element(&elements[0], formatter);
+    }
+
+    formatter.write_str("[")?;
+    if dimensions.len() == 1 {
+        for (index, element) in elements.iter().enumerate() {
+            if index > 0 {
+                formatter.write_str(", ")?;
+            }
+            format_element(element, formatter)?;
+        }
+    } else if dimensions[0] > 0 {
+        let child_size: usize = dimensions[1..].iter().product();
+        for index in 0..dimensions[0] {
+            formatter.write_str("\n")?;
+            for _ in 0..=depth {
+                formatter.write_str("\t")?;
+            }
+            let start = index * child_size;
+            fmt_tensor(
+                formatter,
+                &dimensions[1..],
+                &elements[start..start + child_size],
+                depth + 1,
+                format_element,
+            )?;
+            if index + 1 < dimensions[0] {
+                formatter.write_str(",")?;
+            }
+        }
+        formatter.write_str("\n")?;
+        for _ in 0..depth {
+            formatter.write_str("\t")?;
+        }
+    }
+    formatter.write_str("]")
+}
+
+impl<T: Debug> Debug for Tensor<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        fmt_tensor(formatter, &self.shape.0, &self.elements, 0, Debug::fmt)
+    }
+}
+
+impl<T: Display> Display for Tensor<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        fmt_tensor(formatter, &self.shape.0, &self.elements, 0, Display::fmt)
+    }
+}
+
+#[cfg(test)]
+mod formatting_tests {
+    use super::Tensor;
+    use crate::definitions::shape::Shape;
+
+    #[test]
+    fn debug_and_display_format_dimensions_as_nested_arrays() {
+        let tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+        let expected = "[\n\t[1, 2],\n\t[3, 4]\n]"; 
+
+        assert_eq!(format!("{tensor:?}"), expected);
+        assert_eq!(format!("{tensor}"), expected);
+    }
+
+    #[test]
+    fn debug_formats_higher_rank_dimensions_recursively() {
+        let tensor = Tensor::new(Shape::new(vec![2, 2, 2]), (1..=8).collect()).unwrap();
+
+        assert_eq!(
+            format!("{tensor:?}"),
+            "[\n\t[\n\t\t[1, 2],\n\t\t[3, 4]\n\t],\n\t[\n\t\t[5, 6],\n\t\t[7, 8]\n\t]\n]"
+        );
+    }
 }
 
 impl<T> Tensor<T> {
