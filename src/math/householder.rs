@@ -254,6 +254,8 @@ impl Matrix<Complex64> {
                 } else {
                     x0 / x0.norm()
                 };
+                // Choosing alpha opposite x0's phase makes x0 - alpha add magnitudes,
+                // avoiding cancellation when forming the reflector vector.
                 let alpha = -phase * norm;
                 u[0] -= alpha;
                 let vnorm = u.iter().map(|x| x.norm_sqr()).sum::<f64>().sqrt();

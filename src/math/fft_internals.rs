@@ -196,6 +196,8 @@ impl FFTPlan {
         let (n, l) = (self.n, self.l);
         let s = &mut scratch[..l];
 
+        // The chirp identity converts the n-point DFT to a linear convolution.
+        // Padding the filter to l >= 2n - 1 prevents circular wraparound.
         // u = x * chirp, zero padded to l (the only place the padding lives: the scratch)
         for ((d, &x), &w) in s[..n].iter_mut().zip(lane.iter()).zip(&self.chirp) {
             *d = x * w;
@@ -207,8 +209,11 @@ impl FFTPlan {
         for (a, &f) in s.iter_mut().zip(&self.filter) {
             *a *= f;
         }
+        // The filter includes 1/l, canceling the unnormalized inverse FFT's scale.
         dit_fft::<true>(s, &self.twiddles); // bit-reversed -> natural, conj twiddles
 
+        // The first n convolution values are the requested DFT bins; the final chirp
+        // multiplication completes the chirp identity.
         for ((x, &r), &w) in lane.iter_mut().zip(s.iter()).zip(&self.chirp) {
             *x = r * w; // write the first n results back
         }

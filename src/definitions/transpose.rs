@@ -7,7 +7,7 @@ pub struct Transpose {
     pub(crate) two_cycles: Vec<(usize, usize)>,
 }
 
-/// Returns the two-cycles of a permutation.
+/// Returns ordered adjacent swaps whose composition applies the permutation.
 fn two_cycles_from_permutation(permutation: &[usize]) -> Vec<(usize, usize)> {
     let mut cycles = Vec::new();
     let mut visited = vec![false; permutation.len()];
@@ -24,6 +24,7 @@ fn two_cycles_from_permutation(permutation: &[usize]) -> Vec<(usize, usize)> {
             }
 
             if cycle.len() > 1 {
+                // Decompose each cycle into adjacent swaps; callers reverse this order to invert it.
                 for k in 0..cycle.len() - 1 {
                     cycles.push((cycle[k], cycle[k + 1]));
                 }

@@ -140,6 +140,8 @@ fn eigenvectors_from_schur_form(
                 0.0,
                 epsilon = SCHUR_BACKSUBSTITUTION_TOLERANCE * denominator_scale
             ) {
+                // This triangular equation is singular: a negligible numerator leaves the
+                // component unconstrained, while a nonzero one prevents an independent vector.
                 if approx_eq!(
                     f64,
                     sum.abs(),

@@ -33,13 +33,16 @@ pub fn solve_cubic(coefficients: &[Complex64; 4]) -> Result<Vec<Complex64>, Tens
     let c = coefficients[1];
     let d = coefficients[0];
 
+    // With x = z - b/(3a), the depressed cubic is z^3 + 3qz - 2r = 0.
     let q = (3.0 * a * c - b.powi(2)) / (9.0 * a.powi(2));
     let r = (9.0 * a * b * c - 27.0 * a.powi(2) * d - 2.0 * b.powi(3)) / (54.0 * a.powi(3));
 
+    // Cardano's discriminant gives s^3; t = -q/s enforces st = -q.
     let d = r.powi(2) + q.powi(3);
 
     let s_cubed = r + d.sqrt();
 
+    // The non-real cube roots of unity provide the other two roots.
     let omega = Complex64 {
         re: -0.5,
         im: f64::sqrt(3.0) / 2.0,
@@ -70,6 +73,7 @@ pub fn solve_quartic(coefficients: &[Complex64; 5]) -> Result<Vec<Complex64>, Te
     let d = coefficients[1];
     let e = coefficients[0];
 
+    // Ferrari's resolvent cubic gives the squares of the terms in the quartic factorization.
     let yi_squared = solve_cubic(&[
         -(-b.powi(3) + 4.0 * a * b * c - 8.0 * a.powi(2) * d).powi(2),
         3.0 * b.powi(4) + 16.0 * a.powi(2) * c.powi(2) + 16.0 * a.powi(2) * b * d
@@ -84,6 +88,7 @@ pub fn solve_quartic(coefficients: &[Complex64; 5]) -> Result<Vec<Complex64>, Te
     let mut y2 = Complex64::ZERO;
     let mut found = false;
 
+    // Try square-root branches until their product satisfies the factorization constraint.
     for i in 0..=1 {
         for j in 0..=1 {
             for k in 0..=1 {

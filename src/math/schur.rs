@@ -24,8 +24,9 @@ impl Matrix<Complex64> {
         let mut m = ord;
         let mut iters_since_deflation = 0;
 
+        // The leading m-by-m Hessenberg block is active; trailing eigenvalues are converged.
         while m > 1 {
-            // Check if we can deflate
+            // A negligible subdiagonal isolates the final eigenvalue of the active block.
             if t[(m - 1, m - 2)].abs() < 1e-15 {
                 t[(m - 1, m - 2)] = Complex64::ZERO;
                 m -= 1;
@@ -71,6 +72,7 @@ impl Matrix<Complex64> {
             // SAFETY: The reflectors were built from this `m × m` matrix.
             unsafe { reflectors.apply_right_unchecked(rs.as_matrix_slice_mut()) };
 
+            // Apply the embedded QR similarity to T and Z together, preserving A = Z T Z*.
             // Update T so that T[0:m, 0:m] = RQ + ws * I, T[0:m, m:ord] = Q* (T[0:m, m:ord])
             rs += identity(m) * ws;
             // SAFETY: `m` is bounded by the square matrix order.

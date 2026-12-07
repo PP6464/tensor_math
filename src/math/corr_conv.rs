@@ -51,6 +51,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
             }
         }
 
+        // Put correlated axes last so the pooling window spans only the requested axes.
         perm_vec.extend(axes.iter());
         let perm = Transpose::new(&perm_vec)?;
         let inv_perm = perm.clone().inverse();
@@ -58,6 +59,8 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
         let self_perm = self.transpose(&perm)?;
         let other_perm = other.transpose(&perm)?;
 
+        // Padding each correlated axis by o - 1 on both sides makes valid pooling
+        // produce the full-correlation extent s + o - 1; other axes keep their size.
         let padded_shape_vec = self_perm
             .shape
             .0

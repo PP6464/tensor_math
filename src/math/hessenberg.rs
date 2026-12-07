@@ -281,19 +281,22 @@ impl Matrix<Complex64> {
             }
             u.iter_mut().for_each(|x| *x /= vnorm);
 
+            // Together these applications perform Q* H Q for the reflector embedded
+            // in rows and columns s.., eliminating the entries below this column.
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
-                // right: H[:, s..] ← H[:, s..] (I − 2uuᵀ)
+                // right: H[:, s..] <- H[:, s..] (I - 2uu*)
                 let mut right = h.slice_unchecked_mut(0..ord, s..ord);
                 reflect_right_c64(&mut right, &u, &mut uc, &mut y);
             }
 
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
-                // left: H[s.., s..] ← (I − 2uuᵀ) H[s.., s..]
+                // left: H[s.., s..] <- (I - 2uu*) H[s.., s..]
                 let mut left = h.slice_unchecked_mut(s..ord, s..ord);
                 reflect_left_c64(&mut left, &u, &mut uc, &mut w);
             }
+            // Restore the analytically known column exactly to avoid roundoff below the subdiagonal.
             h[(s, i)] = alpha; // column i is known exactly
             for r in s + 1..ord {
                 h[(r, i)] = Complex64::ZERO;
