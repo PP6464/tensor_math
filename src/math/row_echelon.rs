@@ -9,7 +9,9 @@ impl Matrix<f64> {
         let mut prev_pivot_col: i32 = -1;
 
         for i in 0..self.rows {
-            let current_row = unsafe { self.slice_unchecked(i..i + 1, 0..self.cols) };
+            let current_row =
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe { self.slice_unchecked(i..i + 1, 0..self.cols) };
 
             if all_zero_rows && !current_row.iter().all(|x| approx_eq!(f64, *x, 0.0)) {
                 return false; // There is a row below a row of all 0 that is not itself all 0
@@ -45,6 +47,8 @@ impl Matrix<f64> {
             // Note everything below must be 0
             if pivot.0 < self.rows - 1 {
                 let below_slice =
+
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1) };
 
                 if below_slice.iter().any(|x| !approx_eq!(f64, *x, 0.0)) {
@@ -56,13 +60,17 @@ impl Matrix<f64> {
                 // If this is the last element in the row then there are no suitable other pivots
                 if pivot.1 == self.cols - 1 {
                     // This row is all 0 otherwise, so just check everything below is all 0 as well
-                    return unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols) }
+                    return
+                        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                        unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols) }
                         .iter()
                         .all(|x| approx_eq!(f64, *x, 0.0));
                 }
 
                 // Check for all 0, otherwise just move to the first non-zero element
                 let right_slice =
+
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1 + 1..self.cols) };
                 let option_pivot = right_slice.iter().position(|&x| !approx_eq!(f64, x, 0.0));
 
@@ -73,7 +81,9 @@ impl Matrix<f64> {
                     }
                     None => {
                         // This row is all 0, check rows below
-                        return unsafe {
+                        return
+                            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                            unsafe {
                             self.slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols)
                         }
                         .iter()
@@ -84,7 +94,9 @@ impl Matrix<f64> {
 
             // Note everything to the left should be 0
             if pivot.1 > 0 {
-                let left_slice = unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, 0..pivot.1) };
+                let left_slice =
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                    unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, 0..pivot.1) };
 
                 if left_slice.iter().any(|x| !approx_eq!(f64, *x, 0.0)) {
                     return false;
@@ -93,7 +105,9 @@ impl Matrix<f64> {
 
             // Similarly everything above must be 0
             if pivot.0 > 0 {
-                let above_slice = unsafe { self.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) };
+                let above_slice =
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                    unsafe { self.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) };
 
                 if above_slice.iter().any(|x| !approx_eq!(f64, *x, 0.0)) {
                     return false;
@@ -122,6 +136,8 @@ impl Matrix<f64> {
         while pivot.0 < self.rows && pivot.1 < self.cols {
             // Find the largest usable pivot
             let (row, &value) =
+
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                 unsafe { self.slice_unchecked(pivot.0..self.rows, pivot.1..pivot.1 + 1) }
                     .iter()
                     .enumerate()
@@ -137,6 +153,7 @@ impl Matrix<f64> {
             // Swap the pivot row with the current row if necessary
             // Note that the row is an offset from the current pivot row
             if row != 0 {
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                 unsafe {
                     self.swap_rows_unchecked(pivot.0, pivot.0 + row);
                 }
@@ -147,6 +164,8 @@ impl Matrix<f64> {
 
             // Eliminate rows below
             // We can do this as a rank1_update_sub
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 let vec1 = self
                     .slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1)
@@ -185,6 +204,8 @@ impl Matrix<f64> {
             let val = ref_form[pivot];
 
             // Normalise row
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 ref_form
                     .slice_unchecked_mut(pivot.0..pivot.0 + 1, pivot.1..cols)
@@ -193,15 +214,20 @@ impl Matrix<f64> {
             }
 
             // Eliminate above
-            let row = unsafe { ref_form.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1..cols) }
+            let row =
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe { ref_form.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1..cols) }
                 .iter()
                 .copied()
                 .collect::<Vec<_>>();
-            let col = unsafe { ref_form.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) }
+            let col =
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe { ref_form.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) }
                 .iter()
                 .copied()
                 .collect::<Vec<_>>();
 
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 ref_form
                     .slice_unchecked_mut(0..pivot.0, pivot.1..cols)
@@ -220,7 +246,9 @@ impl Matrix<Complex64> {
         let mut prev_pivot_col: i32 = -1;
 
         for i in 0..self.rows {
-            let current_row = unsafe { self.slice_unchecked(i..i + 1, 0..self.cols) };
+            let current_row =
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe { self.slice_unchecked(i..i + 1, 0..self.cols) };
 
             if all_zero_rows && !current_row.iter().all(|x| approx_eq!(f64, (*x).abs(), 0.0)) {
                 return false; // There is a row below a row of all 0 that is not itself all 0
@@ -256,6 +284,8 @@ impl Matrix<Complex64> {
             // Note everything below must be 0
             if pivot.0 < self.rows - 1 {
                 let below_slice =
+
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1) };
 
                 if below_slice
@@ -270,6 +300,8 @@ impl Matrix<Complex64> {
                 // If this is the last element in the row then there are no suitable other pivots
                 if pivot.1 == self.cols - 1 {
                     // This row is all 0 so just check everything below is all 0 as well
+
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe {
                         return self
                             .slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols)
@@ -280,6 +312,8 @@ impl Matrix<Complex64> {
 
                 // Check for all 0, otherwise just move to the first non-zero element
                 let right_slice =
+
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1 + 1..self.cols) };
                 let option_pivot = right_slice
                     .iter()
@@ -293,6 +327,8 @@ impl Matrix<Complex64> {
                     }
                     None => {
                         // This row is all 0, check rows below
+
+                        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                         unsafe {
                             return self
                                 .slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols)
@@ -305,7 +341,9 @@ impl Matrix<Complex64> {
 
             // Note everything to the left should be 0
             if pivot.1 > 0 {
-                let left_slice = unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, 0..pivot.1) };
+                let left_slice =
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                    unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, 0..pivot.1) };
 
                 if left_slice.iter().any(|x| !approx_eq!(f64, (*x).abs(), 0.0)) {
                     return false;
@@ -314,7 +352,9 @@ impl Matrix<Complex64> {
 
             // Similarly everything above must be 0
             if pivot.0 > 0 {
-                let above_slice = unsafe { self.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) };
+                let above_slice =
+                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                    unsafe { self.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) };
 
                 if above_slice
                     .iter()
@@ -346,6 +386,8 @@ impl Matrix<Complex64> {
         while pivot.0 < self.rows && pivot.1 < self.cols {
             // Find the largest usable pivot
             let (row, &value) =
+
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                 unsafe { self.slice_unchecked(pivot.0..self.rows, pivot.1..pivot.1 + 1) }
                     .iter()
                     .enumerate()
@@ -361,6 +403,7 @@ impl Matrix<Complex64> {
             // Swap the pivot row with the current row if necessary
             // Note the row is an offset to the current pivot row
             if row != 0 {
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                 unsafe {
                     self.swap_rows_unchecked(pivot.0, pivot.0 + row);
                 }
@@ -371,6 +414,8 @@ impl Matrix<Complex64> {
 
             // Eliminate rows below
             // We can do this as a rank1_update_sub.
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 let vec1 = self
                     .slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1)
@@ -409,6 +454,8 @@ impl Matrix<Complex64> {
             let val = ref_form[pivot];
 
             // Normalise row
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 ref_form
                     .slice_unchecked_mut(pivot.0..pivot.0 + 1, pivot.1..cols)
@@ -417,15 +464,20 @@ impl Matrix<Complex64> {
             }
 
             // Eliminate above
-            let row = unsafe { ref_form.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1..cols) }
+            let row =
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe { ref_form.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1..cols) }
                 .iter()
                 .copied()
                 .collect::<Vec<_>>();
-            let col = unsafe { ref_form.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) }
+            let col =
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe { ref_form.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) }
                 .iter()
                 .copied()
                 .collect::<Vec<_>>();
 
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 ref_form
                     .slice_unchecked_mut(0..pivot.0, pivot.1..cols)

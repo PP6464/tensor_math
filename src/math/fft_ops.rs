@@ -53,12 +53,16 @@ impl Tensor<Complex64> {
         if axis + 1 == self.rank() {
             transform_lanes::<false>(self.elements_mut(), lane_len);
         } else {
-            let transpose = unsafe {
-                Transpose::identity(self.rank()).swap_axes_unchecked(self.rank() - 1, axis)
-            };
-            let mut transposed = unsafe { self.transpose_unchecked_mt(&transpose) };
+            let transpose = Transpose::identity(self.rank());
+            // SAFETY: The last axis and requested axis are both below the nonzero tensor rank.
+            let transpose = unsafe { transpose.swap_axes_unchecked(self.rank() - 1, axis) };
+            let mut transposed =
+                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+                unsafe { self.transpose_unchecked_mt(&transpose) };
             transform_lanes::<false>(transposed.elements_mut(), lane_len);
-            self = unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
+            self =
+                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+                unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
         }
         Ok(self)
     }
@@ -110,12 +114,16 @@ impl Tensor<Complex64> {
         if axis + 1 == self.rank() {
             transform_lanes::<true>(self.elements_mut(), lane_len);
         } else {
-            let transpose = unsafe {
-                Transpose::identity(self.rank()).swap_axes_unchecked(self.rank() - 1, axis)
-            };
-            let mut transposed = unsafe { self.transpose_unchecked_mt(&transpose) };
+            let transpose = Transpose::identity(self.rank());
+            // SAFETY: The last axis and requested axis are both below the nonzero tensor rank.
+            let transpose = unsafe { transpose.swap_axes_unchecked(self.rank() - 1, axis) };
+            let mut transposed =
+                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+                unsafe { self.transpose_unchecked_mt(&transpose) };
             transform_lanes::<true>(transposed.elements_mut(), lane_len);
-            self = unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
+            self =
+                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+                unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
         }
         Ok(self)
     }
@@ -202,6 +210,7 @@ impl Tensor<Complex64> {
         let mut self_padded = Self::zeros(new_shape.clone());
         let mut other_padded = Self::zeros(new_shape);
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
                 .slice_unchecked_mut(
@@ -270,6 +279,7 @@ impl Tensor<Complex64> {
         let mut self_padded = Self::zeros(new_shape.clone());
         let mut other_padded = Self::zeros(new_shape);
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
                 .slice_unchecked_mut(
@@ -411,6 +421,7 @@ impl Matrix<Complex64> {
         let mut self_padded = Self::zeros(self.rows + other.rows - 1, self.cols + other.cols - 1);
         let mut other_padded = Self::zeros(self.rows + other.rows - 1, self.cols + other.cols - 1);
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
                 .slice_unchecked_mut(0..self.rows, 0..self.cols)

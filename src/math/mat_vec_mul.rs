@@ -22,7 +22,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.mat_vec_mul_unchecked(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.mat_vec_mul_unchecked(v) },
+        )
     }
 
     /// Computes the product of this matrix with a vector without bounds checking.
@@ -52,7 +55,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.mat_vec_mul_unchecked_mt(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.mat_vec_mul_unchecked_mt(v) },
+        )
     }
 
     /// Computes the product of this matrix with a vector without bounds checking.
@@ -69,6 +75,7 @@ impl<T> Matrix<T> {
                 out.write(dot_vectors(chunk, v));
             });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             res.set_len(self.rows);
         }
@@ -90,7 +97,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.vec_mat_mul_unchecked(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.vec_mat_mul_unchecked(v) },
+        )
     }
 
     /// Computes the product of a vector with this matrix without bounds checking.
@@ -121,7 +131,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.vec_mat_mul_unchecked_mt(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.vec_mat_mul_unchecked_mt(v) },
+        )
     }
 
     /// Computes the product of a vector with this matrix without bounds checking.
@@ -141,6 +154,7 @@ impl<T> Matrix<T> {
                 out.write(dot_vectors(v, chunk));
             });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             res.set_len(cols);
         }
@@ -170,6 +184,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_into_slice(v, out) };
         Ok(())
     }
@@ -206,6 +221,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_mt_into_slice(v, out) };
         Ok(())
     }
@@ -244,6 +260,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_into_slice(v, out) };
         Ok(())
     }
@@ -280,6 +297,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_mt_into_slice(v, out) };
         Ok(())
     }
@@ -310,7 +328,10 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
-        Ok(unsafe { self.mat_vec_mul_unchecked(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.mat_vec_mul_unchecked(v) },
+        )
     }
 
     /// Computes the product of this matrix slice with a vector without bounds checking.
@@ -340,7 +361,10 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
-        Ok(unsafe { self.mat_vec_mul_unchecked_mt(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.mat_vec_mul_unchecked_mt(v) },
+        )
     }
 
     /// Computes the product of this matrix slice with a vector without bounds checking.
@@ -357,6 +381,7 @@ impl<T> MatrixSlice<'_, T> {
                 out.write(dot_vectors(chunk, v));
             });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             res.set_len(self.rows());
         }
@@ -378,7 +403,10 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
-        Ok(unsafe { self.vec_mat_mul_unchecked(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.vec_mat_mul_unchecked(v) },
+        )
     }
 
     /// Computes the product of a vector with this matrix slice without bounds checking.
@@ -410,7 +438,10 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
-        Ok(unsafe { self.vec_mat_mul_unchecked_mt(v) })
+        Ok(
+            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
+            unsafe { self.vec_mat_mul_unchecked_mt(v) },
+        )
     }
 
     /// Computes the product of a vector with this matrix slice without bounds checking.
@@ -431,6 +462,7 @@ impl<T> MatrixSlice<'_, T> {
                 out.write(dot_vectors(v, chunk));
             });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             res.set_len(cols);
         }
@@ -460,6 +492,7 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_into_slice(v, out) };
         Ok(())
     }
@@ -496,6 +529,7 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_mt_into_slice(v, out) };
         Ok(())
     }
@@ -534,6 +568,7 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_into_slice(v, out) };
         Ok(())
     }
@@ -570,6 +605,7 @@ impl<T> MatrixSlice<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_mt_into_slice(v, out) };
         Ok(())
     }

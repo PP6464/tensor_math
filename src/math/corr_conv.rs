@@ -95,6 +95,8 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
         let kernel_shape = Shape::new(kernel_shape_vec);
 
         let mut self_padded = Self::zeros(padded_shape);
+
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
                 .slice_unchecked_mut(
@@ -116,6 +118,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                 .set_all(&self_perm)?;
         }
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_indexed(
@@ -206,6 +209,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
             )?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool(
@@ -319,6 +323,8 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
         let kernel_shape = Shape::new(kernel_shape_vec);
 
         let mut self_padded = Self::zeros(padded_shape);
+
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
                 .slice_unchecked_mut(
@@ -340,6 +346,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                 .set_all(&self_perm)?;
         }
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_indexed_mt(
@@ -385,7 +392,8 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
         axes: &HashSet<usize>,
     ) -> Result<Tensor<T>, TensorErrors>
     where
-        T: Send + Sync, {
+        T: Send + Sync,
+    {
         self.corr_axes_mt(other.flip_axes_mt(axes)?, axes)
     }
 
@@ -427,6 +435,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 
         let mut self_padded = Self::zeros(padded_shape);
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
                 .slice_unchecked_mut(
@@ -437,6 +446,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                 .set_all(&self)?;
         }
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_mt(
@@ -486,6 +496,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
             .slice_mut(other.rows - 1..other.rows - 1 + self.rows, 0..self.cols)?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_indexed(
@@ -534,6 +545,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
             .slice_mut(0..self.rows, other.cols - 1..other.cols - 1 + self.cols)?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_indexed(
@@ -584,6 +596,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
             )?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool(
@@ -633,6 +646,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
             )?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_mt(
@@ -683,6 +697,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
             .slice_mut(other.rows - 1..other.rows - 1 + self.rows, 0..self.cols)?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_indexed_mt(
@@ -709,7 +724,8 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
     /// This fails if the number of columns in the two matrices do not match, or if either matrix is empty.
     pub fn conv_cols_mt(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
-        T: Send + Sync, {
+        T: Send + Sync,
+    {
         self.corr_cols_mt(other.flip_cols_mt())
     }
 
@@ -736,6 +752,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
             .slice_mut(0..self.rows, other.cols - 1..other.cols - 1 + self.cols)?
             .set_all(&self)?;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             Ok(self_padded
                 .pool_indexed_mt(
@@ -762,11 +779,11 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
     /// This fails if the number of rows in the two matrices do not match, or if either matrix is empty.
     pub fn conv_rows_mt(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
-        T: Send + Sync, {
+        T: Send + Sync,
+    {
         self.corr_rows_mt(other.flip_rows_mt())
     }
 }
-
 
 #[cfg(test)]
 mod corr_conv_tests {
@@ -797,7 +814,10 @@ mod corr_conv_tests {
             TensorErrors::TensorEmpty { .. }
         ));
         assert!(matches!(
-            empty.clone().corr_axes(normal.clone(), &HashSet::from([1])).unwrap_err(),
+            empty
+                .clone()
+                .corr_axes(normal.clone(), &HashSet::from([1]))
+                .unwrap_err(),
             TensorErrors::TensorEmpty { .. }
         ));
     }
@@ -989,18 +1009,27 @@ mod corr_conv_tests {
         let m3 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
         let m4 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
 
-        let in1 = m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
         assert_eq!(
             in1.clone().fft_corr_cols(in2.clone()).unwrap(),
-            in1.clone().fft_conv_cols(in2.clone().flip_cols_mt()).unwrap()
+            in1.clone()
+                .fft_conv_cols(in2.clone().flip_cols_mt())
+                .unwrap()
         );
         assert_eq!(
             in1.clone().fft_corr_rows(in2.clone()).unwrap(),
-            in1.clone().fft_conv_rows(in2.clone().flip_rows_mt()).unwrap()
+            in1.clone()
+                .fft_conv_rows(in2.clone().flip_rows_mt())
+                .unwrap()
         );
-        assert_eq!(in1.clone().fft_corr(in2.clone()), in1.clone().fft_conv(in2.clone().flip_mt()));
+        assert_eq!(
+            in1.clone().fft_corr(in2.clone()),
+            in1.clone().fft_conv(in2.clone().flip_mt())
+        );
     }
 
     #[test]
@@ -1013,13 +1042,16 @@ mod corr_conv_tests {
         let mut axes = HashSet::new();
         axes.insert(1);
 
-        let in1 = t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
 
         assert!(approx_eq!(
             Tensor<Complex64>,
             in1.clone().fft_corr_axes(in2.clone(), &axes).unwrap(),
-            in1.clone().fft_conv_axes(in2.clone().flip_axes_mt(&axes).unwrap(), &axes)
+            in1.clone()
+                .fft_conv_axes(in2.clone().flip_axes_mt(&axes).unwrap(), &axes)
                 .unwrap()
         ));
         assert!(approx_eq!(
@@ -1037,8 +1069,10 @@ mod corr_conv_tests {
         let m3 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
         let m4 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
 
-        let in1 = m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
         assert!(approx_eq!(
             Matrix<Complex64>,
@@ -1055,8 +1089,10 @@ mod corr_conv_tests {
         let t3 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
         let t4 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
 
-        let in1 = t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
 
         assert!(approx_eq!(
             Tensor<Complex64>,
@@ -1095,8 +1131,10 @@ mod corr_conv_tests {
         let t3 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
         let t4 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
 
-        let in1 = t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
 
         let mut axes = HashSet::new();
         axes.insert(0);
@@ -1105,11 +1143,22 @@ mod corr_conv_tests {
         let res = in1.clone().corr_axes(in2.clone(), &axes).unwrap();
         let ans = in1.clone().fft_corr_axes(in2.clone(), &axes).unwrap();
 
-        let res_conv = in1.clone().conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes).unwrap();
-        let ans_conv = in1.clone().fft_conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes).unwrap();
+        let res_conv = in1
+            .clone()
+            .conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes)
+            .unwrap();
+        let ans_conv = in1
+            .clone()
+            .fft_conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes)
+            .unwrap();
 
         assert!(approx_eq!(Tensor<Complex64>, ans, res, epsilon = 1e-10));
-        assert!(approx_eq!(Tensor<Complex64>, ans_conv, res_conv, epsilon = 1e-10));
+        assert!(approx_eq!(
+            Tensor<Complex64>,
+            ans_conv,
+            res_conv,
+            epsilon = 1e-10
+        ));
     }
 
     #[test]
@@ -1119,8 +1168,10 @@ mod corr_conv_tests {
         let t3 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
         let t4 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
 
-        let in1 = t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            t1.clone().map(|x| Complex64::new(x, 0.0)) + t2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
 
         let mut axes = HashSet::new();
         axes.insert(0);
@@ -1129,11 +1180,22 @@ mod corr_conv_tests {
         let res = in1.clone().corr_axes_mt(in2.clone(), &axes).unwrap();
         let ans = in1.clone().fft_corr_axes(in2.clone(), &axes).unwrap();
 
-        let res_conv = in1.clone().conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes).unwrap();
-        let ans_conv = in1.clone().fft_conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes).unwrap();
+        let res_conv = in1
+            .clone()
+            .conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes)
+            .unwrap();
+        let ans_conv = in1
+            .clone()
+            .fft_conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes)
+            .unwrap();
 
         assert!(approx_eq!(Tensor<Complex64>, ans, res, epsilon = 1e-10));
-        assert!(approx_eq!(Tensor<Complex64>, ans_conv, res_conv, epsilon = 1e-10));
+        assert!(approx_eq!(
+            Tensor<Complex64>,
+            ans_conv,
+            res_conv,
+            epsilon = 1e-10
+        ));
     }
 
     #[test]
@@ -1143,8 +1205,10 @@ mod corr_conv_tests {
         let m3 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
         let m4 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
 
-        let in1 = m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
         assert!(approx_eq!(
             Matrix<Complex64>,
@@ -1191,8 +1255,10 @@ mod corr_conv_tests {
         let m3 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
         let m4 = Matrix::<f64>::rand(10, 10).clip(-100.0, 100.0);
 
-        let in1 = m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
-        let in2 = m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
+        let in1 =
+            m1.clone().map(|x| Complex64::new(x, 0.0)) + m2.clone().map(|x| Complex64::new(0.0, x));
+        let in2 =
+            m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
         assert!(approx_eq!(
             Matrix<Complex64>,
@@ -1237,16 +1303,28 @@ mod corr_conv_tests {
         let t1 = Tensor::<f64>::rand(shape![10, 2, 5]).clip(-100.0, 100.0);
         let t2 = Tensor::<f64>::rand(shape![10, 10]).clip(-100.0, 100.0);
 
-        let err = t1.clone().corr_axes(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .corr_axes(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
 
-        let err = t1.clone().conv_axes(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .conv_axes(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
 
-        let err = t1.clone().corr_axes_mt(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .corr_axes_mt(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
 
-        let err = t1.clone().conv_axes_mt(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .conv_axes_mt(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
     }
 
@@ -1255,16 +1333,28 @@ mod corr_conv_tests {
         let t1 = Tensor::<f64>::rand(shape![10, 10, 10]).clip(-100.0, 100.0);
         let t2 = Tensor::<f64>::rand(shape![10, 20, 10]).clip(-100.0, 100.0);
 
-        let err = t1.clone().corr_axes(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .corr_axes(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::IncompatibleShapes { .. }));
 
-        let err = t1.clone().corr_axes_mt(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .corr_axes_mt(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::IncompatibleShapes { .. }));
 
-        let err = t1.clone().conv_axes(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .conv_axes(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::IncompatibleShapes { .. }));
 
-        let err = t1.clone().conv_axes_mt(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .conv_axes_mt(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::IncompatibleShapes { .. }));
     }
 
@@ -1325,10 +1415,16 @@ mod corr_conv_tests {
         let t1 = Tensor::<f64>::new(shape![], vec![1.0]).unwrap();
         let t2 = Tensor::<f64>::new(shape![], vec![1.0]).unwrap();
 
-        let err = t1.clone().corr_axes(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .corr_axes(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RankZero { .. }));
 
-        let err = t1.clone().corr_axes_mt(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .corr_axes_mt(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RankZero { .. }));
 
         let err = t1.clone().corr(t2.clone()).unwrap_err();
@@ -1337,10 +1433,16 @@ mod corr_conv_tests {
         let err = t1.clone().corr_mt(t2.clone()).unwrap_err();
         assert!(matches!(err, TensorErrors::RankZero { .. }));
 
-        let err = t1.clone().conv_axes(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .conv_axes(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RankZero { .. }));
 
-        let err = t1.clone().conv_axes_mt(t2.clone(), &HashSet::new()).unwrap_err();
+        let err = t1
+            .clone()
+            .conv_axes_mt(t2.clone(), &HashSet::new())
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RankZero { .. }));
 
         let err = t1.clone().conv(t2.clone()).unwrap_err();

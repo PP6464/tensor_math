@@ -72,7 +72,10 @@ impl<T> Matrix<T> {
             return None;
         }
 
-        Some(unsafe { self.get_unchecked(indices) })
+        Some(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.get_unchecked(indices) },
+        )
     }
 
     /// Gets the element at the specified indices without bounds checking.
@@ -86,7 +89,10 @@ impl<T> Matrix<T> {
             return None;
         }
 
-        Some(unsafe { self.get_unchecked_mut(indices) })
+        Some(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.get_unchecked_mut(indices) },
+        )
     }
 
     /// Gets a mutable reference to the element at the specified indices without bounds checking.
@@ -113,6 +119,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.swap_rows_unchecked(row1, row2) };
         Ok(())
     }
@@ -174,10 +181,12 @@ impl<T> Matrix<T> {
 
     /// Returns an iterator over the rows.
     pub fn iter_rows(&self) -> impl ExactSizeIterator<Item = &[T]> + DoubleEndedIterator {
+        let rows = self.rows;
         let cols = self.cols;
-        unsafe {
-            (0..self.rows).map(move |row| self.elements.get_unchecked(row * cols..(row + 1) * cols))
-        }
+        (0..rows).map(move |row| {
+            // SAFETY: `row` is below `rows`, so the row range is within the matrix allocation.
+            unsafe { self.elements.get_unchecked(row * cols..(row + 1) * cols) }
+        })
     }
 
     /// Returns a parallel iterator over the rows.
@@ -185,12 +194,12 @@ impl<T> Matrix<T> {
     where
         T: Send + Sync,
     {
+        let rows = self.rows;
         let cols = self.cols;
-        unsafe {
-            (0..self.rows)
-                .into_par_iter()
-                .map(move |row| self.elements.get_unchecked(row * cols..(row + 1) * cols))
-        }
+        (0..rows).into_par_iter().map(move |row| {
+            // SAFETY: `row` is below `rows`, so the row range is within the matrix allocation.
+            unsafe { self.elements.get_unchecked(row * cols..(row + 1) * cols) }
+        })
     }
 
     /// Returns a mutable iterator over the rows.
@@ -202,6 +211,8 @@ impl<T> Matrix<T> {
         let elements = self.elements.as_mut_ptr();
         (0..rows).map(move |row| {
             // The row ranges are disjoint; zero-width rows are empty slices.
+
+            // SAFETY: The row offset and width stay within the matrix allocation, and selected rows are disjoint.
             unsafe { std::slice::from_raw_parts_mut(elements.add(row * cols), cols) }
         })
     }
@@ -242,6 +253,7 @@ impl<T> Index<&[usize; 2]> for Matrix<T> {
             index
         );
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe {
             self.elements
                 .get_unchecked(mat_addr!((index[0], index[1]), self.cols))
@@ -259,6 +271,7 @@ impl<T> Index<(usize, usize)> for Matrix<T> {
             index
         );
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.elements.get_unchecked(mat_addr!(index, self.cols)) }
     }
 }
@@ -271,6 +284,7 @@ impl<T> IndexMut<&[usize; 2]> for Matrix<T> {
             index
         );
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe {
             self.elements
                 .get_unchecked_mut(mat_addr!((index[0], index[1]), self.cols))
@@ -286,6 +300,7 @@ impl<T> IndexMut<(usize, usize)> for Matrix<T> {
             index
         );
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.elements.get_unchecked_mut(mat_addr!(index, self.cols)) }
     }
 }

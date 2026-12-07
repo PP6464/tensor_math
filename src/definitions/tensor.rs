@@ -68,7 +68,10 @@ impl<T> Tensor<T> {
                 return None;
             }
         }
-        Some(unsafe { self.get_unchecked(indices) })
+        Some(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.get_unchecked(indices) },
+        )
     }
 
     /// Gets the element at the specified indices without bounds checking.
@@ -87,7 +90,10 @@ impl<T> Tensor<T> {
                 return None;
             }
         }
-        Some(unsafe { self.get_unchecked_mut(indices) })
+        Some(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.get_unchecked_mut(indices) },
+        )
     }
 
     /// Gets a mutable reference to the element at the specified indices without bounds checking.
@@ -138,12 +144,11 @@ impl<T> Tensor<T> {
             }
         }
 
-        unsafe {
-            self.elements.swap(
-                self.shape.address_unchecked(index1),
-                self.shape.address_unchecked(index2),
-            );
-        }
+        // SAFETY: Both indices were checked against every dimension above.
+        let address1 = unsafe { self.shape.address_unchecked(index1) };
+        // SAFETY: Both indices were checked against every dimension above.
+        let address2 = unsafe { self.shape.address_unchecked(index2) };
+        self.elements.swap(address1, address2);
 
         Ok(())
     }
@@ -174,6 +179,8 @@ impl<T> Index<&[usize]> for Tensor<T> {
         }
 
         let addr = dot_vectors(&self.strides.clone().0, index);
+
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.elements.get_unchecked(addr) }
     }
 }
@@ -195,6 +202,8 @@ impl<T> IndexMut<&[usize]> for Tensor<T> {
         }
 
         let addr = dot_vectors(&self.strides.clone().0, index);
+
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.elements.get_unchecked_mut(addr) }
     }
 }

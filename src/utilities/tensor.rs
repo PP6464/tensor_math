@@ -47,6 +47,7 @@ impl<T> Tensor<T> {
             e.write(rng.random());
         });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             elements.set_len(shape.element_count());
         }
@@ -105,7 +106,10 @@ impl<T> Tensor<T> {
             return Err(TensorErrors::ShapeSizeDoesNotMatch);
         }
 
-        Ok(unsafe { self.reshape_unchecked(new_shape) })
+        Ok(
+            // SAFETY: The preceding check establishes that the new and existing element counts are equal.
+            unsafe { self.reshape_unchecked(new_shape) },
+        )
     }
 
     /// Reshapes the tensor without checking compatibility of shapes.
@@ -144,12 +148,9 @@ impl<T> Tensor<T> {
     /// Applies the given function over the entire tensor elementwise by consuming the elements.
     pub fn map<O>(self, closure: impl FnMut(T) -> O) -> Tensor<O> {
         let shape = self.shape();
-        unsafe {
-            self.into_iter()
-                .map(closure)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(shape)
-        }
+        let mapped = self.into_iter().map(closure).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the number of elements, so the collected tensor matches `shape`.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Applies the given function over the entire tensor elementwise by consuming the elements
@@ -158,23 +159,17 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            self.into_par_iter()
-                .map(closure)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(shape)
-        }
+        let mapped = self.into_par_iter().map(closure).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the number of elements, so the collected tensor matches `shape`.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Applies the given function over the entire tensor elementwise by reference.
     pub fn map_refs<O>(&self, closure: impl FnMut(&T) -> O) -> Tensor<O> {
         let shape = self.shape();
-        unsafe {
-            self.iter()
-                .map(closure)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(shape)
-        }
+        let mapped = self.iter().map(closure).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the number of elements, so the collected tensor matches `shape`.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Applies the given function over the entire tensor elementwise by reference.
@@ -183,23 +178,19 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            self.elements
-                .par_iter()
-                .map(closure)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(shape)
-        }
+        let mapped = self.elements.par_iter().map(closure).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the number of elements, so the collected tensor matches `shape`.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Returns an iterator that is enumerated with tensor indices.
     pub fn enumerated_iter(&self) -> impl Iterator<Item = (Vec<usize>, &T)> {
         let shape = self.shape();
-        unsafe {
-            self.iter()
-                .enumerate()
-                .map(move |(index, elem)| (shape.tensor_index_unchecked(index), elem))
-        }
+        self.iter().enumerate().map(move |(index, elem)| {
+            // SAFETY: `index` is bounded by the tensor iterator's exact element count.
+            let tensor_index = unsafe { shape.tensor_index_unchecked(index) };
+            (tensor_index, elem)
+        })
     }
 
     /// Returns a parallel iterator that is enumerated with tensor indices.
@@ -208,21 +199,21 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            self.par_iter()
-                .enumerate()
-                .map(move |(index, elem)| (shape.tensor_index_unchecked(index), elem))
-        }
+        self.par_iter().enumerate().map(move |(index, elem)| {
+            // SAFETY: `index` is bounded by the tensor iterator's exact element count.
+            let tensor_index = unsafe { shape.tensor_index_unchecked(index) };
+            (tensor_index, elem)
+        })
     }
 
     /// Returns a mutable iterator that is enumerated with tensor indices.
     pub fn enumerated_iter_mut(&mut self) -> impl Iterator<Item = (Vec<usize>, &mut T)> + '_ {
         let shape = self.shape();
-        unsafe {
-            self.iter_mut()
-                .enumerate()
-                .map(move |(index, elem)| (shape.tensor_index_unchecked(index), elem))
-        }
+        self.iter_mut().enumerate().map(move |(index, elem)| {
+            // SAFETY: `index` is bounded by the tensor iterator's exact element count.
+            let tensor_index = unsafe { shape.tensor_index_unchecked(index) };
+            (tensor_index, elem)
+        })
     }
 
     /// Returns a parallel mutable iterator that is enumerated with tensor indices.
@@ -233,11 +224,11 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            self.par_iter_mut()
-                .enumerate()
-                .map(move |(index, elem)| (shape.tensor_index_unchecked(index), elem))
-        }
+        self.par_iter_mut().enumerate().map(move |(index, elem)| {
+            // SAFETY: `index` is bounded by the tensor iterator's exact element count.
+            let tensor_index = unsafe { shape.tensor_index_unchecked(index) };
+            (tensor_index, elem)
+        })
     }
 
     /// Sets all the values in the tensor to the given values.
@@ -274,6 +265,7 @@ impl<T> Tensor<T> {
         }
 
         for (index, value) in values.enumerated_iter() {
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
             unsafe { *self.get_unchecked_mut(&index) = value.clone() }
         }
 
@@ -310,7 +302,10 @@ impl<T> Tensor<T> {
             }
         }
 
-        Ok(unsafe { self.slice_unchecked(indices) })
+        Ok(
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { self.slice_unchecked(indices) },
+        )
     }
 
     /// Slices the tensor without checking bounds.
@@ -366,7 +361,10 @@ impl<T> Tensor<T> {
             }
         }
 
-        Ok(unsafe { self.slice_unchecked_mut(indices) })
+        Ok(
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { self.slice_unchecked_mut(indices) },
+        )
     }
 
     /// Slices the tensor mutably without checking bounds.
@@ -402,7 +400,10 @@ impl<T> Tensor<T> {
             });
         }
 
-        Ok(unsafe { self.flip_axis_unchecked(axis) })
+        Ok(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.flip_axis_unchecked(axis) },
+        )
     }
 
     /// Flips the tensor along a single axis without bounds checking the axis.
@@ -449,7 +450,10 @@ impl<T> Tensor<T> {
             });
         }
 
-        Ok(unsafe { self.flip_axis_unchecked_mt(axis) })
+        Ok(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.flip_axis_unchecked_mt(axis) },
+        )
     }
 
     /// Flips the tensor along a single axis without bounds checking the axis.
@@ -491,12 +495,16 @@ impl<T> Tensor<T> {
             }
         }
 
-        Ok(unsafe { self.flip_axes_unchecked(axes) })
+        Ok(
+            // SAFETY: The preceding checks ensure all requested axes are within the tensor rank.
+            unsafe { self.flip_axes_unchecked(axes) },
+        )
     }
 
     /// Flips the tensor along the specified axes without bounds checking the axes.
     pub(crate) unsafe fn flip_axes_unchecked(mut self, axes: &HashSet<usize>) -> Tensor<T> {
         for &axis in axes.iter() {
+            // SAFETY: This unsafe function's caller must provide axes below `rank`.
             unsafe {
                 self = self.flip_axis_unchecked(axis);
             }
@@ -519,7 +527,10 @@ impl<T> Tensor<T> {
             }
         }
 
-        Ok(unsafe { self.flip_axes_unchecked_mt(axes) })
+        Ok(
+            // SAFETY: The preceding checks ensure all requested axes are within the tensor rank.
+            unsafe { self.flip_axes_unchecked_mt(axes) },
+        )
     }
 
     /// Flips the tensor along the specified axes without bounds checking the axes.
@@ -528,6 +539,7 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         for &axis in axes.iter() {
+            // SAFETY: This unsafe function's caller must provide axes below `rank`.
             unsafe {
                 self = self.flip_axis_unchecked_mt(axis);
             }
@@ -539,6 +551,8 @@ impl<T> Tensor<T> {
     /// Flips the tensor along all axes.
     pub fn flip(self) -> Tensor<T> {
         let rank = self.rank();
+
+        // SAFETY: The generated axis set contains only values in `0..rank`.
         unsafe { self.flip_axes_unchecked(&(0..rank).collect()) }
     }
 
@@ -548,6 +562,8 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         let rank = self.rank();
+
+        // SAFETY: The generated axis set contains only values in `0..rank`.
         unsafe { self.flip_axes_unchecked_mt(&(0..rank).collect()) }
     }
 
@@ -565,7 +581,10 @@ impl<T> Tensor<T> {
             });
         }
 
-        Ok(unsafe { self.transpose_unchecked(transpose) })
+        Ok(
+            // SAFETY: The flat index is bounded by this shape’s element count.
+            unsafe { self.transpose_unchecked(transpose) },
+        )
     }
 
     /// Transposes a tensor without checking the rank of the transpose.
@@ -579,21 +598,23 @@ impl<T> Tensor<T> {
         self.elements
             .into_iter()
             .enumerate()
-            .for_each(|(index, elem)| unsafe {
-                let old_index = old_shape.tensor_index_unchecked(index);
-                let new_index = transpose.new_index_unchecked(old_index);
-                let new_address = new_shape.address_unchecked(&new_index);
-                buf.get_unchecked_mut(new_address).write(elem);
+            .for_each(|(index, elem)| {
+                // SAFETY: `index` comes from enumerating all elements of `old_shape`.
+                let old_index = unsafe { old_shape.tensor_index_unchecked(index) };
+                // SAFETY: The caller guarantees that `transpose` is a valid permutation.
+                let new_index = unsafe { transpose.new_index_unchecked(old_index) };
+                // SAFETY: A valid permutation maps this index within `new_shape`.
+                let new_address = unsafe { new_shape.address_unchecked(&new_index) };
+                buf[new_address].write(elem);
             });
 
-        unsafe {
-            new_elements.set_len(new_shape.element_count());
+        // SAFETY: The valid permutation assigns each input element to a unique output slot.
+        unsafe { new_elements.set_len(new_shape.element_count()) };
 
-            Tensor {
-                strides: Strides::from_shape(&new_shape),
-                shape: new_shape,
-                elements: new_elements,
-            }
+        Tensor {
+            strides: Strides::from_shape(&new_shape),
+            shape: new_shape,
+            elements: new_elements,
         }
     }
 
@@ -614,7 +635,10 @@ impl<T> Tensor<T> {
             });
         }
 
-        Ok(unsafe { self.transpose_unchecked_mt(transpose) })
+        Ok(
+            // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+            unsafe { self.transpose_unchecked_mt(transpose) },
+        )
     }
 
     /// Transposes a tensor and returns the result, without checking the rank of the transpose.
@@ -626,16 +650,20 @@ impl<T> Tensor<T> {
 
         impl<O> ThreadSafePtr<O> {
             fn add(&self, offset: usize) -> ThreadSafePtr<O> {
+                // SAFETY: Callers pass only output offsets proven to be within the allocated buffer.
                 unsafe { ThreadSafePtr(self.0.add(offset)) }
             }
 
             fn write(&self, value: O) {
+                // SAFETY: Callers write only to their uniquely assigned, uninitialized output slot.
                 unsafe { self.0.write(value) }
             }
         }
 
-        unsafe impl<O> Sync for ThreadSafePtr<O> {}
-        unsafe impl<O> Send for ThreadSafePtr<O> {}
+        // SAFETY: Transpose output offsets are in-bounds and each is written exactly once.
+        unsafe impl<O: Send + Sync> Sync for ThreadSafePtr<O> {}
+        // SAFETY: Transpose output offsets are in-bounds and each is written exactly once.
+        unsafe impl<O: Send + Sync> Send for ThreadSafePtr<O> {}
 
         let mut new_elements = Vec::with_capacity(self.shape().element_count());
         let buf = new_elements.spare_capacity_mut();
@@ -647,21 +675,23 @@ impl<T> Tensor<T> {
         self.elements
             .into_par_iter()
             .enumerate()
-            .for_each(|(index, elem)| unsafe {
-                let old_index = old_shape.tensor_index_unchecked(index);
-                let new_index = transpose.new_index_unchecked(old_index);
-                let new_address = new_shape.address_unchecked(&new_index);
+            .for_each(|(index, elem)| {
+                // SAFETY: `index` comes from enumerating all elements of `old_shape`.
+                let old_index = unsafe { old_shape.tensor_index_unchecked(index) };
+                // SAFETY: The caller guarantees that `transpose` is a valid permutation.
+                let new_index = unsafe { transpose.new_index_unchecked(old_index) };
+                // SAFETY: A valid permutation maps this index within `new_shape`.
+                let new_address = unsafe { new_shape.address_unchecked(&new_index) };
                 buf_ptr.add(new_address).write(MaybeUninit::new(elem));
             });
 
-        unsafe {
-            new_elements.set_len(new_shape.element_count());
+        // SAFETY: The valid permutation assigns each input element to a unique output slot.
+        unsafe { new_elements.set_len(new_shape.element_count()) };
 
-            Tensor {
-                strides: Strides::from_shape(&new_shape),
-                shape: new_shape,
-                elements: new_elements,
-            }
+        Tensor {
+            strides: Strides::from_shape(&new_shape),
+            shape: new_shape,
+            elements: new_elements,
         }
     }
 
@@ -699,7 +729,10 @@ impl<T> Tensor<T> {
             resultant_shape.push(self.shape[i]);
         }
 
-        Ok(unsafe { self.concat_unchecked(other, axis) })
+        Ok(
+            // SAFETY: The preceding checks establish equal ranks and matching dimensions outside the concatenation axis.
+            unsafe { self.concat_unchecked(other, axis) },
+        )
     }
 
     /// Concatenates a tensor with another tensor along the specified axis without validation.
@@ -821,19 +854,11 @@ impl<T> Tensor<T> {
             .map(|(x, y)| x.div_ceil(y))
             .collect();
 
-        let mut res = Vec::with_capacity(res_shape.element_count());
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.element_count());
-        }
-        let mut res = Tensor {
-            strides: Strides::from_shape(&res_shape),
-            shape: res_shape,
-            elements: res,
-        };
-
-        for (pos, val) in res.enumerated_iter_mut() {
+        let mut elements = Vec::with_capacity(res_shape.element_count());
+        for flat_index in 0..res_shape.element_count() {
+            let pos = res_shape
+                .tensor_index(flat_index)
+                .expect("pool output index is valid");
             let start_pos = pos
                 .iter()
                 .zip(stride_shape.0.iter())
@@ -860,12 +885,15 @@ impl<T> Tensor<T> {
                 .map(|(x, y)| *y..*x)
                 .collect::<Vec<_>>();
 
-            unsafe {
-                *val = pool_fn(self.slice_unchecked(&indices));
-            }
+            let slice = self.slice(&indices).expect("pool range is in bounds");
+            elements.push(pool_fn(slice));
         }
 
-        Ok(res)
+        Ok(Tensor {
+            strides: Strides::from_shape(&res_shape),
+            shape: res_shape,
+            elements,
+        })
     }
 
     /// Pools a `Tensor<T>` into a `Tensor<O>` using a custom pooling function with the index.
@@ -915,19 +943,11 @@ impl<T> Tensor<T> {
             .map(|(x, y)| x.div_ceil(y))
             .collect();
 
-        let mut res = Vec::with_capacity(res_shape.element_count());
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.element_count());
-        }
-        let mut res = Tensor {
-            strides: Strides::from_shape(&res_shape),
-            shape: res_shape,
-            elements: res,
-        };
-
-        for (pos, val) in res.enumerated_iter_mut() {
+        let mut elements = Vec::with_capacity(res_shape.element_count());
+        for flat_index in 0..res_shape.element_count() {
+            let pos = res_shape
+                .tensor_index(flat_index)
+                .expect("pool output index is valid");
             let start_pos = pos
                 .iter()
                 .zip(stride_shape.0.iter())
@@ -954,12 +974,15 @@ impl<T> Tensor<T> {
                 .map(|(x, y)| *y..*x)
                 .collect::<Vec<_>>();
 
-            unsafe {
-                *val = pool_fn(start_pos, self.slice_unchecked(&indices));
-            }
+            let slice = self.slice(&indices).expect("pool range is in bounds");
+            elements.push(pool_fn(start_pos, slice));
         }
 
-        Ok(res)
+        Ok(Tensor {
+            strides: Strides::from_shape(&res_shape),
+            shape: res_shape,
+            elements,
+        })
     }
 
     /// Pools a `Tensor<T>` into a `Tensor<O>` using a custom pooling function.
@@ -1013,44 +1036,41 @@ impl<T> Tensor<T> {
             .map(|(x, y)| x.div_ceil(y))
             .collect();
 
-        let mut res = Vec::with_capacity(res_shape.element_count());
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.element_count());
-        }
-        let mut res = Tensor {
+        let elements = (0..res_shape.element_count())
+            .into_par_iter()
+            .map(|flat_index| {
+                let index = res_shape
+                    .tensor_index(flat_index)
+                    .expect("pool output index is valid");
+                let self_pos = index.clone().into_tensor() * stride_shape.clone().0.into_tensor();
+                let self_end_pos = (&self_pos + &kernel_shape.clone().0.into_tensor())
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        if x > &self.shape()[i] {
+                            self.shape()[i]
+                        } else {
+                            *x
+                        }
+                    })
+                    .collect::<Vec<_>>();
+
+                let indices = self_pos
+                    .iter()
+                    .zip(self_end_pos.iter())
+                    .map(|(x, y)| *x..*y)
+                    .collect::<Vec<_>>();
+
+                let slice = self.slice(&indices).expect("pool range is in bounds");
+                pool_fn(slice)
+            })
+            .collect();
+
+        Ok(Tensor {
             strides: Strides::from_shape(&res_shape),
             shape: res_shape,
-            elements: res,
-        };
-
-        res.enumerated_par_iter_mut().for_each(|(index, elem)| {
-            let self_pos = index.clone().into_tensor() * stride_shape.clone().0.into_tensor();
-            let self_end_pos = (&self_pos + &kernel_shape.clone().0.into_tensor())
-                .iter()
-                .enumerate()
-                .map(|(i, x)| {
-                    if x > &self.shape()[i] {
-                        self.shape()[i]
-                    } else {
-                        *x
-                    }
-                })
-                .collect::<Vec<_>>();
-
-            let indices = self_pos
-                .iter()
-                .zip(self_end_pos.iter())
-                .map(|(x, y)| *x..*y)
-                .collect::<Vec<_>>();
-
-            unsafe {
-                *elem = pool_fn(self.slice_unchecked(&indices));
-            }
-        });
-
-        Ok(res)
+            elements,
+        })
     }
 
     /// Pools a `Tensor<T>` into a `Tensor<O>` using a custom pooling function with the index.
@@ -1104,44 +1124,41 @@ impl<T> Tensor<T> {
             .map(|(x, y)| x.div_ceil(y))
             .collect();
 
-        let mut res = Vec::with_capacity(res_shape.element_count());
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.element_count());
-        }
-        let mut res = Tensor {
+        let elements = (0..res_shape.element_count())
+            .into_par_iter()
+            .map(|flat_index| {
+                let index = res_shape
+                    .tensor_index(flat_index)
+                    .expect("pool output index is valid");
+                let self_pos = index.clone().into_tensor() * stride_shape.clone().0.into_tensor();
+                let self_end_pos = (&self_pos + &kernel_shape.clone().0.into_tensor())
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        if x > &self.shape()[i] {
+                            self.shape()[i]
+                        } else {
+                            *x
+                        }
+                    })
+                    .collect::<Vec<usize>>();
+
+                let indices = self_pos
+                    .iter()
+                    .zip(self_end_pos.iter())
+                    .map(|(x, y)| *x..*y)
+                    .collect::<Vec<_>>();
+
+                let slice = self.slice(&indices).expect("pool range is in bounds");
+                pool_fn(index, slice)
+            })
+            .collect();
+
+        Ok(Tensor {
             strides: Strides::from_shape(&res_shape),
             shape: res_shape,
-            elements: res,
-        };
-
-        res.enumerated_par_iter_mut().for_each(|(index, elem)| {
-            let self_pos = index.clone().into_tensor() * stride_shape.clone().0.into_tensor();
-            let self_end_pos = (&self_pos + &kernel_shape.clone().0.into_tensor())
-                .iter()
-                .enumerate()
-                .map(|(i, x)| {
-                    if x > &self.shape()[i] {
-                        self.shape()[i]
-                    } else {
-                        *x
-                    }
-                })
-                .collect::<Vec<usize>>();
-
-            let indices = self_pos
-                .iter()
-                .zip(self_end_pos.iter())
-                .map(|(x, y)| *x..*y)
-                .collect::<Vec<_>>();
-
-            unsafe {
-                *elem = pool_fn(index, self.slice_unchecked(&indices));
-            }
-        });
-
-        Ok(res)
+            elements,
+        })
     }
 }
 
@@ -2287,11 +2304,17 @@ mod tensor_utils_tests {
         let err_indexed = t1
             .pool_indexed(|_, t| pool_max(t), &shape![0, 2, 2], &shape![2, 2, 2])
             .unwrap_err();
-        assert!(matches!(err_indexed, TensorErrors::ShapeContainsZero { .. }));
+        assert!(matches!(
+            err_indexed,
+            TensorErrors::ShapeContainsZero { .. }
+        ));
 
         let err_indexed_mt = t1
             .pool_indexed_mt(&|_, t| pool_max(t), &shape![0, 2, 2], &shape![2, 2, 2])
             .unwrap_err();
-        assert!(matches!(err_indexed_mt, TensorErrors::ShapeContainsZero { .. }));
+        assert!(matches!(
+            err_indexed_mt,
+            TensorErrors::ShapeContainsZero { .. }
+        ));
     }
 }

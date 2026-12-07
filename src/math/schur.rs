@@ -24,58 +24,67 @@ impl Matrix<Complex64> {
         let mut m = ord;
         let mut iters_since_deflation = 0;
 
-        unsafe {
-            while m > 1 {
-                // Check if we can deflate
-                if t[(m - 1, m - 2)].abs() < 1e-15 {
-                    t[(m - 1, m - 2)] = Complex64::ZERO;
-                    m -= 1;
-                    iters_since_deflation = 0;
-                    continue;
-                }
-
-                // Fail if we have not converged
-                if iters_since_deflation >= 30 {
-                    return Err(TensorErrors::SchurDecompositionDidNotConverge);
-                }
-
-                iters_since_deflation += 1;
-
-                // Calculate the Wilkinson shift
-                let bottom_right_mat = t.slice_unchecked(m - 2..m, m - 2..m).clone_into_matrix();
-                let bottom_right = t[(m - 1, m - 1)];
-
-                let trace = bottom_right_mat.trace()?;
-
-                let roots = solve_quadratic(&[bottom_right_mat.det()?, -trace, Complex64::ONE])?;
-
-                let dist0 = (roots[0] - bottom_right).abs();
-                let dist1 = (roots[1] - bottom_right).abs();
-
-                let mut ws = roots[0];
-
-                if dist1 < dist0 {
-                    ws = roots[1];
-                }
-
-                // Shift the matrix and perform a QR decomposition
-                let mut shifted = t.slice_unchecked(0..m, 0..m).clone_into_matrix();
-                for i in 0..m {
-                    shifted[(i, i)] -= ws;
-                }
-                let (mut rs, reflectors) = shifted.householder_r();
-
-                // Right apply the reflector to R to get rs=RQ
-                reflectors.apply_right_unchecked(rs.as_matrix_slice_mut());
-
-                // Update T so that T[0:m, 0:m] = RQ + ws * I, T[0:m, m:ord] = Q* (T[0:m, m:ord])
-                rs += identity(m) * ws;
-                t.slice_unchecked_mut(0..m, 0..m).set_all(&rs)?;
-                reflectors.apply_conj_transpose_left_unchecked(t.slice_unchecked_mut(0..m, m..ord));
-
-                // Update Z <- ZQ
-                reflectors.apply_right_unchecked(z.slice_unchecked_mut(0..ord, 0..m));
+        while m > 1 {
+            // Check if we can deflate
+            if t[(m - 1, m - 2)].abs() < 1e-15 {
+                t[(m - 1, m - 2)] = Complex64::ZERO;
+                m -= 1;
+                iters_since_deflation = 0;
+                continue;
             }
+
+            // Fail if we have not converged
+            if iters_since_deflation >= 30 {
+                return Err(TensorErrors::SchurDecompositionDidNotConverge);
+            }
+
+            iters_since_deflation += 1;
+
+            // Calculate the Wilkinson shift
+            // SAFETY: `m > 1` and `m` never exceeds the square matrix order.
+            let bottom_right_mat =
+                unsafe { t.slice_unchecked(m - 2..m, m - 2..m) }.clone_into_matrix();
+            let bottom_right = t[(m - 1, m - 1)];
+
+            let trace = bottom_right_mat.trace()?;
+
+            let roots = solve_quadratic(&[bottom_right_mat.det()?, -trace, Complex64::ONE])?;
+
+            let dist0 = (roots[0] - bottom_right).abs();
+            let dist1 = (roots[1] - bottom_right).abs();
+
+            let mut ws = roots[0];
+
+            if dist1 < dist0 {
+                ws = roots[1];
+            }
+
+            // Shift the matrix and perform a QR decomposition
+            // SAFETY: `m` is bounded by the square matrix order.
+            let mut shifted = unsafe { t.slice_unchecked(0..m, 0..m) }.clone_into_matrix();
+            for i in 0..m {
+                shifted[(i, i)] -= ws;
+            }
+            let (mut rs, reflectors) = shifted.householder_r();
+
+            // Right apply the reflector to R to get rs=RQ
+            // SAFETY: The reflectors were built from this `m × m` matrix.
+            unsafe { reflectors.apply_right_unchecked(rs.as_matrix_slice_mut()) };
+
+            // Update T so that T[0:m, 0:m] = RQ + ws * I, T[0:m, m:ord] = Q* (T[0:m, m:ord])
+            rs += identity(m) * ws;
+            // SAFETY: `m` is bounded by the square matrix order.
+            unsafe { t.slice_unchecked_mut(0..m, 0..m) }.set_all(&rs)?;
+            // SAFETY: Both slices have `m` rows and the same column extent.
+            let remaining_columns = unsafe { t.slice_unchecked_mut(0..m, m..ord) };
+            // SAFETY: Reflectors operate on the matching `m`-row slice.
+            unsafe { reflectors.apply_conj_transpose_left_unchecked(remaining_columns) };
+
+            // Update Z <- ZQ
+            // SAFETY: The `ord × m` slice matches the reflector order.
+            let z_slice = unsafe { z.slice_unchecked_mut(0..ord, 0..m) };
+            // SAFETY: The slice has `ord` rows and the reflector order is `m`.
+            unsafe { reflectors.apply_right_unchecked(z_slice) };
         }
 
         Ok((z, t))

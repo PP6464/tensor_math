@@ -47,6 +47,7 @@ impl<T> Matrix<T> {
             e.write(rng.random());
         });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             elements.set_len(rows * cols);
         }
@@ -126,7 +127,10 @@ impl<T> Matrix<T> {
             return Err(TensorErrors::ShapeSizeDoesNotMatch);
         }
 
-        Ok(unsafe { self.reshape_unchecked(new_rows, new_cols) })
+        Ok(
+            // SAFETY: The preceding check establishes that the new and existing element counts are equal.
+            unsafe { self.reshape_unchecked(new_rows, new_cols) },
+        )
     }
 
     /// Reshapes the tensor without checking compatibility of shapes.
@@ -266,6 +270,7 @@ impl<T> Matrix<T> {
         }
 
         for (index, value) in values.enumerated_iter() {
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
             unsafe { *self.get_unchecked_mut(index) = value.clone() }
         }
 
@@ -312,7 +317,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.slice_unchecked(rows_range, cols_range) })
+        Ok(
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { self.slice_unchecked(rows_range, cols_range) },
+        )
     }
 
     /// Slices the matrix without checking bounds.
@@ -377,7 +385,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.slice_unchecked_mut(rows_range, cols_range) })
+        Ok(
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { self.slice_unchecked_mut(rows_range, cols_range) },
+        )
     }
 
     /// Slices the matrix mutably without checking bounds.
@@ -442,15 +453,13 @@ impl<T> Matrix<T> {
 
         let (mut low, mut high) = (0, rows - 1);
 
-        unsafe {
-            while low < high {
-                let (top, bottom) = self.elements.split_at_mut_unchecked(high * cols);
-                let row_low = top.get_unchecked_mut(low * cols..low * cols + cols);
-                let row_high = bottom.get_unchecked_mut(..cols);
-                row_low.swap_with_slice(row_high);
-                low += 1;
-                high -= 1;
-            }
+        while low < high {
+            let (top, bottom) = self.elements.split_at_mut(high * cols);
+            let row_low = top.get_mut(low * cols..low * cols + cols).unwrap();
+            let row_high = bottom.get_mut(..cols).unwrap();
+            row_low.swap_with_slice(row_high);
+            low += 1;
+            high -= 1;
         }
 
         self
@@ -468,14 +477,12 @@ impl<T> Matrix<T> {
             return self;
         }
 
-        unsafe {
-            let (top, rest) = self.elements.split_at_mut_unchecked(mid * cols);
-            let bottom = rest.get_unchecked_mut(rest.len() - mid * cols..);
+        let (top, rest) = self.elements.split_at_mut(mid * cols);
+        let bottom = rest.get_mut(rest.len() - mid * cols..).unwrap();
 
-            top.par_chunks_mut(cols)
-                .zip(bottom.par_chunks_mut(cols).rev())
-                .for_each(|(t, b)| t.swap_with_slice(b));
-        }
+        top.par_chunks_mut(cols)
+            .zip(bottom.par_chunks_mut(cols).rev())
+            .for_each(|(t, b)| t.swap_with_slice(b));
 
         self
     }
@@ -491,27 +498,26 @@ impl<T> Matrix<T> {
 
         let (mut low, mut high) = (0, rows - 1);
 
-        unsafe {
-            while low < high {
-                let (top, bottom) = self.elements.split_at_mut_unchecked(high * cols);
-                let row_low = top.get_unchecked_mut(low * cols..low * cols + cols);
-                let row_high = bottom.get_unchecked_mut(..cols);
-                row_low.swap_with_slice(row_high);
+        while low < high {
+            let (top, bottom) = self.elements.split_at_mut(high * cols);
+            let row_low = top.get_mut(low * cols..low * cols + cols).unwrap();
+            let row_high = bottom.get_mut(..cols).unwrap();
+            row_low.swap_with_slice(row_high);
 
-                // Flip the row contents as well
-                row_low.reverse();
-                row_high.reverse();
+            // Flip the row contents as well
+            row_low.reverse();
+            row_high.reverse();
 
-                low += 1;
-                high -= 1;
-            }
+            low += 1;
+            high -= 1;
+        }
 
-            if low == high {
-                // Need to flip the middle row
-                self.elements
-                    .get_unchecked_mut(low * cols..low * cols + cols)
-                    .reverse();
-            }
+        if low == high {
+            // Need to flip the middle row
+            self.elements
+                .get_mut(low * cols..low * cols + cols)
+                .unwrap()
+                .reverse();
         }
 
         self
@@ -529,25 +535,24 @@ impl<T> Matrix<T> {
             return self;
         }
 
-        unsafe {
-            let (top, rest) = self.elements.split_at_mut_unchecked(mid * cols);
-            let bottom = rest.get_unchecked_mut(rest.len() - mid * cols..);
+        let (top, rest) = self.elements.split_at_mut(mid * cols);
+        let bottom = rest.get_mut(rest.len() - mid * cols..).unwrap();
 
-            top.par_chunks_mut(cols)
-                .zip(bottom.par_chunks_mut(cols).rev())
-                .for_each(|(t, b)| {
-                    t.swap_with_slice(b);
-                    // Need to flip the rows too
-                    t.reverse();
-                    b.reverse();
-                });
+        top.par_chunks_mut(cols)
+            .zip(bottom.par_chunks_mut(cols).rev())
+            .for_each(|(t, b)| {
+                t.swap_with_slice(b);
+                // Need to flip the rows too
+                t.reverse();
+                b.reverse();
+            });
 
-            if !self.rows.is_multiple_of(2) {
-                // Need to flip the middle row
-                self.elements
-                    .get_unchecked_mut(mid * cols..mid * cols + cols)
-                    .reverse();
-            }
+        if !self.rows.is_multiple_of(2) {
+            // Need to flip the middle row
+            self.elements
+                .get_mut(mid * cols..mid * cols + cols)
+                .unwrap()
+                .reverse();
         }
 
         self
@@ -561,16 +566,15 @@ impl<T> Matrix<T> {
         self.elements
             .into_iter()
             .enumerate()
-            .for_each(|(index, e)| unsafe {
+            .for_each(|(index, e)| {
                 let i = index / self.cols;
                 let j = index % self.cols;
                 let new_index = j * self.rows + i;
-                buf.get_unchecked_mut(new_index).write(e);
+                buf[new_index].write(e);
             });
 
-        unsafe {
-            new_elements.set_len(self.rows * self.cols);
-        }
+        // SAFETY: Transposition assigns each input element to a unique output slot.
+        unsafe { new_elements.set_len(self.rows * self.cols) };
 
         Matrix {
             elements: new_elements,
@@ -588,16 +592,20 @@ impl<T> Matrix<T> {
 
         impl<O> ThreadSafePtr<O> {
             fn add(&self, offset: usize) -> ThreadSafePtr<O> {
+                // SAFETY: Callers pass only output offsets proven to be within the allocated buffer.
                 unsafe { ThreadSafePtr(self.0.add(offset)) }
             }
 
             fn write(&self, value: O) {
+                // SAFETY: Callers write only to their uniquely assigned, uninitialized output slot.
                 unsafe { self.0.write(value) }
             }
         }
 
-        unsafe impl<O> Sync for ThreadSafePtr<O> {}
-        unsafe impl<O> Send for ThreadSafePtr<O> {}
+        // SAFETY: Transpose output offsets are in-bounds and each is written exactly once.
+        unsafe impl<O: Send + Sync> Sync for ThreadSafePtr<O> {}
+        // SAFETY: Transpose output offsets are in-bounds and each is written exactly once.
+        unsafe impl<O: Send + Sync> Send for ThreadSafePtr<O> {}
 
         let mut new_elements = Vec::<T>::with_capacity(self.elements.len());
         let buf = new_elements.spare_capacity_mut();
@@ -614,9 +622,8 @@ impl<T> Matrix<T> {
                 buf_start.add(new_index).write(to_insert);
             });
 
-        unsafe {
-            new_elements.set_len(self.rows * self.cols);
-        }
+        // SAFETY: Transposition assigns each input element to a unique output slot.
+        unsafe { new_elements.set_len(self.rows * self.cols) };
 
         Matrix {
             elements: new_elements,
@@ -636,7 +643,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.concat_along_cols_unchecked(other) })
+        Ok(
+            // SAFETY: The preceding checks establish equal ranks and matching dimensions outside the concatenation axis.
+            unsafe { self.concat_along_cols_unchecked(other) },
+        )
     }
 
     /// Concatenates two matrices along the columns without checking for shape compatibility.
@@ -661,7 +671,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.concat_along_rows_unchecked(other) })
+        Ok(
+            // SAFETY: The preceding checks establish equal ranks and matching dimensions outside the concatenation axis.
+            unsafe { self.concat_along_rows_unchecked(other) },
+        )
     }
 
     /// Concatenates two matrices along the rows without checking for shape compatibility.
@@ -705,32 +718,28 @@ impl<T> Matrix<T> {
             self.rows.div_ceil(stride_shape.0),
             self.cols.div_ceil(stride_shape.1),
         );
-        let mut res = Vec::with_capacity(res_shape.0 * res_shape.1);
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.0 * res_shape.1);
+        let mut elements = Vec::with_capacity(res_shape.0 * res_shape.1);
+        for row in 0..res_shape.0 {
+            for col in 0..res_shape.1 {
+                let start_pos = (row * stride_shape.0, col * stride_shape.1);
+                let end_pos = (
+                    min(start_pos.0 + kernel_shape.0, self.rows),
+                    min(start_pos.1 + kernel_shape.1, self.cols),
+                );
+
+                let indices = (start_pos.0..end_pos.0, start_pos.1..end_pos.1);
+                let slice = self
+                    .slice(indices.0, indices.1)
+                    .expect("pool range is in bounds");
+                elements.push(pool_fn(slice));
+            }
         }
-        let mut res = Matrix {
+
+        Ok(Matrix {
             rows: res_shape.0,
             cols: res_shape.1,
-            elements: res,
-        };
-
-        for (pos, val) in res.enumerated_iter_mut() {
-            let start_pos = (pos.0 * stride_shape.0, pos.1 * stride_shape.1);
-            let end_pos = (
-                min(start_pos.0 + kernel_shape.0, self.rows),
-                min(start_pos.1 + kernel_shape.1, self.cols),
-            );
-
-            let indices = (start_pos.0..end_pos.0, start_pos.1..end_pos.1);
-            let value = unsafe { pool_fn(self.slice_unchecked(indices.0, indices.1)) };
-
-            *val = value;
-        }
-
-        Ok(res)
+            elements,
+        })
     }
 
     /// Pools a `Matrix<T>` into a `Matrix<O>` using a custom pooling function with the index.
@@ -756,32 +765,28 @@ impl<T> Matrix<T> {
             self.rows.div_ceil(stride_shape.0),
             self.cols.div_ceil(stride_shape.1),
         );
-        let mut res = Vec::with_capacity(res_shape.0 * res_shape.1);
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.0 * res_shape.1);
+        let mut elements = Vec::with_capacity(res_shape.0 * res_shape.1);
+        for row in 0..res_shape.0 {
+            for col in 0..res_shape.1 {
+                let start_pos = (row * stride_shape.0, col * stride_shape.1);
+                let end_pos = (
+                    min(start_pos.0 + kernel_shape.0, self.rows),
+                    min(start_pos.1 + kernel_shape.1, self.cols),
+                );
+
+                let indices = (start_pos.0..end_pos.0, start_pos.1..end_pos.1);
+                let slice = self
+                    .slice(indices.0, indices.1)
+                    .expect("pool range is in bounds");
+                elements.push(pool_fn(start_pos, slice));
+            }
         }
-        let mut res = Matrix {
+
+        Ok(Matrix {
             rows: res_shape.0,
             cols: res_shape.1,
-            elements: res,
-        };
-
-        for (pos, val) in res.enumerated_iter_mut() {
-            let start_pos = (pos.0 * stride_shape.0, pos.1 * stride_shape.1);
-            let end_pos = (
-                min(start_pos.0 + kernel_shape.0, self.rows),
-                min(start_pos.1 + kernel_shape.1, self.cols),
-            );
-
-            let indices = (start_pos.0..end_pos.0, start_pos.1..end_pos.1);
-            let value = unsafe { pool_fn(start_pos, self.slice_unchecked(indices.0, indices.1)) };
-
-            *val = value;
-        }
-
-        Ok(res)
+            elements,
+        })
     }
 
     /// Pools a `Matrix<T>` into a `Matrix<O>` using a custom pooling function.
@@ -812,32 +817,28 @@ impl<T> Matrix<T> {
             self.cols.div_ceil(stride_shape.1),
         );
 
-        let mut res = Vec::with_capacity(res_shape.0 * res_shape.1);
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.0 * res_shape.1);
-        }
-        let mut res = Matrix {
-            rows: res_shape.0,
-            cols: res_shape.1,
-            elements: res,
-        };
-
-        res.enumerated_par_iter_mut()
-            .for_each(|(index, elem)| unsafe {
+        let elements = (0..res_shape.0 * res_shape.1)
+            .into_par_iter()
+            .map(|flat_index| {
+                let index = (flat_index / res_shape.1, flat_index % res_shape.1);
                 let self_pos = (index.0 * stride_shape.0, index.1 * stride_shape.1);
                 let self_end_pos = (
                     min(self_pos.0 + kernel_shape.0, self.rows),
                     min(self_pos.1 + kernel_shape.1, self.cols),
                 );
 
-                *elem = pool_fn(
-                    self.slice_unchecked(self_pos.0..self_end_pos.0, self_pos.1..self_end_pos.1),
-                );
-            });
+                let slice = self
+                    .slice(self_pos.0..self_end_pos.0, self_pos.1..self_end_pos.1)
+                    .expect("pool range is in bounds");
+                pool_fn(slice)
+            })
+            .collect();
 
-        Ok(res)
+        Ok(Matrix {
+            rows: res_shape.0,
+            cols: res_shape.1,
+            elements,
+        })
     }
 
     /// Pools a `Matrix<T>` into a `Matrix<O>` using a custom pooling function with the index.
@@ -868,33 +869,28 @@ impl<T> Matrix<T> {
             self.cols.div_ceil(stride_shape.1),
         );
 
-        let mut res = Vec::with_capacity(res_shape.0 * res_shape.1);
-        // We will initialise this vector here so we can disable the error
-        #[allow(clippy::uninit_vec)]
-        unsafe {
-            res.set_len(res_shape.0 * res_shape.1);
-        }
-        let mut res = Matrix {
-            rows: res_shape.0,
-            cols: res_shape.1,
-            elements: res,
-        };
-
-        res.enumerated_par_iter_mut()
-            .for_each(|(index, elem)| unsafe {
+        let elements = (0..res_shape.0 * res_shape.1)
+            .into_par_iter()
+            .map(|flat_index| {
+                let index = (flat_index / res_shape.1, flat_index % res_shape.1);
                 let self_pos = (index.0 * stride_shape.0, index.1 * stride_shape.1);
                 let self_end_pos = (
                     min(self_pos.0 + kernel_shape.0, self.rows),
                     min(self_pos.1 + kernel_shape.1, self.cols),
                 );
 
-                *elem = pool_fn(
-                    index,
-                    self.slice_unchecked(self_pos.0..self_end_pos.0, self_pos.1..self_end_pos.1),
-                );
-            });
+                let slice = self
+                    .slice(self_pos.0..self_end_pos.0, self_pos.1..self_end_pos.1)
+                    .expect("pool range is in bounds");
+                pool_fn(index, slice)
+            })
+            .collect();
 
-        Ok(res)
+        Ok(Matrix {
+            rows: res_shape.0,
+            cols: res_shape.1,
+            elements,
+        })
     }
 
     /// Clips the values in the matrix between `[min, max]`.
@@ -965,7 +961,7 @@ mod matrix_utils_tests {
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::utilities::matrix::{
-        pool_avg_mat, pool_max_mat, pool_min_mat, pool_sum_mat, identity, eye,
+        eye, identity, pool_avg_mat, pool_max_mat, pool_min_mat, pool_sum_mat,
     };
 
     #[test]
@@ -1436,17 +1432,12 @@ mod matrix_utils_tests {
     fn enumerated_par_iter() {
         let m1 = Matrix::new(2, 2, vec![10, 20, 30, 40]).unwrap();
         let expected = vec![((0, 0), 10), ((0, 1), 20), ((1, 0), 30), ((1, 1), 40)];
-        let res: Vec<_> = m1
-            .enumerated_par_iter()
-            .map(|(idx, x)| (idx, *x))
-            .collect();
+        let res: Vec<_> = m1.enumerated_par_iter().map(|(idx, x)| (idx, *x)).collect();
         assert_eq!(res, expected);
 
         let m2 = Matrix::new(0, 2, vec![]).unwrap();
-        let res2: Vec<((usize, usize), i32)> = m2
-            .enumerated_par_iter()
-            .map(|(idx, x)| (idx, *x))
-            .collect();
+        let res2: Vec<((usize, usize), i32)> =
+            m2.enumerated_par_iter().map(|(idx, x)| (idx, *x)).collect();
         assert!(res2.is_empty());
     }
 
@@ -1588,7 +1579,10 @@ mod matrix_utils_tests {
         let mut m1 = Matrix::<f64>::new(4, 4, (0..16).map(f64::from).collect()).unwrap();
         let m2 = Matrix::<f64>::new(2, 2, (16..20).map(f64::from).collect()).unwrap();
         let result = m1.set_all(&m2);
-        assert!(matches!(result, Err(TensorErrors::IncompatibleShapes { .. })));
+        assert!(matches!(
+            result,
+            Err(TensorErrors::IncompatibleShapes { .. })
+        ));
     }
 
     #[test]
@@ -1604,7 +1598,10 @@ mod matrix_utils_tests {
         let mut m1 = Matrix::<f64>::new(4, 4, (0..16).map(f64::from).collect()).unwrap();
         let m2 = Matrix::<f64>::new(2, 2, (16..20).map(f64::from).collect()).unwrap();
         let result = m1.set_all_from_slice(&m2.as_matrix_slice());
-        assert!(matches!(result, Err(TensorErrors::IncompatibleShapes { .. })));
+        assert!(matches!(
+            result,
+            Err(TensorErrors::IncompatibleShapes { .. })
+        ));
     }
 
     #[test]
@@ -1613,7 +1610,13 @@ mod matrix_utils_tests {
         let slice = m1.as_matrix_slice();
         assert_eq!(slice.rows(), 4);
         assert_eq!(slice.cols(), 4);
-        assert_eq!(slice.iter().copied().collect::<Vec<_>>(), vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]);
+        assert_eq!(
+            slice.iter().copied().collect::<Vec<_>>(),
+            vec![
+                0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0,
+                15.0
+            ]
+        );
     }
 
     #[test]
@@ -1622,9 +1625,21 @@ mod matrix_utils_tests {
         let mut slice_mut = m1.as_matrix_slice_mut();
         assert_eq!(slice_mut.rows(), 4);
         assert_eq!(slice_mut.cols(), 4);
-        assert_eq!(slice_mut.iter().copied().collect::<Vec<_>>(), vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]);
+        assert_eq!(
+            slice_mut.iter().copied().collect::<Vec<_>>(),
+            vec![
+                0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0,
+                15.0
+            ]
+        );
         slice_mut.iter_mut().for_each(|x| *x += 1.0);
-        assert_eq!(m1.iter().copied().collect::<Vec<_>>(), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]);
+        assert_eq!(
+            m1.iter().copied().collect::<Vec<_>>(),
+            vec![
+                1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0,
+                16.0
+            ]
+        );
     }
 
     #[test]
@@ -1671,8 +1686,14 @@ mod matrix_utils_tests {
         let m1 = Matrix::<f64>::new(4, 4, (0..16).map(f64::from).collect()).unwrap();
         let normal = m1.clone().pool(pool_sum_mat, (2, 2), (2, 2)).unwrap();
         let normal_mt = m1.clone().pool_mt(&pool_sum_mat, (2, 2), (2, 2)).unwrap();
-        let indexed = m1.clone().pool_indexed(|_, s| pool_sum_mat(s), (2, 2), (2, 2)).unwrap();
-        let indexed_mt = m1.clone().pool_indexed_mt(&|_, s| pool_sum_mat(s), (2, 2), (2, 2)).unwrap();
+        let indexed = m1
+            .clone()
+            .pool_indexed(|_, s| pool_sum_mat(s), (2, 2), (2, 2))
+            .unwrap();
+        let indexed_mt = m1
+            .clone()
+            .pool_indexed_mt(&|_, s| pool_sum_mat(s), (2, 2), (2, 2))
+            .unwrap();
 
         assert_eq!(normal, normal_mt);
         assert_eq!(normal, indexed);

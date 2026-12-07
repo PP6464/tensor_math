@@ -80,7 +80,10 @@ impl<T> TensorSliceMut<'_, T> {
             }
         }
 
-        Some(unsafe { self.get_unchecked(indices) })
+        Some(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.get_unchecked(indices) },
+        )
     }
 
     /// Gets a reference to the element at the specified indices in the tensor slice without bounds checking.
@@ -112,7 +115,10 @@ impl<T> TensorSliceMut<'_, T> {
             }
         }
 
-        Some(unsafe { self.get_unchecked_mut(indices) })
+        Some(
+            // SAFETY: The flat index is bounded by this shape’s element count.
+            unsafe { self.get_unchecked_mut(indices) },
+        )
     }
 
     /// Gets a mutable reference to the element at the specified indices in the tensor slice without bounds checking.
@@ -129,8 +135,12 @@ impl<T> TensorSliceMut<'_, T> {
     /// Returns an iterator over the elements of the tensor slice.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> + DoubleEndedIterator {
         let shape = self.shape();
-        (0..shape.element_count())
-            .map(move |i| unsafe { self.get_unchecked(&shape.tensor_index_unchecked(i)) })
+        (0..shape.element_count()).map(move |i| {
+            // SAFETY: `i` is below the slice element count.
+            let index = unsafe { shape.tensor_index_unchecked(i) };
+            // SAFETY: The generated index is within this slice's shape.
+            unsafe { self.get_unchecked(&index) }
+        })
     }
 
     /// Returns a parallel iterator over the elements of the tensor slice.
@@ -139,11 +149,13 @@ impl<T> TensorSliceMut<'_, T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            (0..shape.element_count())
-                .into_par_iter()
-                .map(move |i| self.get_unchecked(&shape.tensor_index_unchecked(i)))
-        }
+
+        (0..shape.element_count()).into_par_iter().map(move |i| {
+            // SAFETY: `i` is below the slice element count.
+            let index = unsafe { shape.tensor_index_unchecked(i) };
+            // SAFETY: The generated index is within this slice's shape.
+            unsafe { self.get_unchecked(&index) }
+        })
     }
 
     /// Returns a mutable iterator over the elements of the tensor slice.
@@ -167,20 +179,22 @@ impl<T> TensorSliceMut<'_, T> {
                 }
 
                 self.flat_index += 1;
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.flat_index - 1)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip(self.slice_start.iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
 
-                Some(unsafe {
-                    &mut *self.base.add(
-                        self.orig_shape.address_unchecked(
-                            &self
-                                .slice_shape
-                                .tensor_index_unchecked(self.flat_index - 1)
-                                .iter()
-                                .zip(self.slice_start.iter())
-                                .map(|(a, b)| a + b)
-                                .collect::<Vec<_>>(),
-                        ),
-                    )
-                })
+                // SAFETY: The checked address is within the borrowed tensor allocation.
+                Some(unsafe { &mut *self.base.add(address) })
             }
 
             fn size_hint(&self) -> (usize, Option<usize>) {
@@ -195,20 +209,22 @@ impl<T> TensorSliceMut<'_, T> {
                 }
 
                 self.len -= 1;
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.len)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip(self.slice_start.iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
 
-                Some(unsafe {
-                    &mut *self.base.add(
-                        self.orig_shape.address_unchecked(
-                            &self
-                                .slice_shape
-                                .tensor_index_unchecked(self.len)
-                                .iter()
-                                .zip(self.slice_start.iter())
-                                .map(|(a, b)| a + b)
-                                .collect::<Vec<_>>(),
-                        ),
-                    )
-                })
+                // SAFETY: The checked address is within the borrowed tensor allocation.
+                Some(unsafe { &mut *self.base.add(address) })
             }
         }
 
@@ -243,8 +259,10 @@ impl<T> TensorSliceMut<'_, T> {
             _marker: PhantomData<&'a T>,
         }
 
-        unsafe impl<'a, T> Send for TensorSliceMutIter<'a, T> {}
-        unsafe impl<'a, T> Sync for TensorSliceMutIter<'a, T> {}
+        // SAFETY: Parallel use requires `T: Send + Sync`; producer splits divide the flat-index range.
+        unsafe impl<'a, T: Send + Sync> Send for TensorSliceMutIter<'a, T> {}
+        // SAFETY: Parallel use requires `T: Send + Sync`; split ranges map to distinct elements.
+        unsafe impl<'a, T: Send + Sync> Sync for TensorSliceMutIter<'a, T> {}
 
         impl<'a, T: 'a> Iterator for TensorSliceMutIter<'a, T> {
             type Item = &'a mut T;
@@ -254,18 +272,21 @@ impl<T> TensorSliceMut<'_, T> {
                     return None;
                 }
 
-                let res = unsafe {
-                    let orig_index = self
-                        .slice_shape
-                        .tensor_index_unchecked(self.start)
-                        .iter()
-                        .zip(self.slice_start.iter())
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>();
-                    self.base
-                        .add(self.orig_shape.address_unchecked(&orig_index))
-                        .as_mut()
-                };
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.start)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip(self.slice_start.iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
+                // SAFETY: The checked address is in the allocation, and the cursor yields it once.
+                let res = unsafe { self.base.add(address).as_mut() };
 
                 self.start += 1;
 
@@ -284,23 +305,26 @@ impl<T> TensorSliceMut<'_, T> {
 
                 self.end -= 1;
 
-                unsafe {
-                    let orig_index = self
-                        .slice_shape
-                        .tensor_index_unchecked(self.end)
-                        .iter()
-                        .zip(self.slice_start.iter())
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>();
-                    self.base
-                        .add(self.orig_shape.address_unchecked(&orig_index))
-                        .as_mut()
-                }
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.end)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip(self.slice_start.iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
+                // SAFETY: The checked address is in the allocation, and the cursor yields it once.
+                unsafe { self.base.add(address).as_mut() }
             }
         }
         impl<'a, T: 'a> ExactSizeIterator for TensorSliceMutIter<'a, T> {}
 
-        impl<'a, T: 'a> Producer for TensorSliceMutIter<'a, T> {
+        impl<'a, T: 'a + Send + Sync> Producer for TensorSliceMutIter<'a, T> {
             type Item = &'a mut T;
             type IntoIter = TensorSliceMutIter<'a, T>;
 
@@ -473,6 +497,7 @@ impl<T> Index<&[usize]> for TensorSliceMut<'_, T> {
             })
             .collect::<Vec<usize>>();
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.orig.get_unchecked(actual_index.as_slice()) }
     }
 }
@@ -495,6 +520,7 @@ impl<T> IndexMut<&[usize]> for TensorSliceMut<'_, T> {
             })
             .collect::<Vec<usize>>();
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.orig.get_unchecked_mut(actual_index.as_slice()) }
     }
 }
@@ -519,12 +545,19 @@ impl<T: Clone> TensorSliceMut<'_, T> {
         let slice_shape = self.shape();
         let mut elements = Vec::with_capacity(slice_shape.element_count());
         for i in 0..slice_shape.element_count() {
-            let mut index = unsafe { slice_shape.tensor_index_unchecked(i) };
+            let mut index =
+                // SAFETY: The flat index is bounded by this shape’s element count.
+                unsafe { slice_shape.tensor_index_unchecked(i) };
             for (index_i, start_i) in index.iter_mut().zip(self.start.iter()) {
                 *index_i += start_i;
             }
-            let address = unsafe { self.orig.shape.address_unchecked(&index) };
-            elements.push(unsafe { self.orig.elements.get_unchecked(address) }.clone());
+            let address =
+                // SAFETY: The generated index is within the shape’s dimensions.
+                unsafe { self.orig.shape.address_unchecked(&index) };
+            elements.push(
+                // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+                unsafe { self.orig.elements.get_unchecked(address) }.clone(),
+            );
         }
 
         Tensor {
@@ -595,15 +628,14 @@ mod tensor_slice_mut_tests {
         assert_eq!(slice.get_mut(&[0, 0, 0]).copied(), Some(0));
         slice.get_mut(&[0, 0, 0]).map(|x| *x = 42);
 
-        assert_eq!(tensor, Tensor::new(shape![2, 3, 4], vec![
-            42, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-            0, 0, 0, 0,
-        ]).unwrap());
+        assert_eq!(
+            tensor,
+            Tensor::new(
+                shape![2, 3, 4],
+                vec![42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,]
+            )
+            .unwrap()
+        );
     }
 
     #[test]

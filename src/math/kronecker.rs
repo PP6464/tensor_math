@@ -2,7 +2,6 @@ use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::strides::Strides;
 use crate::definitions::tensor::Tensor;
-use crate::utilities::internal_functions::dot_vectors;
 use rayon::iter::ParallelIterator;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator};
 use rayon::prelude::ParallelSliceMut;
@@ -36,37 +35,38 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
             .map(|(&x, &y)| x * y)
             .collect::<Shape>();
         let res_strides = Strides::from_shape(&res_shape);
-        let mut elements = Vec::with_capacity(res_shape.element_count());
-        let buf = elements.spare_capacity_mut();
-        let buf_ptr = buf.as_mut_ptr();
+        let mut elements = (0..res_shape.element_count())
+            .map(|_| None)
+            .collect::<Vec<Option<T>>>();
+        for self_index in self_shape_padded.indices() {
+            let self_element = self
+                .get(&self_index[..self.rank()])
+                .expect("padded index maps to the original tensor");
+            let base_offset = self_index
+                .iter()
+                .zip(other_shape_padded.0.iter())
+                .map(|(&x, &y)| x * y)
+                .collect::<Vec<_>>();
 
-        unsafe {
-            for self_index in self_shape_padded.indices() {
-                let self_element = self.get_unchecked(self_index.get_unchecked(..self.rank()));
-                let base_offset = self_index
+            for other_index in other_shape_padded.indices() {
+                let other_element = other
+                    .get(&other_index[..other.rank()])
+                    .expect("padded index maps to the original tensor");
+                let offset = base_offset
                     .iter()
-                    .zip(other_shape_padded.0.iter())
-                    .map(|(&x, &y)| x * y)
+                    .zip(other_index.iter())
+                    .map(|(&x, &y)| x + y)
                     .collect::<Vec<_>>();
-
-                for other_index in other_shape_padded.indices() {
-                    let other_element =
-                        other.get_unchecked(other_index.get_unchecked(..other.rank()));
-                    let offset = base_offset
-                        .iter()
-                        .zip(other_index.iter())
-                        .map(|(&x, &y)| x + y)
-                        .collect::<Vec<_>>();
-
-                    buf_ptr
-                        .add(dot_vectors(&offset, &res_strides.0))
-                        .as_mut_unchecked()
-                        .write(self_element.clone() * other_element.clone());
-                }
+                let output_address = res_shape
+                    .address(&offset)
+                    .expect("product index is within the result shape");
+                elements[output_address] = Some(self_element.clone() * other_element.clone());
             }
-
-            elements.set_len(res_shape.element_count());
         }
+        let elements = elements
+            .into_iter()
+            .map(|element| element.expect("every product index is initialized"))
+            .collect();
 
         Tensor {
             strides: res_strides,
@@ -83,8 +83,10 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
         T: Send + Sync,
     {
         struct ThreadSafePtr<O>(*mut O);
-        unsafe impl<O> Send for ThreadSafePtr<O> {}
-        unsafe impl<O> Sync for ThreadSafePtr<O> {}
+        // SAFETY: Each Kronecker output index is within the result and written once.
+        unsafe impl<O: Send + Sync> Send for ThreadSafePtr<O> {}
+        // SAFETY: Each Kronecker output index is within the result and written once.
+        unsafe impl<O: Send + Sync> Sync for ThreadSafePtr<O> {}
 
         impl<O> ThreadSafePtr<O> {
             unsafe fn add(&self, offset: usize) -> ThreadSafePtr<O> {
@@ -122,36 +124,44 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
         let buf = elements.spare_capacity_mut();
         let buf_ptr = ThreadSafePtr(buf.as_mut_ptr());
 
-        unsafe {
-            self_shape_padded
-                .indices()
-                .par_iter()
-                .for_each(|self_index| {
-                    let self_element = self.get_unchecked(self_index.get_unchecked(..self.rank()));
-                    let base_offset = self_index
+        self_shape_padded
+            .indices()
+            .par_iter()
+            .for_each(|self_index| {
+                let self_element = self
+                    .get(&self_index[..self.rank()])
+                    .expect("padded index maps to the original tensor");
+                let base_offset = self_index
+                    .iter()
+                    .zip(other_shape_padded.0.iter())
+                    .map(|(&x, &y)| x * y)
+                    .collect::<Vec<_>>();
+
+                for other_index in other_shape_padded.indices() {
+                    let other_element = other
+                        .get(&other_index[..other.rank()])
+                        .expect("padded index maps to the original tensor");
+                    let offset = base_offset
                         .iter()
-                        .zip(other_shape_padded.0.iter())
-                        .map(|(&x, &y)| x * y)
+                        .zip(other_index.iter())
+                        .map(|(&x, &y)| x + y)
                         .collect::<Vec<_>>();
+                    let output_address = res_shape
+                        .address(&offset)
+                        .expect("product index is within the result shape");
 
-                    for other_index in other_shape_padded.indices() {
-                        let other_element =
-                            other.get_unchecked(other_index.get_unchecked(..other.rank()));
-                        let offset = base_offset
-                            .iter()
-                            .zip(other_index.iter())
-                            .map(|(&x, &y)| x + y)
-                            .collect::<Vec<_>>();
-
-                        buf_ptr
-                            .add(dot_vectors(&offset, &res_strides.0))
-                            .write(MaybeUninit::new(
-                                self_element.clone() * other_element.clone(),
-                            ));
+                    // SAFETY: Product indices form a bijection over the result shape.
+                    let mut destination = unsafe { buf_ptr.add(output_address) };
+                    // SAFETY: Each output address is written exactly once.
+                    unsafe {
+                        destination.write(MaybeUninit::new(
+                            self_element.clone() * other_element.clone(),
+                        ));
                     }
-                });
-        }
+                }
+            });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             elements.set_len(res_shape.element_count());
         }
@@ -195,6 +205,7 @@ impl<T: Clone + Mul<Output = T>> Matrix<T> {
             }
         }
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             elements.set_len(rows * cols);
         }
@@ -241,6 +252,7 @@ impl<T: Clone + Mul<Output = T>> Matrix<T> {
                 }
             });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             elements.set_len(rows * cols);
         }

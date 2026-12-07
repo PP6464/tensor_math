@@ -62,7 +62,10 @@ impl<T> TensorSlice<'_, T> {
             }
         }
 
-        Some(unsafe { self.get_unchecked(indices) })
+        Some(
+            // SAFETY: The flat index is bounded by this shape’s element count.
+            unsafe { self.get_unchecked(indices) },
+        )
     }
 
     /// Gets a reference to the element at the specified indices in the tensor slice without bounds checking.
@@ -79,8 +82,12 @@ impl<T> TensorSlice<'_, T> {
     /// Returns an iterator over the elements of the tensor slice.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> + DoubleEndedIterator {
         let shape = self.shape();
-        (0..shape.element_count())
-            .map(move |i| unsafe { self.get_unchecked(&shape.tensor_index_unchecked(i)) })
+        (0..shape.element_count()).map(move |i| {
+            // SAFETY: `i` is below the slice element count.
+            let index = unsafe { shape.tensor_index_unchecked(i) };
+            // SAFETY: The generated index is within this slice's shape.
+            unsafe { self.get_unchecked(&index) }
+        })
     }
 
     /// Returns a parallel iterator over the elements of the tensor slice.
@@ -89,11 +96,13 @@ impl<T> TensorSlice<'_, T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            (0..shape.element_count())
-                .into_par_iter()
-                .map(move |i| self.get_unchecked(&shape.tensor_index_unchecked(i)))
-        }
+
+        (0..shape.element_count()).into_par_iter().map(move |i| {
+            // SAFETY: `i` is below the slice element count.
+            let index = unsafe { shape.tensor_index_unchecked(i) };
+            // SAFETY: The generated index is within this slice's shape.
+            unsafe { self.get_unchecked(&index) }
+        })
     }
 
     /// Returns an iterator over chunks of elements.
@@ -140,6 +149,7 @@ impl<T> Index<&[usize]> for TensorSlice<'_, T> {
             })
             .collect::<Vec<usize>>();
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { self.orig.get_unchecked(actual_index.as_slice()) }
     }
 }
@@ -164,12 +174,23 @@ impl<T: Clone> TensorSlice<'_, T> {
         let slice_shape = self.shape();
         let mut elements = Vec::with_capacity(slice_shape.element_count());
         for i in 0..slice_shape.element_count() {
-            let mut index = unsafe { slice_shape.tensor_index_unchecked(i) };
+            let mut index = slice_shape
+                .tensor_index(i)
+                .expect("slice output index is within its shape");
             for (index_i, start_i) in index.iter_mut().zip(self.start.iter()) {
                 *index_i += start_i;
             }
-            let address = unsafe { self.orig.shape.address_unchecked(&index) };
-            elements.push(unsafe { self.orig.elements.get_unchecked(address) }.clone());
+            let address = self
+                .orig
+                .shape
+                .address(&index)
+                .expect("slice index is within the original shape");
+            let value = self
+                .orig
+                .elements
+                .get(address)
+                .expect("slice address is within the element buffer");
+            elements.push(value.clone());
         }
 
         Tensor {

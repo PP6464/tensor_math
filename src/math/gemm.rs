@@ -34,6 +34,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_add_unchecked(m1, m2) };
         Ok(())
     }
@@ -77,6 +78,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_add_unchecked_mt(m1, m2) };
         Ok(())
     }
@@ -123,6 +125,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_sub_unchecked(m1, m2) };
         Ok(())
     }
@@ -169,6 +172,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_sub_unchecked_mt(m1, m2) };
         Ok(())
     }
@@ -214,6 +218,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_add_unchecked(m1, m2) };
         Ok(())
     }
@@ -257,6 +262,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_add_unchecked_mt(m1, m2) };
         Ok(())
     }
@@ -303,6 +309,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_sub_unchecked(m1, m2) };
         Ok(())
     }
@@ -349,6 +356,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
             });
         }
 
+        // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_sub_unchecked_mt(m1, m2) };
         Ok(())
     }

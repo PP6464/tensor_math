@@ -52,6 +52,7 @@ pub fn outer_product_mt<T: Mul<Output = T> + Clone + Send + Sync>(v1: &[T], v2: 
             }
         });
 
+    // SAFETY: Every element below the new length is initialized before the vector is exposed.
     unsafe {
         elements.set_len(l1 * l2);
     }
@@ -84,6 +85,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked(v1, v2) };
         Ok(())
     }
@@ -118,6 +120,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked_mt(v1, v2) };
         Ok(())
     }
@@ -154,6 +157,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked(v1, v2) };
         Ok(())
     }
@@ -188,6 +192,7 @@ impl<T> Matrix<T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked_mt(v1, v2) };
         Ok(())
     }
@@ -226,6 +231,7 @@ impl<T> MatrixSliceMut<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked(v1, v2) };
         Ok(())
     }
@@ -260,6 +266,7 @@ impl<T> MatrixSliceMut<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked_mt(v1, v2) };
         Ok(())
     }
@@ -296,6 +303,7 @@ impl<T> MatrixSliceMut<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked(v1, v2) };
         Ok(())
     }
@@ -330,6 +338,7 @@ impl<T> MatrixSliceMut<'_, T> {
             });
         }
 
+        // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked_mt(v1, v2) };
         Ok(())
     }

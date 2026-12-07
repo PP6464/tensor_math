@@ -69,6 +69,8 @@ impl HouseholderReflectors<f64> {
         let n = self.rows;
         let mut w = vec![0.0; n];
         let mut q = identity::<f64>(self.rows);
+
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             for (k, u) in self.vectors.iter().enumerate().rev() {
                 if u.rows == 0 {
@@ -89,6 +91,8 @@ impl HouseholderReflectors<Complex64> {
         let mut q = identity::<Complex64>(n);
         let mut w = vec![Complex64::ZERO; n];
         let mut uc = Vec::with_capacity(n);
+
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             for (k, u) in self.vectors.iter().enumerate().rev() {
                 if u.rows == 0 {
@@ -177,6 +181,7 @@ impl Matrix<f64> {
         let mut vectors = Vec::with_capacity(min(rows, cols));
         let mut w = vec![0.0; cols];
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             for k in 0..min(cols, rows) {
                 let mut u = (k..rows)
@@ -235,6 +240,7 @@ impl Matrix<Complex64> {
         let mut w = vec![Complex64::ZERO; cols];
         let mut uc = Vec::with_capacity(rows);
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe {
             for k in 0..min(rows, cols) {
                 let mut u: Vec<Complex64> = (k..rows)
@@ -657,9 +663,10 @@ mod householder_tests {
             right_parent[(row + 1, col + 1)] = *value;
         }
         let right_before = right_parent.clone();
-        unsafe {
-            reflectors.apply_right_unchecked(right_parent.slice_mut(1..4, 1..4).unwrap());
-        }
+
+        let right_target = right_parent.slice_mut(1..4, 1..4).unwrap();
+        // SAFETY: The target is 3×3, matching the matrix used to construct these reflectors.
+        unsafe { reflectors.apply_right_unchecked(right_target) };
         let expected_right = b.clone().mat_mul(q.clone()).unwrap();
         let actual_right = right_parent
             .slice(1..4, 1..4)
@@ -677,10 +684,10 @@ mod householder_tests {
             left_parent[(row + 1, col + 1)] = *value;
         }
         let left_before = left_parent.clone();
-        unsafe {
-            reflectors
-                .apply_conj_transpose_left_unchecked(left_parent.slice_mut(1..4, 1..4).unwrap());
-        }
+
+        let left_target = left_parent.slice_mut(1..4, 1..4).unwrap();
+        // SAFETY: The target is 3×3, matching the matrix used to construct these reflectors.
+        unsafe { reflectors.apply_conj_transpose_left_unchecked(left_target) };
         let expected_left = q.conj_transpose().mat_mul(b).unwrap();
         let actual_left = left_parent
             .slice(1..4, 1..4)

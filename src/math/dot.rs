@@ -20,7 +20,10 @@ impl<T> Tensor<T> {
             });
         }
 
-        Ok(unsafe { self.dot_unchecked(other) })
+        Ok(
+            // SAFETY: The preceding checks require both operands to have the same element count.
+            unsafe { self.dot_unchecked(other) },
+        )
     }
 
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result, without validity checking.
@@ -45,7 +48,10 @@ impl<T> Tensor<T> {
             });
         }
 
-        Ok(unsafe { self.dot_unchecked_mt(other) })
+        Ok(
+            // SAFETY: The preceding checks require both operands to have the same element count.
+            unsafe { self.dot_unchecked_mt(other) },
+        )
     }
 
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result, without validity checking.
@@ -72,7 +78,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.dot_unchecked(other) })
+        Ok(
+            // SAFETY: The preceding checks require both operands to have the same element count.
+            unsafe { self.dot_unchecked(other) },
+        )
     }
 
     /// Computes the dot product of the two matrices, i.e. the elementwise product, then the sum of the result, without validity checking.
@@ -97,7 +106,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.dot_unchecked_mt(other) })
+        Ok(
+            // SAFETY: The preceding checks require both operands to have the same element count.
+            unsafe { self.dot_unchecked_mt(other) },
+        )
     }
 
     /// Computes the dot product of two matrices, i.e. the element-wise product, then the sum of the result, without validity checking.

@@ -41,9 +41,15 @@ impl Matrix<f64> {
         }
 
         let a_i_rref =
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe { self.concat_along_rows_unchecked(identity(ord)) }.reduced_row_echelon();
-        let left = unsafe { a_i_rref.slice_unchecked(0..ord, 0..ord) };
-        let right = unsafe { a_i_rref.slice_unchecked(0..ord, ord..2 * ord) };
+        let left =
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { a_i_rref.slice_unchecked(0..ord, 0..ord) };
+        let right =
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { a_i_rref.slice_unchecked(0..ord, ord..2 * ord) };
 
         if !approx_eq!(Matrix<f64>, left.clone_into_matrix(), identity(ord)) {
             return Err(TensorErrors::DeterminantZero);
@@ -89,6 +95,8 @@ impl Matrix<Complex64> {
         }
 
         let a_i_rref =
+
+            // SAFETY: The preceding checks establish equal ranks and matching dimensions outside the concatenation axis.
             unsafe { self.concat_along_rows_unchecked(identity(ord)) }.reduced_row_echelon();
         let left = a_i_rref.slice(0..ord, 0..ord)?;
         let right = a_i_rref.slice(0..ord, ord..2 * ord)?;
@@ -133,6 +141,7 @@ pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone +
     for i in 0..ord {
         let is_minus = i % 2 != 0;
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             if i == 0 {
                 let slice = m.slice_unchecked(1..ord, 1..ord).clone_into_matrix();
@@ -142,6 +151,7 @@ pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone +
             }
         }
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             if i == ord - 1 {
                 let slice = m.slice_unchecked(1..ord, 0..(ord - 1)).clone_into_matrix();
@@ -156,6 +166,7 @@ pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone +
             }
         }
 
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             let slice = m
                 .slice_unchecked(1..ord, 0..i)
@@ -217,6 +228,7 @@ where
         for j in 0..ord {
             let is_minus = (i + j) % 2 != 0;
 
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 let slice = match (i, j) {
                     (0, 0) => m.slice_unchecked(1..ord, 1..ord).clone_into_matrix(),
@@ -344,10 +356,8 @@ mod det_inv_tests {
         let err = det_slow(&m1).unwrap_err();
         assert!(matches!(err, TensorErrors::NonSquareMatrix));
 
-
         let err = m1.clone().det().unwrap_err();
         assert!(matches!(err, TensorErrors::NonSquareMatrix));
-
 
         let m2 = Matrix::new(
             3,

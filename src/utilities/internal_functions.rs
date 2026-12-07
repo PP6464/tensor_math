@@ -17,28 +17,19 @@ pub(crate) fn dot_vectors<T: AddAssign + Mul<Output = T> + Zero + Clone>(
 
     let chunks = vec1.len() / 4;
 
-    unsafe {
-        for i in 0..chunks {
-            let base = i * 4;
-            *acc.get_unchecked_mut(0) +=
-                vec1.get_unchecked(base).clone() * vec2.get_unchecked(base).clone();
-            *acc.get_unchecked_mut(1) +=
-                vec1.get_unchecked(base + 1).clone() * vec2.get_unchecked(base + 1).clone();
-            *acc.get_unchecked_mut(2) +=
-                vec1.get_unchecked(base + 2).clone() * vec2.get_unchecked(base + 2).clone();
-            *acc.get_unchecked_mut(3) +=
-                vec1.get_unchecked(base + 3).clone() * vec2.get_unchecked(base + 3).clone();
-        }
-
-        let mut total = acc.get_unchecked(0).clone()
-            + acc.get_unchecked(1).clone()
-            + acc.get_unchecked(2).clone()
-            + acc.get_unchecked(3).clone();
-        for i in (chunks * 4)..vec1.len() {
-            total += vec1.get_unchecked(i).clone() * vec2.get_unchecked(i).clone();
-        }
-        total
+    for i in 0..chunks {
+        let base = i * 4;
+        acc[0] += vec1[base].clone() * vec2[base].clone();
+        acc[1] += vec1[base + 1].clone() * vec2[base + 1].clone();
+        acc[2] += vec1[base + 2].clone() * vec2[base + 2].clone();
+        acc[3] += vec1[base + 3].clone() * vec2[base + 3].clone();
     }
+
+    let mut total = acc[0].clone() + acc[1].clone() + acc[2].clone() + acc[3].clone();
+    for i in (chunks * 4)..vec1.len() {
+        total += vec1[i].clone() * vec2[i].clone();
+    }
+    total
 }
 
 /// This computes the dot product of two vectors using many threads.

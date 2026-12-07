@@ -73,7 +73,10 @@ impl Transpose {
             return Err(TensorErrors::TransposePermutationInvalid);
         }
 
-        Ok(unsafe { self.swap_axes_unchecked(axis1, axis2) })
+        Ok(
+            // SAFETY: Both axes were checked to be below the permutation length above.
+            unsafe { self.swap_axes_unchecked(axis1, axis2) },
+        )
     }
 
     /// Swaps two axes without bounds checking.
@@ -96,7 +99,10 @@ impl Transpose {
             });
         }
 
-        Ok(unsafe { self.new_shape_unchecked(old_shape) })
+        Ok(
+            // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
+            unsafe { self.new_shape_unchecked(old_shape) },
+        )
     }
 
     /// Returns this transpose applied to `old_shape`, without validity checking.
@@ -118,7 +124,10 @@ impl Transpose {
             });
         }
 
-        Ok(unsafe { self.old_shape_unchecked(new_shape) })
+        Ok(
+            // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
+            unsafe { self.old_shape_unchecked(new_shape) },
+        )
     }
 
     /// Returns the old shape that would have been transformed into `new_shape` by this transpose, without validity checking.
@@ -140,7 +149,10 @@ impl Transpose {
             });
         }
 
-        Ok(unsafe { self.new_index_unchecked(old_index.to_vec()) })
+        Ok(
+            // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
+            unsafe { self.new_index_unchecked(old_index.to_vec()) },
+        )
     }
 
     /// Returns this transpose applied to `old_index`, without validity checking.
@@ -162,7 +174,10 @@ impl Transpose {
             });
         }
 
-        Ok(unsafe { self.old_index_unchecked(new_index.to_vec()) })
+        Ok(
+            // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
+            unsafe { self.old_index_unchecked(new_index.to_vec()) },
+        )
     }
 
     /// Returns the old index that would have been transformed into `new_index` by this transpose, without validity checking.

@@ -12,12 +12,10 @@ use rayon::iter::ParallelIterator;
 impl<T> TensorSlice<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Tensor<F> {
-        unsafe {
-            self.iter()
-                .map(f)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(self.shape())
-        }
+        let shape = self.shape();
+        let mapped = self.iter().map(f).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the slice's element count.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Applies the given function over the entire tensor elementwise by reference.
@@ -25,22 +23,18 @@ impl<T> TensorSlice<'_, T> {
     where
         T: Send + Sync,
     {
-        unsafe {
-            self.par_iter()
-                .map(f)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(self.shape())
-        }
+        let shape = self.shape();
+        let mapped = self.par_iter().map(f).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the slice's element count.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut((Vec<usize>, &T)) -> F) -> Tensor<F> {
-        unsafe {
-            self.enumerated_iter()
-                .map(f)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(self.shape())
-        }
+        let shape = self.shape();
+        let mapped = self.enumerated_iter().map(f).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the slice's element count.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
@@ -51,22 +45,20 @@ impl<T> TensorSlice<'_, T> {
     where
         T: Send + Sync,
     {
-        unsafe {
-            self.enumerated_par_iter()
-                .map(f)
-                .collect::<Tensor<_>>()
-                .reshape_unchecked(self.shape())
-        }
+        let shape = self.shape();
+        let mapped = self.enumerated_par_iter().map(f).collect::<Tensor<_>>();
+        // SAFETY: Mapping preserves the slice's element count.
+        unsafe { mapped.reshape_unchecked(shape) }
     }
 
     /// Returns an iterator that is enumerated with tensor indices.
     pub fn enumerated_iter(&self) -> impl Iterator<Item = (Vec<usize>, &T)> {
         let shape = self.shape();
-        unsafe {
-            self.iter()
-                .enumerate()
-                .map(move |(index, elem)| (shape.tensor_index_unchecked(index), elem))
-        }
+        self.iter().enumerate().map(move |(index, elem)| {
+            // SAFETY: `index` is bounded by the slice iterator's exact element count.
+            let tensor_index = unsafe { shape.tensor_index_unchecked(index) };
+            (tensor_index, elem)
+        })
     }
 
     /// Returns a parallel iterator that is enumerated with tensor indices.
@@ -75,11 +67,11 @@ impl<T> TensorSlice<'_, T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        unsafe {
-            self.par_iter()
-                .enumerate()
-                .map(move |(index, elem)| (shape.tensor_index_unchecked(index), elem))
-        }
+        self.par_iter().enumerate().map(move |(index, elem)| {
+            // SAFETY: `index` is bounded by the slice iterator's exact element count.
+            let tensor_index = unsafe { shape.tensor_index_unchecked(index) };
+            (tensor_index, elem)
+        })
     }
 
     /// Gives another immutable slice relative to the current slice.
@@ -315,9 +307,17 @@ mod tensor_slice_utility_tests {
     #[test]
     fn reslice_indices_invalid_for_rank() {
         let t1 = Tensor::<i32>::new(shape![2, 3], (0..6).collect()).unwrap();
-        let err = t1.slice(&vec![0..1, 0..1]).unwrap().reslice(&vec![0, 0, 0], &vec![1, 1]).unwrap_err();
+        let err = t1
+            .slice(&vec![0..1, 0..1])
+            .unwrap()
+            .reslice(&vec![0, 0, 0], &vec![1, 1])
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
-        let err = t1.slice(&vec![0..1, 0..1]).unwrap().reslice(&vec![0, 0], &vec![1, 1, 1]).unwrap_err();
+        let err = t1
+            .slice(&vec![0..1, 0..1])
+            .unwrap()
+            .reslice(&vec![0, 0], &vec![1, 1, 1])
+            .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
     }
 }

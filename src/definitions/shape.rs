@@ -76,7 +76,10 @@ impl Shape {
             }
         }
 
-        Ok(unsafe { self.address_unchecked(index) })
+        Ok(
+            // SAFETY: The flat index is bounded by this shape’s element count.
+            unsafe { self.address_unchecked(index) },
+        )
     }
 
     /// This gives the address for a corresponding shape index and trusts validity
@@ -91,7 +94,10 @@ impl Shape {
             return Err(TensorErrors::AddressOutOfBounds(address));
         }
 
-        Ok(unsafe { self.tensor_index_unchecked(address) })
+        Ok(
+            // SAFETY: The flat index is bounded by this shape’s element count.
+            unsafe { self.tensor_index_unchecked(address) },
+        )
     }
 
     /// Computes the tensor index for a given address and trusts validity.
@@ -166,7 +172,6 @@ impl Display for Shape {
         write!(f, ")")
     }
 }
-
 
 #[cfg(test)]
 mod shape_definition_tests {
@@ -261,11 +266,14 @@ mod shape_definition_tests {
         let err = shape.address(vec![1, 2].as_slice()).unwrap_err();
         assert!(matches!(err, TensorErrors::IndicesInvalidForRank(_, _)));
         let err = shape.address(vec![4, 0, 0].as_slice()).unwrap_err();
-        assert!(matches!(err, TensorErrors::IndexOutOfBounds {
-            index: _,
-            axis: _,
-            length: _,
-        }));
+        assert!(matches!(
+            err,
+            TensorErrors::IndexOutOfBounds {
+                index: _,
+                axis: _,
+                length: _,
+            }
+        ));
     }
 
     #[test]
@@ -313,7 +321,17 @@ mod shape_definition_tests {
     fn indices_for_non_empty_shape() {
         let shape = shape![2, 3];
         let indices = shape.indices();
-        assert_eq!(indices, vec![vec![0, 0], vec![0, 1], vec![0, 2], vec![1, 0], vec![1, 1], vec![1, 2]]);
+        assert_eq!(
+            indices,
+            vec![
+                vec![0, 0],
+                vec![0, 1],
+                vec![0, 2],
+                vec![1, 0],
+                vec![1, 1],
+                vec![1, 2]
+            ]
+        );
     }
 
     #[test]

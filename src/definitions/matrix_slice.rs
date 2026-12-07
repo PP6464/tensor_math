@@ -53,6 +53,7 @@ impl<T> MatrixSlice<'_, T> {
             return None;
         }
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { Some(self.get_unchecked((indices.0, indices.1))) }
     }
 
@@ -64,8 +65,9 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Returns an iterator over the elements of the matrix slice.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> + DoubleEndedIterator {
-        (0..self.rows() * self.cols())
-            .map(move |i| unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
+        (0..self.rows() * self.cols()).map(move |i|
+                // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+                unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
     }
 
     /// Returns a parallel iterator over the elements of the matrix slice.
@@ -74,9 +76,9 @@ impl<T> MatrixSlice<'_, T> {
         T: Send + Sync,
     {
         let shape = self.shape();
-        (0..shape.element_count())
-            .into_par_iter()
-            .map(move |i| unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
+        (0..shape.element_count()).into_par_iter().map(move |i|
+                // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+                unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
     }
 
     /// Returns an iterator over chunks of the elements of the matrix slice.
@@ -101,10 +103,13 @@ impl<T> MatrixSlice<'_, T> {
         let orig_cols = self.orig.cols;
         let start_col = self.start.1;
         let end_col = self.end.1;
-        (self.start.0..self.end.0).map(move |row| unsafe {
-            self.orig
-                .elements
-                .get_unchecked(row * orig_cols + start_col..row * orig_cols + end_col)
+        (self.start.0..self.end.0).map(move |row| {
+            // SAFETY: The row and column range are bounded by this validated slice.
+            unsafe {
+                self.orig
+                    .elements
+                    .get_unchecked(row * orig_cols + start_col..row * orig_cols + end_col)
+            }
         })
     }
 
@@ -116,13 +121,14 @@ impl<T> MatrixSlice<'_, T> {
         let orig_cols = self.orig.cols;
         let start_col = self.start.1;
         let end_col = self.end.1;
-        (self.start.0..self.end.0)
-            .into_par_iter()
-            .map(move |row| unsafe {
+        (self.start.0..self.end.0).into_par_iter().map(move |row| {
+            // SAFETY: The row and column range are bounded by this validated slice.
+            unsafe {
                 self.orig
                     .elements
                     .get_unchecked(row * orig_cols + start_col..row * orig_cols + end_col)
-            })
+            }
+        })
     }
 }
 
@@ -139,6 +145,7 @@ impl<T> Index<(usize, usize)> for MatrixSlice<'_, T> {
         assert!(index.0 + self.start.0 < self.end.0);
         assert!(index.1 + self.start.1 < self.end.1);
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe {
             self.orig
                 .get_unchecked((self.start.0 + index.0, self.start.1 + index.1))
@@ -153,6 +160,7 @@ impl<T> Index<&[usize; 2]> for MatrixSlice<'_, T> {
         assert!(self.start.0 + index[0] < self.end.0);
         assert!(self.start.1 + index[1] < self.end.1);
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe {
             self.orig
                 .get_unchecked((self.start.0 + index[0], self.start.1 + index[1]))
@@ -173,9 +181,12 @@ impl<T: Clone> MatrixSlice<'_, T> {
         for i in self.start.0..self.end.0 {
             let start = i * self.orig.cols + self.start.1;
             let end = i * self.orig.cols + self.end.1;
-            unsafe {
-                elements.extend_from_slice(self.orig.elements.get_unchecked(start..end));
-            }
+            let row = self
+                .orig
+                .elements
+                .get(start..end)
+                .expect("slice row is within the original matrix");
+            elements.extend_from_slice(row);
         }
 
         Matrix {

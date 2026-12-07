@@ -49,7 +49,10 @@ impl<T> Tensor<T> {
             }
         }
 
-        Ok(unsafe { self.contract_mul_unchecked(other) })
+        Ok(
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe { self.contract_mul_unchecked(other) },
+        )
     }
 
     /// Perform tensor-contraction multiplication,
@@ -136,7 +139,10 @@ impl<T> Tensor<T> {
             }
         }
 
-        Ok(unsafe { self.contract_mul_unchecked_mt(other) })
+        Ok(
+            // SAFETY: The preceding checks require equal dimensions on the contracted axes.
+            unsafe { self.contract_mul_unchecked_mt(other) },
+        )
     }
 
     /// Perform tensor-contraction multiplication,
@@ -214,7 +220,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.mat_mul_unchecked(other) })
+        Ok(
+            // SAFETY: The checked wrapper established that the contracted dimensions match.
+            unsafe { self.mat_mul_unchecked(other) },
+        )
     }
 
     /// Does matrix multiplication with another matrix without validity checking.
@@ -252,7 +261,10 @@ impl<T> Matrix<T> {
             });
         }
 
-        Ok(unsafe { self.mat_mul_unchecked_mt(other) })
+        Ok(
+            // SAFETY: The checked wrapper established that the contracted dimensions match.
+            unsafe { self.mat_mul_unchecked_mt(other) },
+        )
     }
 
     /// Does matrix multiplication on multiple threads without validity checking.
@@ -275,6 +287,7 @@ impl<T> Matrix<T> {
                     });
             });
 
+        // SAFETY: Every element below the new length is initialized before the vector is exposed.
         unsafe {
             elements.set_len(self.rows * other_transpose.rows);
         }

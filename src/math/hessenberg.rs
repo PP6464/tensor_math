@@ -76,12 +76,14 @@ impl HessenbergReflectors<f64> {
         let n = self.rows;
         let mut w = vec![0.0; n];
         let mut q = identity::<f64>(self.rows);
+
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             for (k, u) in self.vectors.iter().enumerate().rev() {
                 if u.rows == 0 {
                     continue;
                 } // skip no-op steps
-                let mut blk = q.slice_unchecked_mut(k+1..n, k+1..n);
+                let mut blk = q.slice_unchecked_mut(k + 1..n, k + 1..n);
                 reflect_left_f64(&mut blk, &u.elements, &mut w);
             }
         }
@@ -96,12 +98,14 @@ impl HessenbergReflectors<Complex64> {
         let mut q = identity::<Complex64>(n);
         let mut w = vec![Complex64::ZERO; n];
         let mut uc = Vec::with_capacity(n);
+
+        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             for (k, u) in self.vectors.iter().enumerate().rev() {
                 if u.rows == 0 {
                     continue;
                 } // skip no-op steps
-                let mut blk = q.slice_unchecked_mut(k+1..n, k+1..n);
+                let mut blk = q.slice_unchecked_mut(k + 1..n, k + 1..n);
                 reflect_left_c64(&mut blk, &u.elements, &mut uc, &mut w);
             }
         }
@@ -167,11 +171,14 @@ impl Matrix<f64> {
             }
             u.iter_mut().for_each(|x| *x /= vnorm);
 
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 // right: H[:, s..] ← H[:, s..] (I − 2uuᵀ)
                 let mut right = h.slice_unchecked_mut(0..ord, s..ord);
                 reflect_right_f64(&mut right, &u, &mut y);
             }
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 // left: H[s.., s..] ← (I − 2uuᵀ) H[s.., s..]
                 let mut left = h.slice_unchecked_mut(s..ord, s..ord);
@@ -274,11 +281,14 @@ impl Matrix<Complex64> {
             }
             u.iter_mut().for_each(|x| *x /= vnorm);
 
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 // right: H[:, s..] ← H[:, s..] (I − 2uuᵀ)
                 let mut right = h.slice_unchecked_mut(0..ord, s..ord);
                 reflect_right_c64(&mut right, &u, &mut uc, &mut y);
             }
+
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 // left: H[s.., s..] ← (I − 2uuᵀ) H[s.., s..]
                 let mut left = h.slice_unchecked_mut(s..ord, s..ord);
@@ -520,7 +530,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        
+
         assert!(approx_eq!(
             Matrix<Complex64>,
             h1.clone(),

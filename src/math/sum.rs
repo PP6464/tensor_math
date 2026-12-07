@@ -1,33 +1,34 @@
-use std::ops::{Add, AddAssign};
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
 use num::Zero;
 use rayon::iter::ParallelIterator;
 use rayon::prelude::ParallelSlice;
+use std::ops::{Add, AddAssign};
 
 fn sum_slice<T: AddAssign + Add<Output = T> + Clone + Zero>(slice: &[T]) -> T {
     // Use four accumulators to help auto vectorisation
     let mut acc = [T::zero(), T::zero(), T::zero(), T::zero()];
 
-    unsafe {
-        for chunk in slice.chunks_exact(4) {
-            *acc.get_unchecked_mut(0) += chunk.get_unchecked(0).clone();
-            *acc.get_unchecked_mut(1) += chunk.get_unchecked(1).clone();
-            *acc.get_unchecked_mut(2) += chunk.get_unchecked(2).clone();
-            *acc.get_unchecked_mut(3) += chunk.get_unchecked(3).clone();
-        }
-
-        let mut sum = acc.into_iter().reduce(T::add).map_or_else(T::zero, std::convert::identity);
-
-        let remainder = slice.len() % 4;
-
-        for i in 0..remainder {
-            sum += slice.get_unchecked(slice.len() - remainder + i).clone();
-        }
-
-        sum
+    for chunk in slice.chunks_exact(4) {
+        acc[0] += chunk[0].clone();
+        acc[1] += chunk[1].clone();
+        acc[2] += chunk[2].clone();
+        acc[3] += chunk[3].clone();
     }
+
+    let mut sum = acc
+        .into_iter()
+        .reduce(T::add)
+        .map_or_else(T::zero, std::convert::identity);
+
+    let remainder = slice.len() % 4;
+
+    for i in 0..remainder {
+        sum += slice[slice.len() - remainder + i].clone();
+    }
+
+    sum
 }
 
 fn sum_slice_mt<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync>(slice: &[T]) -> T {
@@ -92,7 +93,6 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Matrix<T> {
         Ok(sum_slice_mt(&diag_slice))
     }
 }
-
 
 #[cfg(test)]
 mod sum_tests {

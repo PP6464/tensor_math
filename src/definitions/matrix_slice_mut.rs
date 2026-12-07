@@ -72,6 +72,7 @@ impl<T> MatrixSliceMut<'_, T> {
             return None;
         }
 
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
         unsafe { Some(self.get_unchecked((indices.0, indices.1))) }
     }
 
@@ -87,11 +88,8 @@ impl<T> MatrixSliceMut<'_, T> {
             return None;
         }
 
-        unsafe {
-            Some(
-                self.get_unchecked_mut((indices.0, indices.1)),
-            )
-        }
+        // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+        unsafe { Some(self.get_unchecked_mut((indices.0, indices.1))) }
     }
 
     /// Gets a mutable reference to the element at the specified indices without bounds checking.
@@ -102,8 +100,9 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Returns an iterator over the elements of the matrix slice.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> + DoubleEndedIterator {
-        (0..self.rows() * self.cols())
-            .map(move |i| unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
+        (0..self.rows() * self.cols()).map(move |i|
+                // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+                unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
     }
 
     /// Returns a parallel iterator over the elements of the matrix slice.
@@ -111,9 +110,9 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Send + Sync,
     {
-        (0..self.rows() * self.cols())
-            .into_par_iter()
-            .map(move |i| unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
+        (0..self.rows() * self.cols()).into_par_iter().map(move |i|
+                // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+                unsafe { self.get_unchecked((i / self.cols(), i % self.cols())) })
     }
 
     /// Returns an iterator over mutable references to the elements of the matrix slice.
@@ -142,19 +141,21 @@ impl<T> MatrixSliceMut<'_, T> {
                     return None;
                 }
 
-                let orig_index = unsafe {
-                    self.slice_shape
-                        .tensor_index_unchecked(self.start)
-                        .iter()
-                        .zip([self.slice_start.0, self.slice_start.1].iter())
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>()
-                };
-                let res = unsafe {
-                    self.base
-                        .add(self.orig_shape.address_unchecked(&orig_index))
-                        .as_mut()
-                };
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.start)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip([self.slice_start.0, self.slice_start.1].iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
+                // SAFETY: The checked address is in the allocation, and the cursor yields it once.
+                let res = unsafe { self.base.add(address).as_mut() };
 
                 self.start += 1;
 
@@ -174,19 +175,21 @@ impl<T> MatrixSliceMut<'_, T> {
 
                 self.end -= 1;
 
-                unsafe {
-                    let orig_index = self
-                        .slice_shape
-                        .tensor_index_unchecked(self.end)
-                        .iter()
-                        .zip([self.slice_start.0, self.slice_start.1].iter())
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>();
-
-                    self.base
-                        .add(self.orig_shape.address_unchecked(&orig_index))
-                        .as_mut()
-                }
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.end)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip([self.slice_start.0, self.slice_start.1].iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
+                // SAFETY: The checked address is in the allocation, and the cursor yields it once.
+                unsafe { self.base.add(address).as_mut() }
             }
         }
 
@@ -221,8 +224,10 @@ impl<T> MatrixSliceMut<'_, T> {
             _marker: PhantomData<&'a T>,
         }
 
-        unsafe impl<'a, T> Send for MatrixSliceMutIter<'a, T> {}
-        unsafe impl<'a, T> Sync for MatrixSliceMutIter<'a, T> {}
+        // SAFETY: Parallel use requires `T: Send + Sync`; producer splits divide the flat-index range.
+        unsafe impl<'a, T: Send + Sync> Send for MatrixSliceMutIter<'a, T> {}
+        // SAFETY: Parallel use requires `T: Send + Sync`; split ranges map to distinct elements.
+        unsafe impl<'a, T: Send + Sync> Sync for MatrixSliceMutIter<'a, T> {}
 
         impl<'a, T: 'a> Iterator for MatrixSliceMutIter<'a, T> {
             type Item = &'a mut T;
@@ -232,19 +237,21 @@ impl<T> MatrixSliceMut<'_, T> {
                     return None;
                 }
 
-                let orig_index = unsafe {
-                    self.slice_shape
-                        .tensor_index_unchecked(self.start)
-                        .iter()
-                        .zip([self.slice_start.0, self.slice_start.1].iter())
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>()
-                };
-                let res = unsafe {
-                    self.base
-                        .add(self.orig_shape.address_unchecked(&orig_index))
-                        .as_mut()
-                };
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.start)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip([self.slice_start.0, self.slice_start.1].iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
+                // SAFETY: The checked address is in the allocation, and the cursor yields it once.
+                let res = unsafe { self.base.add(address).as_mut() };
 
                 self.start += 1;
 
@@ -263,24 +270,26 @@ impl<T> MatrixSliceMut<'_, T> {
 
                 self.end -= 1;
 
-                unsafe {
-                    let orig_index = self
-                        .slice_shape
-                        .tensor_index_unchecked(self.end)
-                        .iter()
-                        .zip([self.slice_start.0, self.slice_start.1].iter())
-                        .map(|(a, b)| a + b)
-                        .collect::<Vec<_>>();
-
-                    self.base
-                        .add(self.orig_shape.address_unchecked(&orig_index))
-                        .as_mut()
-                }
+                let slice_index = self
+                    .slice_shape
+                    .tensor_index(self.end)
+                    .expect("iterator index is within the slice shape");
+                let orig_index = slice_index
+                    .iter()
+                    .zip([self.slice_start.0, self.slice_start.1].iter())
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>();
+                let address = self
+                    .orig_shape
+                    .address(&orig_index)
+                    .expect("slice index is within the original shape");
+                // SAFETY: The checked address is in the allocation, and the cursor yields it once.
+                unsafe { self.base.add(address).as_mut() }
             }
         }
         impl<'a, T: 'a> ExactSizeIterator for MatrixSliceMutIter<'a, T> {}
 
-        impl<'a, T: 'a> Producer for MatrixSliceMutIter<'a, T> {
+        impl<'a, T: 'a + Send + Sync> Producer for MatrixSliceMutIter<'a, T> {
             type Item = &'a mut T;
             type IntoIter = MatrixSliceMutIter<'a, T>;
 
@@ -399,7 +408,9 @@ impl<T> MatrixSliceMut<'_, T> {
         let orig_cols = self.orig.cols;
         let start_col = self.start.1;
         let end_col = self.end.1;
-        (self.start.0..self.end.0).map(move |row| unsafe {
+        (self.start.0..self.end.0).map(move |row|
+            // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+            unsafe {
             self.orig
                 .elements
                 .get_unchecked(row * orig_cols + start_col..row * orig_cols + end_col)
@@ -414,9 +425,9 @@ impl<T> MatrixSliceMut<'_, T> {
         let orig_cols = self.orig.cols;
         let start_col = self.start.1;
         let end_col = self.end.1;
-        (self.start.0..self.end.0)
-            .into_par_iter()
-            .map(move |row| unsafe {
+        (self.start.0..self.end.0).into_par_iter().map(move |row|
+                // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
+                unsafe {
                 self.orig
                     .elements
                     .get_unchecked(row * orig_cols + start_col..row * orig_cols + end_col)
@@ -435,6 +446,8 @@ impl<T> MatrixSliceMut<'_, T> {
         let elements = self.orig.elements.as_mut_ptr();
         (0..rows).map(move |row| {
             // The selected row ranges are disjoint; zero-width slices are empty.
+
+            // SAFETY: The row offset and width stay within the matrix allocation, and selected rows are disjoint.
             unsafe {
                 std::slice::from_raw_parts_mut(
                     elements.add((start_row + row) * orig_cols + start_col),
@@ -531,9 +544,12 @@ impl<T: Clone> MatrixSliceMut<'_, T> {
         for i in self.start.0..self.end.0 {
             let start = i * self.orig.cols + self.start.1;
             let end = i * self.orig.cols + self.end.1;
-            unsafe {
-                elements.extend_from_slice(self.orig.elements.get_unchecked(start..end));
-            }
+            let row = self
+                .orig
+                .elements
+                .get(start..end)
+                .expect("slice row is within the original matrix");
+            elements.extend_from_slice(row);
         }
 
         Matrix {

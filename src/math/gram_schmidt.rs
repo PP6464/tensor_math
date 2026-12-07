@@ -19,14 +19,23 @@ pub fn gram_schmidt_c64(vectors: Matrix<Complex64>) -> Result<Matrix<Complex64>,
     }
 
     let conj_transpose = vectors.clone().conj_transpose_mt();
-    let dot_products = unsafe { conj_transpose.clone().mat_mul_unchecked_mt(vectors) };
-    let adjoined = unsafe { dot_products.concat_along_rows_unchecked(conj_transpose) };
+    let dot_products =
+        // SAFETY: Both operands are square with the same order, so their inner dimensions match.
+        unsafe { conj_transpose.clone().mat_mul_unchecked_mt(vectors) };
+    let adjoined =
+        // SAFETY: Both matrices have `ord` columns.
+        unsafe { dot_products.concat_along_rows_unchecked(conj_transpose) };
     // Note this REF reduction does not normalise the rows and only forward eliminates.
     let mut ref_form = adjoined.row_echelon();
 
     // Check the invertibility of the matrix by checking if any diagonal element is zero.
     for i in 0..ord {
-        if approx_eq!(f64, 0.0, unsafe { ref_form.get_unchecked((i, i)) }.abs()) {
+        if approx_eq!(
+            f64,
+            0.0,
+            // SAFETY: `i < ord`, and `ref_form` has `2 * ord` rows and columns.
+            unsafe { ref_form.get_unchecked((i, i)) }.abs()
+        ) {
             return Err(TensorErrors::DeterminantZero);
         }
     }
@@ -36,23 +45,20 @@ pub fn gram_schmidt_c64(vectors: Matrix<Complex64>) -> Result<Matrix<Complex64>,
         // The diagonal entries of the LHS square end up being the squared norms of the orthogonalised vectors.
         // We take only the real part of the diagonal entry to remove any possible tiny errors,
         // as the number should be real, but due to floating-point arithmetic, there could be a small imaginary part.
-        let mag = unsafe { ref_form.get_unchecked((i, i)).re }.sqrt();
+        let mag =
+            // SAFETY: `i < ord`, and `ref_form` has `2 * ord` rows and columns.
+            unsafe { ref_form.get_unchecked((i, i)).re }.sqrt();
 
-        unsafe {
-            ref_form
-                .slice_unchecked_mut(i..i + 1, ord..ord + ord)
-                .iter_mut()
-                .for_each(|x| *x /= mag);
-        }
+        // SAFETY: `i < ord`; the selected row and right-half columns are within `ref_form`.
+        let mut row = unsafe { ref_form.slice_unchecked_mut(i..i + 1, ord..ord + ord) };
+        row.iter_mut().for_each(|x| *x /= mag);
     }
 
     // The right half is the orthogonalised vectors.
-    unsafe {
-        Ok(ref_form
-            .slice_unchecked(0..ord, ord..ord + ord)
-            .clone_into_matrix()
-            .conj_transpose_mt())
-    }
+
+    // SAFETY: `ref_form` is `2 * ord` square, so the right-half range is in bounds.
+    let right_half = unsafe { ref_form.slice_unchecked(0..ord, ord..ord + ord) };
+    Ok(right_half.clone_into_matrix().conj_transpose_mt())
 }
 
 /// Computes the Gram-Schmidt orthogonalisation of a set of vectors.
@@ -71,14 +77,23 @@ pub fn gram_schmidt_f64(vectors: Matrix<f64>) -> Result<Matrix<f64>, TensorError
     }
 
     let transpose = vectors.clone().transpose_mt();
-    let dot_products = unsafe { transpose.clone().mat_mul_unchecked_mt(vectors) };
-    let adjoined = unsafe { dot_products.concat_along_rows_unchecked(transpose) };
+    let dot_products =
+        // SAFETY: Both operands are square with the same order, so their inner dimensions match.
+        unsafe { transpose.clone().mat_mul_unchecked_mt(vectors) };
+    let adjoined =
+        // SAFETY: Both matrices have `ord` columns.
+        unsafe { dot_products.concat_along_rows_unchecked(transpose) };
     // Note this REF reduction does not normalise the rows and only forward eliminates.
     let mut ref_form = adjoined.row_echelon();
 
     // Check the invertibility of the matrix by checking if any diagonal element is zero.
     for i in 0..ord {
-        if approx_eq!(f64, 0.0, unsafe { *ref_form.get_unchecked((i, i)) }) {
+        if approx_eq!(
+            f64,
+            0.0,
+            // SAFETY: `i < ord`, and `ref_form` has `2 * ord` rows and columns.
+            unsafe { *ref_form.get_unchecked((i, i)) }
+        ) {
             return Err(TensorErrors::DeterminantZero);
         }
     }
@@ -86,23 +101,20 @@ pub fn gram_schmidt_f64(vectors: Matrix<f64>) -> Result<Matrix<f64>, TensorError
     // Normalise the rows of the right half of the matrix to get orthonormal vectors.
     for i in 0..ord {
         // The diagonal entries of the LHS square end up being the squared norms of the orthogonalised vectors.
-        let mag = unsafe { ref_form.get_unchecked((i, i)) }.sqrt();
+        let mag =
+            // SAFETY: `i < ord`, and `ref_form` has `2 * ord` rows and columns.
+            unsafe { ref_form.get_unchecked((i, i)) }.sqrt();
 
-        unsafe {
-            ref_form
-                .slice_unchecked_mut(i..i + 1, ord..ord + ord)
-                .iter_mut()
-                .for_each(|x| *x /= mag);
-        }
+        // SAFETY: `i < ord`; the selected row and right-half columns are within `ref_form`.
+        let mut row = unsafe { ref_form.slice_unchecked_mut(i..i + 1, ord..ord + ord) };
+        row.iter_mut().for_each(|x| *x /= mag);
     }
 
     // The right half is the orthogonalised vectors.
-    unsafe {
-        Ok(ref_form
-            .slice_unchecked(0..ord, ord..ord + ord)
-            .clone_into_matrix()
-            .transpose_mt())
-    }
+
+    // SAFETY: `ref_form` is `2 * ord` square, so the right-half range is in bounds.
+    let right_half = unsafe { ref_form.slice_unchecked(0..ord, ord..ord + ord) };
+    Ok(right_half.clone_into_matrix().transpose_mt())
 }
 
 #[cfg(test)]
