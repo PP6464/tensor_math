@@ -4,6 +4,23 @@ use num::complex::{Complex64, ComplexFloat};
 
 /// Solves a quadratic. The coefficients are entered as a `&[Complex64; 3]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3\] would be 1 + 2x + 3x².
+///
+/// ```
+/// use num::complex::Complex64;
+/// use tensor_math::definitions::errors::TensorErrors;
+/// use tensor_math::math::polynomials::solve_quadratic;
+///
+/// let roots = solve_quadratic(&[
+///     Complex64::new(-1.0, 0.0),
+///     Complex64::new(0.0, 0.0),
+///     Complex64::new(1.0, 0.0),
+/// ]).unwrap();
+/// assert!(roots.iter().any(|root| *root == Complex64::new(1.0, 0.0)));
+/// assert!(matches!(
+///     solve_quadratic(&[Complex64::new(1.0, 0.0), Complex64::new(2.0, 0.0), Complex64::ZERO]),
+///     Err(TensorErrors::PolynomialLeadingCoefficientZero)
+/// ));
+/// ```
 pub fn solve_quadratic(coefficients: &[Complex64; 3]) -> Result<Vec<Complex64>, TensorErrors> {
     if approx_eq!(f64, coefficients[2].abs(), 0.0) {
         return Err(TensorErrors::PolynomialLeadingCoefficientZero);
@@ -23,6 +40,20 @@ pub fn solve_quadratic(coefficients: &[Complex64; 3]) -> Result<Vec<Complex64>, 
 
 /// Solves a cubic. The coefficients are entered as a `&[Complex64; 4]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3, 4\] would be 1 + 2x + 3x² + 4x³.
+///
+/// ```
+/// use num::complex::Complex64;
+/// use tensor_math::math::polynomials::solve_cubic;
+///
+/// // x³ - 1 = 0
+/// let roots = solve_cubic(&[
+///     Complex64::new(-1.0, 0.0),
+///     Complex64::ZERO,
+///     Complex64::ZERO,
+///     Complex64::new(1.0, 0.0),
+/// ]).unwrap();
+/// assert_eq!(roots.len(), 3);
+/// ```
 pub fn solve_cubic(coefficients: &[Complex64; 4]) -> Result<Vec<Complex64>, TensorErrors> {
     if approx_eq!(f64, coefficients[3].abs(), 0.0) {
         return Err(TensorErrors::PolynomialLeadingCoefficientZero);
@@ -64,6 +95,21 @@ const QUARTIC_BRANCH_MATCH_TOLERANCE: f64 = 2e-10;
 
 /// Solves a quartic. The coefficients are entered as a `&[Complex64; 5]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3, 4, 5\] would be 1 + 2x + 3x² + 4x³ + 5x⁴.
+///
+/// ```
+/// use num::complex::Complex64;
+/// use tensor_math::math::polynomials::solve_quartic;
+///
+/// // x⁴ - 1 = 0
+/// let roots = solve_quartic(&[
+///     Complex64::new(-1.0, 0.0),
+///     Complex64::ZERO,
+///     Complex64::ZERO,
+///     Complex64::ZERO,
+///     Complex64::new(1.0, 0.0),
+/// ]).unwrap();
+/// assert_eq!(roots.len(), 4);
+/// ```
 pub fn solve_quartic(coefficients: &[Complex64; 5]) -> Result<Vec<Complex64>, TensorErrors> {
     if approx_eq!(f64, coefficients[4].abs(), 0.0) {
         return Err(TensorErrors::PolynomialLeadingCoefficientZero);
@@ -118,7 +164,6 @@ pub fn solve_quartic(coefficients: &[Complex64; 5]) -> Result<Vec<Complex64>, Te
     ])
 }
 
-
 #[cfg(test)]
 mod polynomials_tests {
     use float_cmp::assert_approx_eq;
@@ -149,13 +194,22 @@ mod polynomials_tests {
         ];
 
         let err = solve_quadratic(&c1).unwrap_err();
-        assert!(matches!(err, TensorErrors::PolynomialLeadingCoefficientZero));
+        assert!(matches!(
+            err,
+            TensorErrors::PolynomialLeadingCoefficientZero
+        ));
 
         let err = solve_cubic(&c2).unwrap_err();
-        assert!(matches!(err, TensorErrors::PolynomialLeadingCoefficientZero));
+        assert!(matches!(
+            err,
+            TensorErrors::PolynomialLeadingCoefficientZero
+        ));
 
         let err = solve_quartic(&c3).unwrap_err();
-        assert!(matches!(err, TensorErrors::PolynomialLeadingCoefficientZero));
+        assert!(matches!(
+            err,
+            TensorErrors::PolynomialLeadingCoefficientZero
+        ));
     }
 
     #[test]

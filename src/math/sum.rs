@@ -40,6 +40,14 @@ fn sum_slice_mt<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync>(sli
 
 impl<T: AddAssign + Add<Output = T> + Clone + Zero> Tensor<T> {
     /// Compute the sum of a tensor
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(values.sum(), 10);
+    /// ```
     pub fn sum(&self) -> T {
         sum_slice(&self.elements)
     }
@@ -47,6 +55,14 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Tensor<T> {
 
 impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Tensor<T> {
     /// Compute the sum of a tensor
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![1.0, 2.0]).unwrap();
+    /// assert_eq!(values.sum_mt(), 3.0);
+    /// ```
     pub fn sum_mt(&self) -> T {
         sum_slice_mt(&self.elements)
     }
@@ -54,11 +70,28 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Tensor<T> {
 
 impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
     /// Compute the sum of a matrix
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(values.sum(), 10);
+    /// ```
     pub fn sum(&self) -> T {
         sum_slice(&self.elements)
     }
 
     /// Computes the trace of a matrix
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::definitions::errors::TensorErrors;
+    ///
+    /// let square = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(square.trace().unwrap(), 5);
+    /// let rectangular = Matrix::new(1, 2, vec![1, 2]).unwrap();
+    /// assert!(matches!(rectangular.trace(), Err(TensorErrors::NonSquareMatrix)));
+    /// ```
     pub fn trace(self: &Matrix<T>) -> Result<T, TensorErrors> {
         if !self.is_square() {
             return Err(TensorErrors::NonSquareMatrix);
@@ -75,11 +108,25 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
 
 impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Matrix<T> {
     /// Compute the sum of a matrix
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(1, 2, vec![1.0, 2.0]).unwrap();
+    /// assert_eq!(values.sum_mt(), 3.0);
+    /// ```
     pub fn sum_mt(&self) -> T {
         sum_slice_mt(&self.elements)
     }
 
     /// Computes the trace of a matrix
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(values.trace_mt().unwrap(), 5);
+    /// ```
     pub fn trace_mt(self: &Matrix<T>) -> Result<T, TensorErrors> {
         if !self.is_square() {
             return Err(TensorErrors::NonSquareMatrix);

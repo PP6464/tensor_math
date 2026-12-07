@@ -13,6 +13,14 @@ use rayon::iter::ParallelIterator;
 
 impl<T> MatrixSliceMut<'_, T> {
     /// Applies the given function over the entire matrix elementwise by reference.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let copy = matrix.slice_mut(0..2, 0..1).unwrap().map_refs(|x| x * 10);
+    /// assert_eq!(copy.elements(), &[10, 30]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Matrix<F> {
         let rows = self.rows();
         let cols = self.cols();
@@ -102,6 +110,15 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Sets all the values in the mutable matrix slice to the given values.
     /// This fails if the shape of the values does not match the matrix slice's shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// matrix.slice_mut(0..1, 0..2).unwrap()
+    ///     .set_all(&Matrix::new(1, 2, vec![8, 9]).unwrap()).unwrap();
+    /// assert_eq!(matrix.elements(), &[8, 9, 3, 4]);
+    /// ```
     pub fn set_all(&mut self, values: &Matrix<T>) -> Result<(), TensorErrors>
     where
         T: Clone,
@@ -148,6 +165,16 @@ impl<T> MatrixSliceMut<'_, T> {
 impl<'a, T> MatrixSliceMut<'a, T> {
     /// Converts into another mutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(3, 3, (1..=9).collect()).unwrap();
+    /// matrix.slice_mut(0..3, 0..3).unwrap()
+    ///     .reslice_mut((1, 1), (-1, -1)).unwrap()
+    ///     .iter_mut().for_each(|value| *value = 0);
+    /// assert_eq!(matrix.get((1, 1)), Some(&0));
+    /// ```
     pub fn reslice_mut(
         self,
         start_delta: (isize, isize),

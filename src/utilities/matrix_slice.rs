@@ -11,6 +11,15 @@ use tensor_math::definitions::errors::TensorErrors;
 
 impl<T> MatrixSlice<'_, T> {
     /// Applies the given function over the entire matrix elementwise by reference.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, (1..=6).collect()).unwrap();
+    /// let mapped = matrix.slice(0..2, 1..3).unwrap().map_refs(|x| x * 10);
+    /// assert_eq!((mapped.rows(), mapped.cols()), (2, 2));
+    /// assert_eq!(mapped.elements(), &[20, 30, 50, 60]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Matrix<F> {
         let rows = self.rows();
         let cols = self.cols();
@@ -32,6 +41,15 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Applies the given function over the entire matrix elementwise by reference, enumerated with matrix indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let indexed = matrix.slice(1..2, 0..2).unwrap()
+    ///     .enumerated_map_refs(|((row, col), value)| value + (row + col) as i32);
+    /// assert_eq!(indexed.elements(), &[3, 5]);
+    /// ```
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut(((usize, usize), &T)) -> F) -> Matrix<F> {
         let rows = self.rows();
         let cols = self.cols();
@@ -56,6 +74,15 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns an iterator that is enumerated with matrix indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let entries: Vec<_> = matrix.slice(1..2, 0..2).unwrap().enumerated_iter()
+    ///     .map(|(index, value)| (index, *value)).collect();
+    /// assert_eq!(entries, vec![((0, 0), 3), ((0, 1), 4)]);
+    /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = ((usize, usize), &T)> {
         let cols = self.cols();
         self.iter()
@@ -76,6 +103,17 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(3, 3, (1..=9).collect()).unwrap();
+    /// let outer = matrix.slice(0..3, 0..3).unwrap();
+    /// let inner = outer.reslice((1, 1), (-1, -1)).unwrap();
+    /// assert_eq!(inner.get((0, 0)), Some(&5));
+    /// assert!(matrix.slice(0..3, 0..3).unwrap()
+    ///     .reslice((-1, 0), (0, 0)).is_err());
+    /// ```
     pub fn reslice(
         &self,
         start_delta: (isize, isize),

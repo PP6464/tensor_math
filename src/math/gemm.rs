@@ -18,6 +18,16 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// Computes the product of the matrices and adds it to this matrix.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut accumulator = Matrix::new(2, 2, vec![1, 1, 1, 1]).unwrap();
+    /// let left = Matrix::new(2, 1, vec![1, 2]).unwrap();
+    /// let right = Matrix::new(1, 2, vec![3, 4]).unwrap();
+    /// accumulator.gemm_add(left, right).unwrap();
+    /// assert_eq!(accumulator, Matrix::new(2, 2, vec![4, 5, 7, 9]).unwrap());
+    /// ```
     pub fn gemm_add(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors> {
         if m1.cols != m2.rows {
             return Err(TensorErrors::IncompatibleShapes {
@@ -59,6 +69,17 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// Computes the product of the matrices and adds it to this matrix.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut accumulator = Matrix::new(1, 1, vec![1.0]).unwrap();
+    /// accumulator.gemm_add_mt(
+    ///     Matrix::new(1, 2, vec![1.0, 2.0]).unwrap(),
+    ///     Matrix::new(2, 1, vec![3.0, 4.0]).unwrap(),
+    /// ).unwrap();
+    /// assert_eq!(accumulator[(0, 0)], 12.0);
+    /// ```
     pub fn gemm_add_mt(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors>
     where
         T: Send + Sync,
@@ -153,6 +174,17 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// Computes the product of the matrices and subtracts it from this matrix.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut accumulator = Matrix::new(1, 1, vec![10.0]).unwrap();
+    /// accumulator.gemm_sub_mt(
+    ///     Matrix::new(1, 2, vec![1.0, 2.0]).unwrap(),
+    ///     Matrix::new(2, 1, vec![3.0, 4.0]).unwrap(),
+    /// ).unwrap();
+    /// assert_eq!(accumulator[(0, 0)], -1.0);
+    /// ```
     pub fn gemm_sub_mt(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors>
     where
         T: Send + Sync + SubAssign,
@@ -202,6 +234,16 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
     /// Computes the product of the matrices and adds it to this matrix slice.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut backing = Matrix::new(2, 2, vec![0, 0, 0, 0]).unwrap();
+    /// backing.slice_mut(0..1, 0..1).unwrap()
+    ///     .gemm_add(Matrix::new(1, 1, vec![2]).unwrap(), Matrix::new(1, 1, vec![3]).unwrap())
+    ///     .unwrap();
+    /// assert_eq!(backing[(0, 0)], 6);
+    /// ```
     pub fn gemm_add(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors> {
         if m1.cols != m2.rows {
             return Err(TensorErrors::IncompatibleShapes {

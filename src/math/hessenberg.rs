@@ -72,6 +72,14 @@ pub struct HessenbergReflectors<T> {
 
 impl HessenbergReflectors<f64> {
     /// Accumulate the reflectors into a matrix Q
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
+    /// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (3, 3));
+    /// ```
     pub fn accumulate_q(&self) -> Matrix<f64> {
         let n = self.rows;
         let mut w = vec![0.0; n];
@@ -93,6 +101,16 @@ impl HessenbergReflectors<f64> {
 
 impl HessenbergReflectors<Complex64> {
     /// Accumulate the reflectors into a matrix Q
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::ONE]).unwrap();
+    /// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn accumulate_q(&self) -> Matrix<Complex64> {
         let n = self.rows;
         let mut q = identity::<Complex64>(n);
@@ -124,6 +142,15 @@ impl Matrix<f64> {
     /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
+    /// let (h, q) = matrix.upper_hessenberg().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (3, 3));
+    /// assert_eq!((q.rows(), q.cols()), (3, 3));
+    /// ```
     pub fn upper_hessenberg(self) -> Result<(Matrix<f64>, Matrix<f64>), TensorErrors> {
         let (h, reflectors) = self.upper_hessenberg_h()?;
         Ok((h, reflectors.accumulate_q()))
@@ -202,6 +229,14 @@ impl Matrix<f64> {
     /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (h, q) = matrix.lower_hessenberg().unwrap();
+    /// assert_eq!((h.rows(), q.cols()), (2, 2));
+    /// ```
     pub fn lower_hessenberg(self) -> Result<(Matrix<f64>, Matrix<f64>), TensorErrors> {
         // Note that Q_l = Q_u and H_l = (H_u) ^ T
         let (h_u, q) = self.transpose_mt().upper_hessenberg()?;
@@ -227,6 +262,19 @@ impl Matrix<Complex64> {
     /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::new(1.0, 1.0), Complex64::new(2.0, 0.0),
+    ///     Complex64::new(3.0, -1.0), Complex64::new(4.0, 0.0),
+    /// ]).unwrap();
+    /// let (h, q) = matrix.upper_hessenberg().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((q.rows(), q.cols()), (2, 2));
+    /// ```
     pub fn upper_hessenberg(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
         let (h, reflectors) = self.upper_hessenberg_h()?;
         Ok((h, reflectors.accumulate_q()))
@@ -315,6 +363,16 @@ impl Matrix<Complex64> {
     /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
+    /// let (h, q) = matrix.lower_hessenberg().unwrap();
+    /// assert_eq!((h.rows(), q.cols()), (2, 2));
+    /// ```
     pub fn lower_hessenberg(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
         // Note that Q_l = Q_u and H_l = (H_u) ^ *
         let (h_u, q) = self.conj_transpose_mt().upper_hessenberg()?;

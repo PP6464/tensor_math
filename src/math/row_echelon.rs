@@ -10,6 +10,14 @@ use num::complex::{Complex64, ComplexFloat};
 
 impl Matrix<f64> {
     /// Gives whether the matrix is in row echelon form or not.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 0.0, 3.0]).unwrap();
+    /// assert!(matrix.is_row_echelon());
+    /// assert!(!matrix.is_reduced_row_echelon());
+    /// ```
     pub fn is_row_echelon(&self) -> bool {
         let mut all_zero_rows = false;
         let mut prev_pivot_col: i32 = -1;
@@ -44,6 +52,13 @@ impl Matrix<f64> {
     }
 
     /// Gives whether the matrix is in reduced row echelon form or not.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+    /// assert!(matrix.is_reduced_row_echelon());
+    /// ```
     pub fn is_reduced_row_echelon(&self) -> bool {
         let mut pivot = (0, 0);
 
@@ -196,11 +211,27 @@ impl Matrix<f64> {
 
     /// Computes the row echelon form of a matrix.
     /// As this is REF the leading entries will not be normalised.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+    /// assert!(matrix.row_echelon().is_row_echelon());
+    /// ```
     pub fn row_echelon(self) -> Matrix<f64> {
         self.tracked_row_echelon().0
     }
 
     /// Computes the reduced row echelon form of a matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+    /// let reduced = matrix.reduced_row_echelon();
+    /// assert!(reduced.is_reduced_row_echelon());
+    /// assert_eq!(reduced[(1, 1)], 0.0);
+    /// ```
     pub fn reduced_row_echelon(self) -> Matrix<f64> {
         let (mut ref_form, _, pivots) = self.tracked_row_echelon();
         let cols = ref_form.cols;
@@ -253,6 +284,17 @@ impl Matrix<f64> {
 
 impl Matrix<Complex64> {
     /// Gives whether the matrix is in row echelon form or not.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::ONE,
+    /// ]).unwrap();
+    /// assert!(matrix.is_row_echelon());
+    /// ```
     pub fn is_row_echelon(&self) -> bool {
         let mut all_zero_rows = false;
         let mut prev_pivot_col: i32 = -1;
@@ -287,6 +329,17 @@ impl Matrix<Complex64> {
     }
 
     /// Gives whether the matrix is in reduced row echelon form or not.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::ONE,
+    /// ]).unwrap();
+    /// assert!(matrix.is_reduced_row_echelon());
+    /// ```
     pub fn is_reduced_row_echelon(&self) -> bool {
         let mut pivot = (0, 0);
 
@@ -452,11 +505,31 @@ impl Matrix<Complex64> {
 
     /// Computes the row echelon form of a matrix.
     /// As this is REF the leading entries will not be normalised.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::ONE]).unwrap();
+    /// assert!(matrix.row_echelon().is_row_echelon());
+    /// ```
     pub fn row_echelon(self) -> Matrix<Complex64> {
         self.tracked_row_echelon().0
     }
 
     /// Computes the reduced row echelon form of a matrix
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::ONE, Complex64::new(2.0, 0.0),
+    ///     Complex64::new(2.0, 0.0), Complex64::new(4.0, 0.0),
+    /// ]).unwrap();
+    /// assert!(matrix.reduced_row_echelon().is_reduced_row_echelon());
+    /// ```
     pub fn reduced_row_echelon(self) -> Matrix<Complex64> {
         let (mut ref_form, _, pivots) = self.tracked_row_echelon();
         let cols = ref_form.cols;

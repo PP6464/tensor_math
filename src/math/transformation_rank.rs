@@ -3,6 +3,13 @@ use num::complex::Complex64;
 
 impl Matrix<f64> {
     /// Gives the rank of the transformation represented by this matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0]).unwrap();
+    /// assert_eq!(matrix.transformation_rank(), 1);
+    /// ```
     pub fn transformation_rank(self) -> usize {
         self.tracked_row_echelon().2.len()
     }
@@ -10,11 +17,21 @@ impl Matrix<f64> {
 
 impl Matrix<Complex64> {
     /// Gives the rank of the transformation represented by this matrix.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::ONE, Complex64::new(2.0, 0.0),
+    ///     Complex64::new(2.0, 0.0), Complex64::new(4.0, 0.0),
+    /// ]).unwrap();
+    /// assert_eq!(matrix.transformation_rank(), 1);
+    /// ```
     pub fn transformation_rank(self) -> usize {
         self.tracked_row_echelon().2.len()
     }
 }
-
 
 #[cfg(test)]
 mod transformation_rank_tests {

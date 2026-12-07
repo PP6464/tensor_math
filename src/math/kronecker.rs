@@ -18,6 +18,15 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
     /// Computes the Kronecker product between the tensors.
     /// For tensors of differing ranks it pads the lower rank shape
     /// backwards with ones so that the ranks match.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let a = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let b = Tensor::new(shape![2], vec![3, 4]).unwrap();
+    /// assert_eq!(a.kronecker(&b).elements(), &[3, 4, 6, 8]);
+    /// ```
     pub fn kronecker(&self, other: &Tensor<T>) -> Tensor<T> {
         let max_rank = self.rank().max(other.rank());
         let self_shape_padded = self
@@ -84,6 +93,15 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
     /// Computes the Kronecker product between the tensors.
     /// For tensors of differing ranks it pads the lower rank shape
     /// backwards with ones so that the ranks match.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let a = Tensor::new(shape![2], vec![1.0, 2.0]).unwrap();
+    /// let b = Tensor::new(shape![2], vec![3.0, 4.0]).unwrap();
+    /// assert_eq!(a.kronecker_mt(&b).elements(), &[3.0, 4.0, 6.0, 8.0]);
+    /// ```
     pub fn kronecker_mt(&self, other: &Tensor<T>) -> Tensor<T>
     where
         T: Send + Sync,
@@ -188,6 +206,14 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
 
 impl<T: Clone + Mul<Output = T>> Matrix<T> {
     /// Computes the Kronecker product of the matrices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let a = Matrix::new(1, 2, vec![1, 2]).unwrap();
+    /// let b = Matrix::new(2, 1, vec![3, 4]).unwrap();
+    /// assert_eq!(a.kronecker(&b), Matrix::new(2, 2, vec![3, 6, 4, 8]).unwrap());
+    /// ```
     pub fn kronecker(&self, other: &Matrix<T>) -> Matrix<T> {
         let rows = self.rows * other.rows;
         let cols = self.cols * other.cols;
@@ -230,6 +256,14 @@ impl<T: Clone + Mul<Output = T>> Matrix<T> {
     }
 
     /// Computes the Kronecker product of the matrices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let a = Matrix::new(1, 2, vec![1.0, 2.0]).unwrap();
+    /// let b = Matrix::new(1, 1, vec![3.0]).unwrap();
+    /// assert_eq!(a.kronecker_mt(&b), Matrix::new(1, 2, vec![3.0, 6.0]).unwrap());
+    /// ```
     pub fn kronecker_mt(&self, other: &Matrix<T>) -> Matrix<T>
     where
         T: Send + Sync,

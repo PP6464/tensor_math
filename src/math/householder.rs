@@ -65,6 +65,15 @@ pub struct HouseholderReflectors<T> {
 
 impl HouseholderReflectors<f64> {
     /// Accumulate the reflectors into a matrix Q
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (_, reflectors) = matrix.householder_r();
+    /// let q = reflectors.accumulate_q();
+    /// assert_eq!((q.rows(), q.cols()), (2, 2));
+    /// ```
     pub fn accumulate_q(&self) -> Matrix<f64> {
         let n = self.rows;
         let mut w = vec![0.0; n];
@@ -86,6 +95,16 @@ impl HouseholderReflectors<f64> {
 
 impl HouseholderReflectors<Complex64> {
     /// Accumulate the reflectors into a matrix Q
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::ONE]).unwrap();
+    /// let (_, reflectors) = matrix.householder_r();
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn accumulate_q(&self) -> Matrix<Complex64> {
         let n = self.rows;
         let mut q = identity::<Complex64>(n);
@@ -167,6 +186,15 @@ impl Matrix<f64> {
     /// Computes the Householder transformation for the given matrix `t` (of shape (rows, cols)).
     /// Returns (Q, R), where Q is a unitary matrix of shape (rows, rows)
     /// and R is an upper triangle matrix of shape (rows, cols) such that `Q.mat_mul(R) == t`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (q, r) = matrix.householder();
+    /// assert_eq!((q.rows(), q.cols()), (2, 2));
+    /// assert_eq!((r.rows(), r.cols()), (2, 2));
+    /// ```
     pub fn householder(self) -> (Matrix<f64>, Matrix<f64>) {
         let (r, reflectors) = self.householder_r();
         (reflectors.accumulate_q(), r)
@@ -176,6 +204,15 @@ impl Matrix<f64> {
     /// Returns (R, reflectors) where R is an upper triangle matrix of shape (rows, cols) and
     /// reflectors is something that can be accumulated to construct Q (with the provided method),
     /// where Q is a unitary matrix of shape (rows, rows) such that `Q.mat_mul(R) == t`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (r, reflectors) = matrix.householder_r();
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((r.rows(), r.cols()), (2, 2));
+    /// ```
     pub fn householder_r(mut self) -> (Matrix<f64>, HouseholderReflectors<f64>) {
         let (rows, cols) = (self.rows, self.cols);
         let mut vectors = Vec::with_capacity(min(rows, cols));
@@ -225,6 +262,19 @@ impl Matrix<Complex64> {
     /// Computes the Householder transformation for the given matrix `t` (of shape (rows, cols)).
     /// Returns (Q, R), where Q is a unitary matrix of shape (rows, rows)
     /// and R is an upper triangle matrix of shape (rows, cols) such that `Q.mat_mul(R) == t`.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::new(1.0, 1.0), Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(2.0, -1.0),
+    /// ]).unwrap();
+    /// let (q, r) = matrix.householder();
+    /// assert_eq!((q.rows(), q.cols()), (2, 2));
+    /// assert_eq!((r.rows(), r.cols()), (2, 2));
+    /// ```
     pub fn householder(self) -> (Matrix<Complex64>, Matrix<Complex64>) {
         let (r, reflectors) = self.householder_r();
         (reflectors.accumulate_q(), r)

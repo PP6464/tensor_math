@@ -62,7 +62,14 @@ fn validate_slice_ranges(
 */
 
 impl<T> Matrix<T> {
-    /// Creates a tensor from a single value with specified shape.
+    /// Creates a matrix filled with a single value.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::from_value(2, 2, 7);
+    /// assert_eq!(matrix.elements(), &[7, 7, 7, 7]);
+    /// ```
     pub fn from_value(rows: usize, cols: usize, value: T) -> Self
     where
         T: Clone,
@@ -76,6 +83,14 @@ impl<T> Matrix<T> {
     }
 
     /// Generate a tensor of the specified shape filled with random values.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::<i32>::rand(2, 3);
+    /// assert_eq!((matrix.rows(), matrix.cols()), (2, 3));
+    /// assert_eq!(matrix.elements().len(), 6);
+    /// ```
     pub fn rand(rows: usize, cols: usize) -> Matrix<T>
     where
         StandardUniform: Distribution<T>,
@@ -100,7 +115,15 @@ impl<T> Matrix<T> {
         }
     }
 
-    /// Constructs a tensor of the specified shape filled with `T::default()`.
+    /// Constructs a matrix filled with `T::default()`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::<i32>::from_shape(2, 1);
+    /// assert_eq!((matrix.rows(), matrix.cols()), (2, 1));
+    /// assert_eq!(matrix.elements(), &[0, 0]);
+    /// ```
     pub fn from_shape(rows: usize, cols: usize) -> Matrix<T>
     where
         T: Default + Clone,
@@ -114,6 +137,13 @@ impl<T> Matrix<T> {
     }
 
     /// Returns a matrix of the specified shape filled with `T::zero()`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::<i32>::zeros(2, 2);
+    /// assert_eq!(matrix.elements(), &[0, 0, 0, 0]);
+    /// ```
     pub fn zeros(rows: usize, cols: usize) -> Matrix<T>
     where
         T: Zero + Clone,
@@ -123,6 +153,14 @@ impl<T> Matrix<T> {
 }
 
 /// Constructs an identity matrix of `T` values of the given size.
+///
+/// ```
+/// use tensor_math::utilities::matrix::identity;
+///
+/// let matrix = identity::<i32>(3);
+/// assert_eq!(matrix.get((1, 1)), Some(&1));
+/// assert_eq!(matrix.get((0, 1)), Some(&0));
+/// ```
 pub fn identity<T: Zero + One + Clone>(n: usize) -> Matrix<T> {
     let mut t = Matrix::zeros(n, n);
 
@@ -134,6 +172,12 @@ pub fn identity<T: Zero + One + Clone>(n: usize) -> Matrix<T> {
 }
 
 /// Constructs an identity matrix of `T` values of the given size.
+///
+/// ```
+/// use tensor_math::utilities::matrix::eye;
+///
+/// assert_eq!(eye::<i32>(2).elements(), &[1, 0, 0, 1]);
+/// ```
 pub fn eye<T: Zero + One + Clone>(n: usize) -> Matrix<T> {
     let mut t = Matrix::zeros(n, n);
 
@@ -163,6 +207,14 @@ impl<T: Default> Default for Matrix<T> {
 impl<T> Matrix<T> {
     /// Reshapes the matrix.
     /// This will fail if `new_rows * new_cols != self.element_count()`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::from_value(2, 3, 1).reshape(3, 2).unwrap();
+    /// assert_eq!((matrix.rows(), matrix.cols()), (3, 2));
+    /// assert!(matrix.reshape(5, 2).is_err());
+    /// ```
     pub fn reshape(self, new_rows: usize, new_cols: usize) -> Result<Matrix<T>, TensorErrors> {
         if new_rows * new_cols != self.shape().element_count() {
             return Err(TensorErrors::ShapeSizeDoesNotMatch);
@@ -183,7 +235,14 @@ impl<T> Matrix<T> {
         }
     }
 
-    /// Applies the given function over the entire tensor elementwise by consuming the elements.
+    /// Applies the given function over the matrix elementwise, consuming its elements.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let doubled = Matrix::new(1, 2, vec![2, 3]).unwrap().map(|x| x * 2);
+    /// assert_eq!(doubled.elements(), &[4, 6]);
+    /// ```
     pub fn map<F>(self, f: impl FnMut(T) -> F) -> Matrix<F> {
         let rows = self.rows;
         let cols = self.cols;
@@ -195,7 +254,15 @@ impl<T> Matrix<T> {
         }
     }
 
-    /// Applies the given function over the entire tensor elementwise by consuming the elements.
+    /// Applies the given function over the matrix elementwise by reference.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(1, 2, vec![2, 3]).unwrap();
+    /// let formatted = matrix.map_refs(ToString::to_string);
+    /// assert_eq!(formatted.elements(), &["2", "3"]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Matrix<F> {
         let rows = self.rows;
         let cols = self.cols;
@@ -207,7 +274,14 @@ impl<T> Matrix<T> {
         }
     }
 
-    /// Applies the given function over the entire tensor elementwise by consuming the elements.
+    /// Applies the given function over the matrix elementwise, consuming its elements in parallel.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let doubled = Matrix::new(1, 2, vec![2, 3]).unwrap().par_map(|x| x * 2);
+    /// assert_eq!(doubled.elements(), &[4, 6]);
+    /// ```
     pub fn par_map<F: Send>(self, f: impl Fn(T) -> F + Send + Sync) -> Matrix<F>
     where
         T: Send + Sync,
@@ -238,6 +312,16 @@ impl<T> Matrix<T> {
     }
 
     /// Returns an iterator that is enumerated with matrix indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![10, 20, 30, 40]).unwrap();
+    /// let entries: Vec<_> = matrix.enumerated_iter()
+    ///     .map(|(index, value)| (index, *value)).collect();
+    /// assert_eq!(entries, vec![((0, 0), 10), ((0, 1), 20),
+    ///                          ((1, 0), 30), ((1, 1), 40)]);
+    /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = ((usize, usize), &T)> {
         let cols = self.cols();
         self.iter()
@@ -279,6 +363,15 @@ impl<T> Matrix<T> {
 
     /// Sets all the values in the mutable matrix to the given values.
     /// This fails if the shape of the values does not match the matrix's shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::from_value(1, 2, 0);
+    /// matrix.set_all(&Matrix::new(1, 2, vec![4, 5]).unwrap()).unwrap();
+    /// assert_eq!(matrix.elements(), &[4, 5]);
+    /// assert!(matrix.set_all(&Matrix::from_value(2, 1, 9)).is_err());
+    /// ```
     pub fn set_all(&mut self, values: &Matrix<T>) -> Result<(), TensorErrors>
     where
         T: Clone,
@@ -298,6 +391,17 @@ impl<T> Matrix<T> {
 
     /// Sets all the values in the mutable matrix to the given values.
     /// This fails if the shape of the values does not match the matrix's shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::from_value(1, 2, 0);
+    /// let source = Matrix::new(1, 2, vec![7, 8]).unwrap();
+    /// matrix.set_all_from_slice(&source.as_matrix_slice()).unwrap();
+    /// assert_eq!(matrix.elements(), &[7, 8]);
+    /// let wrong_shape = Matrix::from_value(2, 1, 5);
+    /// assert!(matrix.set_all_from_slice(&wrong_shape.as_matrix_slice()).is_err());
+    /// ```
     pub fn set_all_from_slice(&mut self, values: &MatrixSlice<T>) -> Result<(), TensorErrors>
     where
         T: Clone,
@@ -327,6 +431,15 @@ impl<T> Matrix<T> {
     /// Returns an immutable cloned slice to a specified region of the matrix.
     /// This fails if for either range, `range.start > range.end`,
     /// or if the indices include an out-of-bounds index.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, (1..=6).collect()).unwrap();
+    /// let slice = matrix.slice(0..2, 1..3).unwrap();
+    /// assert_eq!(slice.iter().copied().collect::<Vec<_>>(), vec![2, 3, 5, 6]);
+    /// assert!(matrix.slice(0..3, 0..1).is_err());
+    /// ```
     pub fn slice(
         &self,
         rows_range: Range<usize>,
@@ -365,6 +478,16 @@ impl<T> Matrix<T> {
     /// Returns a mutable slice to a specific region of the matrix.
     /// This fails if for either range, `range.start > range.end`,
     /// or if the indices include an out-of-bounds index.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// matrix.slice_mut(0..1, 0..2).unwrap().iter_mut()
+    ///     .for_each(|value| *value *= 10);
+    /// assert_eq!(matrix.elements(), &[10, 20, 3, 4]);
+    /// assert!(matrix.slice_mut(0..3, 0..1).is_err());
+    /// ```
     pub fn slice_mut(
         &mut self,
         rows_range: Range<usize>,
@@ -406,7 +529,14 @@ impl<T> Matrix<T> {
     --------------------------------------------
     */
 
-    /// Flips the contents of the rows of a matrix.
+    /// Reverses the elements within each row.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let flipped = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap().flip_rows();
+    /// assert_eq!(flipped.elements(), &[2, 1, 4, 3]);
+    /// ```
     pub fn flip_rows(mut self) -> Matrix<T> {
         let cols = self.cols;
 
@@ -435,7 +565,14 @@ impl<T> Matrix<T> {
         self
     }
 
-    /// Flips the contents of the columns of a matrix.
+    /// Reverses the order of the matrix rows.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let flipped = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap().flip_cols();
+    /// assert_eq!(flipped.elements(), &[3, 4, 1, 2]);
+    /// ```
     pub fn flip_cols(mut self) -> Matrix<T> {
         let cols = self.cols;
         let rows = self.rows;
@@ -551,7 +688,15 @@ impl<T> Matrix<T> {
         self
     }
 
-    /// Transpose a matrix.
+    /// Transposes the matrix, exchanging rows and columns.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let transposed = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap().transpose();
+    /// assert_eq!((transposed.rows(), transposed.cols()), (3, 2));
+    /// assert_eq!(transposed.elements(), &[1, 4, 2, 5, 3, 6]);
+    /// ```
     pub fn transpose(self) -> Matrix<T> {
         let mut new_elements = Vec::<T>::with_capacity(self.elements.len());
         let buf = new_elements.spare_capacity_mut();
@@ -633,6 +778,18 @@ impl<T> Matrix<T> {
 
     /// Concatenates two matrices along the columns.
     /// This fails if the number of columns do not match.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let top = Matrix::new(1, 2, vec![1, 2]).unwrap();
+    /// let bottom = Matrix::new(1, 2, vec![3, 4]).unwrap();
+    /// let joined = top.concat_along_cols(bottom).unwrap();
+    /// assert_eq!((joined.rows(), joined.cols()), (2, 2));
+    /// assert_eq!(joined.elements(), &[1, 2, 3, 4]);
+    /// assert!(Matrix::from_value(1, 2, 0)
+    ///     .concat_along_cols(Matrix::from_value(2, 1, 0)).is_err());
+    /// ```
     pub fn concat_along_cols(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         if self.cols != other.cols {
             return Err(TensorErrors::IncompatibleShapes {
@@ -661,6 +818,18 @@ impl<T> Matrix<T> {
 
     /// Concatenates two matrices along the rows.
     /// This fails if the number of rows do not match.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let left = Matrix::new(2, 1, vec![1, 2]).unwrap();
+    /// let right = Matrix::new(2, 2, vec![3, 4, 5, 6]).unwrap();
+    /// let joined = left.concat_along_rows(right).unwrap();
+    /// assert_eq!((joined.rows(), joined.cols()), (2, 3));
+    /// assert_eq!(joined.elements(), &[1, 3, 4, 2, 5, 6]);
+    /// assert!(Matrix::from_value(1, 1, 0)
+    ///     .concat_along_rows(Matrix::from_value(2, 1, 0)).is_err());
+    /// ```
     pub fn concat_along_rows(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         if self.rows != other.rows {
             return Err(TensorErrors::IncompatibleShapes {
@@ -704,6 +873,19 @@ impl<T> Matrix<T> {
     /// The custom function will take a `MatrixSlice<T>` that corresponds to the slice that the kernel covers.
     /// If the kernel is hanging over the edge of the matrix, then only the bit of the matrix that fits is included.
     /// This will fail if either the kernel or stride shape contains 0, or if the matrix is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let sums = matrix.pool(
+    ///     |window| window.iter().copied().sum::<i32>(),
+    ///     (2, 2),
+    ///     (2, 2),
+    /// ).unwrap();
+    /// assert_eq!(sums.elements(), &[10]);
+    /// assert!(matrix.pool(|_| 0, (0, 1), (1, 1)).is_err());
+    /// ```
     pub fn pool<O>(
         &self,
         pool_fn: impl Fn(MatrixSlice<T>) -> O,
@@ -899,6 +1081,13 @@ impl<T> Matrix<T> {
     }
 
     /// Clips the values in the matrix between `[min, max]`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let clipped = Matrix::new(1, 3, vec![-2, 5, 12]).unwrap().clip(0, 10);
+    /// assert_eq!(clipped.elements(), &[0, 5, 10]);
+    /// ```
     pub fn clip(self, min: T, max: T) -> Matrix<T>
     where
         T: PartialOrd + Clone,
@@ -932,16 +1121,44 @@ impl<T> Matrix<T> {
 }
 
 /// Default pooling function to sum the values.
+/// Sums all values in a matrix pooling window, returning `None` for an empty window.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::utilities::matrix::pool_sum_mat;
+///
+/// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+/// let window = matrix.slice(0..2, 0..2).unwrap();
+/// assert_eq!(pool_sum_mat(window), Some(10));
+/// ```
 pub fn pool_sum_mat<T: Add<Output = T> + Clone>(m: MatrixSlice<T>) -> Option<T> {
     m.iter().cloned().reduce(T::add)
 }
 
 /// Default pooling function to find the minimum.
+/// Returns the minimum value in a matrix pooling window, or `None` if it is empty.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::utilities::matrix::pool_min_mat;
+///
+/// let matrix = Matrix::new(1, 2, vec![3, 8]).unwrap();
+/// assert_eq!(pool_min_mat(matrix.slice(0..1, 0..2).unwrap()), Some(3));
+/// ```
 pub fn pool_min_mat<T: PartialOrd + Clone>(m: MatrixSlice<T>) -> Option<T> {
     m.iter().reduce(|a, b| if a < b { a } else { b }).cloned()
 }
 
 /// Default pooling function to find the maximum.
+/// Returns the maximum value in a matrix pooling window, or `None` if it is empty.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::utilities::matrix::pool_max_mat;
+///
+/// let matrix = Matrix::new(1, 2, vec![3, 8]).unwrap();
+/// assert_eq!(pool_max_mat(matrix.slice(0..1, 0..2).unwrap()), Some(8));
+/// ```
 pub fn pool_max_mat<T: PartialOrd + Clone>(m: MatrixSlice<T>) -> Option<T> {
     m.iter().reduce(|a, b| if a > b { a } else { b }).cloned()
 }
@@ -949,6 +1166,15 @@ pub fn pool_max_mat<T: PartialOrd + Clone>(m: MatrixSlice<T>) -> Option<T> {
 /// Default pooling function to find the average.
 /// The total number of elements is the total number of elements in the input
 /// so this may vary if the kernel is hanging over the edge of the tensor.
+/// Averages values in a matrix pooling window, returning `None` for an empty window.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::utilities::matrix::pool_avg_mat;
+///
+/// let matrix = Matrix::new(1, 2, vec![2.0, 4.0]).unwrap();
+/// assert_eq!(pool_avg_mat(matrix.slice(0..1, 0..2).unwrap()), Some(3.0));
+/// ```
 pub fn pool_avg_mat<T: Add<Output = T> + Div<f64, Output = T> + Clone>(
     m: MatrixSlice<T>,
 ) -> Option<T> {

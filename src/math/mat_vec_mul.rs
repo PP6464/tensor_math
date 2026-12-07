@@ -50,6 +50,14 @@ fn validate_output_length(
 impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(matrix.clone().mat_vec_mul(&[5, 6]).unwrap(), vec![17, 39]);
+    /// assert!(matrix.mat_vec_mul(&[1]).is_err());
+    /// ```
     pub fn mat_vec_mul(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -77,6 +85,13 @@ impl<T> Matrix<T> {
 
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// assert_eq!(matrix.mat_vec_mul_mt(&[5.0, 6.0]).unwrap(), vec![17.0, 39.0]);
+    /// ```
     pub fn mat_vec_mul_mt(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -113,6 +128,13 @@ impl<T> Matrix<T> {
 
     /// Computes the product of a vector with this matrix.
     /// This fails if the length of the vector does not match `self.rows`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(matrix.vec_mat_mul(&[5, 6]).unwrap(), vec![23, 34]);
+    /// ```
     pub fn vec_mat_mul(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -180,6 +202,15 @@ impl<T> Matrix<T> {
 
     /// Computes the product of this matrix with a vector, and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols` or if the length of `out.len() != self.rows`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut output = [0, 0];
+    /// matrix.mat_vec_mul_into_slice(&[5, 6], &mut output).unwrap();
+    /// assert_eq!(output, [17, 39]);
+    /// ```
     pub fn mat_vec_mul_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,

@@ -15,6 +15,14 @@ pub struct Shape(pub(crate) Vec<usize>);
 
 impl Shape {
     /// Constructs a new shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    ///
+    /// let shape = Shape::new(vec![2, 3, 4]);
+    /// assert_eq!(shape.rank(), 3);
+    /// assert_eq!(shape.element_count(), 24);
+    /// ```
     pub fn new(shape: Vec<usize>) -> Self {
         Shape(shape)
     }
@@ -58,6 +66,14 @@ impl Shape {
 
     /// This gives the address for a corresponding shape index.
     /// This fails if the index is out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    ///
+    /// let shape = Shape::new(vec![2, 3]);
+    /// assert_eq!(shape.address(&[1, 2]).unwrap(), 5);
+    /// assert!(shape.address(&[2, 0]).is_err());
+    /// ```
     pub fn address(&self, index: &[usize]) -> Result<usize, TensorErrors> {
         if index.len() != self.rank() {
             return Err(TensorErrors::IndicesInvalidForRank(
@@ -89,6 +105,14 @@ impl Shape {
 
     /// Computes the tensor index for a given address.
     /// This fails if the address is out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    ///
+    /// let shape = Shape::new(vec![2, 3]);
+    /// assert_eq!(shape.tensor_index(5).unwrap(), vec![1, 2]);
+    /// assert!(shape.tensor_index(6).is_err());
+    /// ```
     pub fn tensor_index(&self, address: usize) -> Result<Vec<usize>, TensorErrors> {
         if address >= self.element_count() {
             return Err(TensorErrors::AddressOutOfBounds(address));

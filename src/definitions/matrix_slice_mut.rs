@@ -53,6 +53,14 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns this slice as an immutable slice.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let slice = matrix.slice_mut(0..1, 0..2).unwrap();
+    /// assert_eq!(slice.as_immut().iter().copied().collect::<Vec<_>>(), vec![1, 2]);
+    /// ```
     pub fn as_immut(&self) -> MatrixSlice<'_, T> {
         MatrixSlice {
             orig: self.orig,
@@ -83,6 +91,16 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Gets a mutable reference to the element at the specified indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut slice = matrix.slice_mut(0..1, 0..2).unwrap();
+    /// *slice.get_mut((0, 1)).unwrap() = 8;
+    /// assert_eq!(slice.get((0, 1)), Some(&8));
+    /// assert!(slice.get_mut((1, 0)).is_none());
+    /// ```
     pub fn get_mut(&mut self, indices: (usize, usize)) -> Option<&mut T> {
         if indices.0 >= self.rows() || indices.1 >= self.cols() {
             return None;
@@ -116,6 +134,14 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns an iterator over mutable references to the elements of the matrix slice.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// matrix.slice_mut(0..2, 0..2).unwrap().iter_mut().for_each(|x| *x += 1);
+    /// assert_eq!(matrix.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn iter_mut(&mut self) -> impl ExactSizeIterator<Item = &mut T> + DoubleEndedIterator {
         let orig_shape = self.orig.shape().clone();
         let slice_shape = self.shape().clone();
@@ -435,6 +461,15 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns a mutable iterator over the rows.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// matrix.slice_mut(0..2, 0..2).unwrap().iter_rows_mut()
+    ///     .for_each(|row| row[0] *= 10);
+    /// assert_eq!(matrix.elements(), &[10, 2, 30, 4]);
+    /// ```
     pub fn iter_rows_mut(
         &mut self,
     ) -> impl ExactSizeIterator<Item = &mut [T]> + DoubleEndedIterator + '_ {

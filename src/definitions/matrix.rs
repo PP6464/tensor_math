@@ -80,6 +80,14 @@ mod formatting_tests {
 impl<T> Matrix<T> {
     /// Returns a new matrix with the given rows and columns and specified elements.
     /// This fails if `elements.len() != rows * cols`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(matrix.get((1, 0)), Some(&3));
+    /// assert!(Matrix::new(2, 2, vec![1, 2]).is_err());
+    /// ```
     pub fn new(rows: usize, cols: usize, elements: Vec<T>) -> Result<Matrix<T>, TensorErrors> {
         if rows * cols != elements.len() {
             return Err(TensorErrors::ShapeSizeDoesNotMatch);
@@ -122,6 +130,14 @@ impl<T> Matrix<T> {
     }
 
     /// Gets the element at the specified indices, returning `None` if the indices are out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(matrix.get((1, 0)), Some(&3));
+    /// assert_eq!(matrix.get((2, 0)), None);
+    /// ```
     pub fn get(&self, indices: (usize, usize)) -> Option<&T> {
         if indices.0 >= self.rows || indices.1 >= self.cols {
             return None;
@@ -139,6 +155,15 @@ impl<T> Matrix<T> {
     }
 
     /// Gets a mutable reference to the element at the specified indices, returning `None` if the indices are out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// *matrix.get_mut((0, 1)).unwrap() = 8;
+    /// assert_eq!(matrix.get((0, 1)), Some(&8));
+    /// assert!(matrix.get_mut((2, 0)).is_none());
+    /// ```
     pub fn get_mut(&mut self, indices: (usize, usize)) -> Option<&mut T> {
         if indices.0 >= self.rows || indices.1 >= self.cols {
             return None;
@@ -165,6 +190,15 @@ impl<T> Matrix<T> {
     }
 
     /// Swaps two rows in the matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// matrix.swap_rows(0, 1).unwrap();
+    /// assert_eq!(matrix.get((0, 0)), Some(&3));
+    /// assert!(matrix.swap_rows(2, 0).is_err());
+    /// ```
     pub fn swap_rows(&mut self, row1: usize, row2: usize) -> Result<(), TensorErrors> {
         let max = row1.max(row2);
         if row1 >= self.rows || row2 >= self.rows {
@@ -191,6 +225,15 @@ impl<T> Matrix<T> {
     }
 
     /// Swap the values at the indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// matrix.swap((0, 0), (1, 1)).unwrap();
+    /// assert_eq!(matrix.get((0, 0)), Some(&4));
+    /// assert!(matrix.swap((2, 0), (0, 0)).is_err());
+    /// ```
     pub fn swap(
         &mut self,
         index1: (usize, usize),
@@ -235,6 +278,14 @@ impl<T> Matrix<T> {
     }
 
     /// Returns an iterator over the rows.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let rows: Vec<Vec<_>> = matrix.iter_rows().map(<[_]>::to_vec).collect();
+    /// assert_eq!(rows, vec![vec![1, 2], vec![3, 4]]);
+    /// ```
     pub fn iter_rows(&self) -> impl ExactSizeIterator<Item = &[T]> + DoubleEndedIterator {
         let rows = self.rows;
         let cols = self.cols;

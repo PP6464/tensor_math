@@ -23,6 +23,19 @@ const GAUSSIAN_SAMPLE_INTERVALS: usize = 1000;
 /// but when tensors have an even number of elements in a certain axis, then the centre
 /// is treated as being in between the two.
 /// This fails if the standard deviation is not positive.
+///
+/// ```
+/// use tensor_math::definitions::errors::TensorErrors;
+/// use tensor_math::math::gaussian::gaussian_pdf_single_sigma;
+/// use tensor_math::shape;
+///
+/// let pdf = gaussian_pdf_single_sigma(1.0, shape![3]).unwrap();
+/// assert!(pdf[&[1]] > pdf[&[0]]);
+/// assert!(matches!(
+///     gaussian_pdf_single_sigma(0.0, shape![3]),
+///     Err(TensorErrors::NonPositiveSigma(_))
+/// ));
+/// ```
 pub fn gaussian_pdf_single_sigma(sigma: f64, shape: Shape) -> Result<Tensor<f64>, TensorErrors> {
     if sigma <= 0.0 {
         return Err(TensorErrors::NonPositiveSigma(sigma));
@@ -60,6 +73,19 @@ pub fn gaussian_pdf_single_sigma(sigma: f64, shape: Shape) -> Result<Tensor<f64>
 /// but when tensors have an even number of elements in a certain axis, then the centre
 /// is treated as being in between the two.
 /// This fails if any of the standard deviations are not positive.
+///
+/// ```
+/// use tensor_math::definitions::errors::TensorErrors;
+/// use tensor_math::math::gaussian::gaussian_pdf_multi_sigma;
+/// use tensor_math::shape;
+///
+/// let pdf = gaussian_pdf_multi_sigma(vec![1.0, 2.0], shape![3, 3]).unwrap();
+/// assert_eq!(pdf.shape(), shape![3, 3]);
+/// assert!(matches!(
+///     gaussian_pdf_multi_sigma(vec![1.0], shape![3, 3]),
+///     Err(TensorErrors::SigmaListLengthIncompatible(_, _))
+/// ));
+/// ```
 pub fn gaussian_pdf_multi_sigma(
     sigma: Vec<f64>,
     shape: Shape,
@@ -110,6 +136,19 @@ pub fn gaussian_pdf_multi_sigma(
 /// Gaussian distribution. The min and max values allow you to specify the range of the outputs.
 /// The possible outputs will be 1001 different outputs spaced evenly across the interval [min, max\].
 /// This fails if the standard deviation is not positive or if `max <= min`.
+///
+/// ```
+/// use tensor_math::definitions::errors::TensorErrors;
+/// use tensor_math::math::gaussian::gaussian_sample;
+/// use tensor_math::shape;
+///
+/// let samples = gaussian_sample(1.0, shape![8], -2.0, 2.0).unwrap();
+/// assert!(samples.iter().all(|x| (-2.0..=2.0).contains(x)));
+/// assert!(matches!(
+///     gaussian_sample(1.0, shape![1], 2.0, 2.0),
+///     Err(TensorErrors::InvalidInterval { .. })
+/// ));
+/// ```
 pub fn gaussian_sample(
     sigma: f64,
     shape: Shape,
@@ -164,6 +203,16 @@ pub fn gaussian_sample(
 /// but when tensors have an even number of elements in a certain axis, then the centre
 /// is treated as being in between the two.
 /// This fails if the standard deviation matrix is not positive definite.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::gaussian::gaussian_pdf_cov_mat;
+/// use tensor_math::shape;
+///
+/// let covariance = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
+/// let pdf = gaussian_pdf_cov_mat(covariance, shape![3, 3]).unwrap();
+/// assert_eq!(pdf.shape(), shape![3, 3]);
+/// ```
 pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f64>, TensorErrors> {
     if !sigma.is_square() {
         return Err(TensorErrors::NonSquareMatrix);

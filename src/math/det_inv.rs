@@ -23,6 +23,13 @@ fn square_order<T>(matrix: &Matrix<T>) -> Result<usize, TensorErrors> {
 impl Matrix<f64> {
     /// Computes the determinant of the matrix.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// assert_eq!(matrix.det().unwrap(), -2.0);
+    /// ```
     pub fn det(self) -> Result<f64, TensorErrors> {
         let ord = square_order(&self)?;
         if ord == 0 {
@@ -40,6 +47,18 @@ impl Matrix<f64> {
 
     /// Computes the inverse of a matrix.
     /// This fails if the matrix is not square or if the determinant is 0.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::definitions::errors::TensorErrors;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let inverse = matrix.inv().unwrap();
+    /// assert!((inverse[(0, 0)] + 2.0).abs() < 1e-12);
+    /// assert!((inverse[(1, 0)] - 1.5).abs() < 1e-12);
+    /// let singular = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+    /// assert!(matches!(singular.inv(), Err(TensorErrors::DeterminantZero)));
+    /// ```
     pub fn inv(self) -> Result<Matrix<f64>, TensorErrors> {
         let ord = square_order(&self)?;
         if ord == 0 {
@@ -74,6 +93,14 @@ impl Matrix<f64> {
 impl Matrix<Complex64> {
     /// Computes the determinant of a matrix.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(1, 1, vec![Complex64::new(2.0, 1.0)]).unwrap();
+    /// assert_eq!(matrix.det().unwrap(), Complex64::new(2.0, 1.0));
+    /// ```
     pub fn det(self) -> Result<Complex64, TensorErrors> {
         let ord = square_order(&self)?;
         if ord == 0 {
@@ -92,6 +119,14 @@ impl Matrix<Complex64> {
 
     /// Computes the inverse of a matrix.
     /// This fails if the matrix is not square or if the determinant is 0.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(1, 1, vec![Complex64::new(2.0, 0.0)]).unwrap();
+    /// assert_eq!(matrix.inv().unwrap()[(0, 0)], Complex64::new(0.5, 0.0));
+    /// ```
     pub fn inv(self) -> Result<Matrix<Complex64>, TensorErrors> {
         let ord = square_order(&self)?;
         if ord == 0 {
@@ -123,6 +158,14 @@ impl Matrix<Complex64> {
 /// This uses a slower method which is O(n!) for an n x n matrix but may be
 /// useful for matrices of types that aren't f64 or Complex64.
 /// This fails if the matrix is not square.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::det_inv::det_slow;
+///
+/// let matrix = Matrix::new(2, 2, vec![1_i32, 2, 3, 4]).unwrap();
+/// assert_eq!(det_slow(&matrix).unwrap(), -2);
+/// ```
 pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone + Zero + One>(
     m: &Matrix<T>,
 ) -> Result<T, TensorErrors> {
@@ -197,6 +240,15 @@ pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone +
 /// REF/RREF, but note that this can be used on matrices that don't have REF/RREF
 /// implemented for them.
 /// This fails if the matrix is not square or has determinant 0.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::det_inv::inv_slow;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+/// let inverse = inv_slow(&matrix).unwrap();
+/// assert_eq!(inverse[(0, 0)], -2.0);
+/// ```
 pub fn inv_slow<T>(m: &Matrix<T>) -> Result<Matrix<T>, TensorErrors>
 where
     T: Add<Output = T>

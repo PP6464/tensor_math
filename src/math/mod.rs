@@ -1,3 +1,20 @@
+//! Numerical operations on [`Tensor`](crate::definitions::tensor::Tensor)s and
+//! [`Matrix`](crate::definitions::matrix::Matrix) values.
+//!
+//! Most fallible operations return [`TensorErrors`](crate::definitions::errors::TensorErrors)
+//! when shapes are incompatible or a matrix does not meet the operation's requirements.
+//!
+//! # Example
+//!
+//! ```
+//! use tensor_math::definitions::tensor::Tensor;
+//! use tensor_math::shape;
+//!
+//! let a = Tensor::new(shape![2], vec![1.0, 2.0]).unwrap();
+//! let b = Tensor::new(shape![2], vec![3.0, 4.0]).unwrap();
+//! assert_eq!(a.dot(&b).unwrap(), 11.0);
+//! ```
+
 pub mod contract_mul;
 pub mod corr_conv;
 pub mod det_inv;
@@ -5,9 +22,11 @@ pub mod dot;
 pub mod eigen;
 pub mod elementwise_ops;
 pub mod f64_c64_ops;
+mod fft_internals;
 pub mod fft_ops;
 pub mod gaussian;
 pub mod gemm;
+pub mod gram_schmidt;
 pub mod hessenberg;
 pub mod householder;
 pub mod kronecker;
@@ -15,8 +34,6 @@ pub mod mat_vec_mul;
 pub mod outer_product;
 pub mod polynomials;
 pub mod row_echelon;
+pub mod schur;
 pub mod sum;
 pub mod transformation_rank;
-mod fft_internals;
-pub mod gram_schmidt;
-pub mod schur;

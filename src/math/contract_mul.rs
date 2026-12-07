@@ -24,6 +24,17 @@ impl<T> Tensor<T> {
     /// will produce a tensor of shape (a, b, d, e, f) by the following formula:
     /// result[&[i, j, k, l, m\]\] = sum(x=0, x=c) { first[&[i, j, x\]\] * second[&[x, k, l, m\]\] }.
     /// This fails if the tensors have shapes that are not compatible.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let left = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let right = Tensor::new(shape![2, 1], vec![5, 6]).unwrap();
+    /// let product = left.contract_mul(right).unwrap();
+    /// assert_eq!(product.shape(), shape![2, 1]);
+    /// assert_eq!(product.elements(), &[17, 39]);
+    /// ```
     pub fn contract_mul(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero,
@@ -114,6 +125,15 @@ impl<T> Tensor<T> {
     /// will produce a tensor of shape (a, b, d, e, f) by the following formula:
     /// result[&[i, j, k, l, m\]\] = sum(x=0, x=c) { first[&[i, j, x\]\] * second[&[x, k, l, m\]\] }.
     /// This fails if the tensors have shapes that are not compatible.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let left = Tensor::new(shape![2, 2], vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let right = Tensor::new(shape![2, 1], vec![5.0, 6.0]).unwrap();
+    /// assert_eq!(left.contract_mul_mt(right).unwrap().elements(), &[17.0, 39.0]);
+    /// ```
     pub fn contract_mul_mt(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
@@ -208,6 +228,14 @@ impl<T> Tensor<T> {
 impl<T> Matrix<T> {
     /// Does matrix multiplication with another matrix.
     /// This fails if the matrices are not multiplicatively compatible.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let a = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let b = Matrix::new(2, 1, vec![5, 6]).unwrap();
+    /// assert_eq!(a.mat_mul(b).unwrap(), Matrix::new(2, 1, vec![17, 39]).unwrap());
+    /// ```
     pub fn mat_mul(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero,
@@ -249,6 +277,14 @@ impl<T> Matrix<T> {
 
     /// Does matrix multiplication on multiple threads.
     /// This fails if the matrices are not multiplicatively compatible.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let a = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let b = Matrix::new(2, 1, vec![5.0, 6.0]).unwrap();
+    /// assert_eq!(a.mat_mul_mt(b).unwrap(), Matrix::new(2, 1, vec![17.0, 39.0]).unwrap());
+    /// ```
     pub fn mat_mul_mt(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,

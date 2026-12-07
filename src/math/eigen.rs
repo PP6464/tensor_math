@@ -21,6 +21,19 @@ impl Matrix<Complex64> {
     /// corresponding to `values[i]`. Defective repeated eigenvalues may cause
     /// columns to repeat an earlier eigenvector for that eigenvalue.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::new(2.0, 0.0), Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(3.0, 0.0),
+    /// ]).unwrap();
+    /// let (values, vectors) = matrix.eigendecompose().unwrap();
+    /// assert_eq!(values.len(), 2);
+    /// assert_eq!((vectors.rows(), vectors.cols()), (2, 2));
+    /// ```
     pub fn eigendecompose(self) -> Result<(Vec<Complex64>, Matrix<Complex64>), TensorErrors> {
         let (q, h) = self.schur_decompose()?;
         let eigenvalues = (0..h.rows)
@@ -35,6 +48,20 @@ impl Matrix<Complex64> {
 
     /// Returns the eigenvalues for a matrix.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::definitions::errors::TensorErrors;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::new(2.0, 0.0), Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(3.0, 0.0),
+    /// ]).unwrap();
+    /// assert_eq!(matrix.eigenvalues().unwrap().len(), 2);
+    /// let rectangular = Matrix::new(1, 2, vec![Complex64::ZERO; 2]).unwrap();
+    /// assert!(matches!(rectangular.eigenvalues(), Err(TensorErrors::NonSquareMatrix)));
+    /// ```
     pub fn eigenvalues(self) -> Result<Vec<Complex64>, TensorErrors> {
         if !self.is_square() {
             return Err(TensorErrors::NonSquareMatrix);
@@ -223,6 +250,15 @@ impl Matrix<f64> {
     /// columns to repeat an earlier eigenvector for that eigenvalue. The entries
     /// of both will be `Complex64`.
     /// This fails if the matrix is not square.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![2.0, 0.0, 0.0, 3.0]).unwrap();
+    /// let (values, vectors) = matrix.eigendecompose().unwrap();
+    /// assert_eq!(values.len(), 2);
+    /// assert_eq!((vectors.rows(), vectors.cols()), (2, 2));
+    /// ```
     pub fn eigendecompose(self) -> Result<(Vec<Complex64>, Matrix<Complex64>), TensorErrors> {
         self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 })
             .eigendecompose()
@@ -230,6 +266,13 @@ impl Matrix<f64> {
 
     /// Returns the eigenvalues for a matrix.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![2.0, 0.0, 0.0, 3.0]).unwrap();
+    /// assert_eq!(matrix.eigenvalues().unwrap().len(), 2);
+    /// ```
     pub fn eigenvalues(self) -> Result<Vec<Complex64>, TensorErrors> {
         self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 })
             .eigenvalues()

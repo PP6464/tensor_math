@@ -112,6 +112,22 @@ fn tensor_correlation_layout(
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across specified axes.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, if either tensor is empty, if any axis is out of bounds, or if the shapes are incompatible on non-correlated axes.
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::errors::TensorErrors;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let input = Tensor::new(shape![3], vec![1.0, 2.0, 3.0]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1.0, 1.0]).unwrap();
+    /// let result = input.clone().corr_axes(kernel.clone(), &HashSet::from([0])).unwrap();
+    /// assert_eq!(result.shape(), shape![4]);
+    /// assert!(matches!(
+    ///     input.corr_axes(kernel, &HashSet::from([1])),
+    ///     Err(TensorErrors::AxisOutOfBounds { .. })
+    /// ));
+    /// ```
     pub fn corr_axes(
         self,
         other: Tensor<T>,
@@ -172,6 +188,19 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 
     /// Computes the convolution of two tensors across specified axes.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, if either tensor is empty, if any axis is out of bounds, or if the shapes are incompatible on non-convolved axes.
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let input = Tensor::new(shape![3], vec![1, 2, 3]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1, 1]).unwrap();
+    /// assert_eq!(
+    ///     input.conv_axes(kernel, &HashSet::from([0])).unwrap().shape(),
+    ///     shape![4]
+    /// );
+    /// ```
     pub fn conv_axes(
         self,
         other: Tensor<T>,
@@ -190,6 +219,22 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across all axes.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, or if either tensor is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::errors::TensorErrors;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let input = Tensor::new(shape![3], vec![1.0, 2.0, 3.0]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1.0, 1.0]).unwrap();
+    /// assert_eq!(input.corr(kernel).unwrap().shape(), shape![4]);
+    /// assert!(matches!(
+    ///     Tensor::<f64>::new(shape![], vec![1.0]).unwrap().corr(
+    ///         Tensor::new(shape![], vec![1.0]).unwrap()
+    ///     ),
+    ///     Err(TensorErrors::RankZero { .. })
+    /// ));
+    /// ```
     pub fn corr(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors> {
         if self.rank() != other.rank() {
             return Err(TensorErrors::RanksDoNotMatch(self.rank(), other.rank()));
@@ -252,6 +297,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 
     /// Computes the convolution of two matrices across all axes.
     /// This fails if the underlying correlation fails, typically due to rank mismatch or empty tensors.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let input = Tensor::new(shape![3], vec![1, 2, 3]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1, 1]).unwrap();
+    /// assert_eq!(input.conv(kernel).unwrap().shape(), shape![4]);
+    /// ```
     pub fn conv(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors> {
         self.corr(other.flip())
     }
@@ -350,6 +404,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two matrices across rows and columns on multiple threads.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, or if either tensor is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let input = Tensor::new(shape![3], vec![1.0, 2.0, 3.0]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1.0, 1.0]).unwrap();
+    /// assert_eq!(input.corr_mt(kernel).unwrap().shape(), shape![4]);
+    /// ```
     pub fn corr_mt(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors>
     where
         T: Send + Sync,
@@ -418,6 +481,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 
     /// Computes the convolution of two tensors across all axes on multiple threads.
     /// This fails if the underlying correlation fails, typically due to rank mismatch or empty tensors.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let input = Tensor::new(shape![3], vec![1.0, 2.0, 3.0]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1.0, 1.0]).unwrap();
+    /// assert_eq!(input.conv_mt(kernel).unwrap().shape(), shape![4]);
+    /// ```
     pub fn conv_mt(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors>
     where
         T: Send + Sync,
@@ -429,6 +501,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> {
     /// Computes the correlations of two matrices across the columns.
     /// This fails if the number of columns in the two matrices do not match, or if either matrix is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let input = Matrix::new(3, 1, vec![1, 2, 3]).unwrap();
+    /// let kernel = Matrix::new(2, 1, vec![1, 1]).unwrap();
+    /// let result = input.corr_cols(kernel).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (4, 1));
+    /// ```
     pub fn corr_cols(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         if self.cols != other.cols {
             return Err(TensorErrors::IncompatibleShapes {
@@ -472,12 +553,30 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
 
     /// Computes the convolution of two matrices across the columns.
     /// This fails if the number of columns in the two matrices do not match, or if either matrix is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let input = Matrix::new(3, 1, vec![1, 2, 3]).unwrap();
+    /// let kernel = Matrix::new(2, 1, vec![1, 1]).unwrap();
+    /// let result = input.conv_cols(kernel).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (4, 1));
+    /// ```
     pub fn conv_cols(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         self.corr_cols(other.flip_cols())
     }
 
     /// Computes the correlations of two matrices across the rows.
     /// This fails if the number of rows in the two matrices do not match, or if either matrix is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let input = Matrix::new(1, 3, vec![1, 2, 3]).unwrap();
+    /// let kernel = Matrix::new(1, 2, vec![1, 1]).unwrap();
+    /// let result = input.corr_rows(kernel).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 4));
+    /// ```
     pub fn corr_rows(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         if self.rows != other.rows {
             return Err(TensorErrors::IncompatibleShapes {
@@ -527,6 +626,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
 
     /// Computes the correlation of two matrices across rows and columns.
     /// This fails if either matrix is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let input = Matrix::new(1, 2, vec![1.0, 2.0]).unwrap();
+    /// let kernel = Matrix::new(1, 2, vec![1.0, 1.0]).unwrap();
+    /// let result = input.corr(kernel).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
     pub fn corr(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         if self.is_empty() || other.is_empty() {
             return Err(TensorErrors::TensorEmpty { op: "Correlation" });
@@ -568,6 +676,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
 
     /// Computes the convolution of two matrices across rows and columns.
     /// This fails if the underlying correlation fails, typically due to empty matrices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let input = Matrix::new(1, 2, vec![1, 2]).unwrap();
+    /// let kernel = Matrix::new(1, 2, vec![1, 1]).unwrap();
+    /// let result = input.conv(kernel).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
     pub fn conv(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         self.corr(other.flip())
     }
@@ -578,8 +695,17 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
     --------------------------------------------
     */
 
-    /// Computes the correlation of two tensors across all axes on multiple threads.
+    /// Computes the correlation of two matrices across all axes on multiple threads.
     /// This fails if either matrix is empty.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let input = Matrix::new(1, 2, vec![1.0, 2.0]).unwrap();
+    /// let kernel = Matrix::new(1, 2, vec![1.0, 1.0]).unwrap();
+    /// let result = input.corr_mt(kernel).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
     pub fn corr_mt(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
         T: Send + Sync,

@@ -76,12 +76,34 @@ fn transform_tensor_axis<const INVERSE: bool>(
 impl Tensor<Complex64> {
     /// Computes an FFT along a single axis.
     /// Fails if the tensor is rank zero or the axis is out of bounds.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::errors::TensorErrors;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let signal = Tensor::new(shape![2], vec![Complex64::ONE, Complex64::ZERO]).unwrap();
+    /// assert_eq!(signal.fft_single_axis(0).unwrap().len(), 2);
+    /// let scalar = Tensor::new(shape![], vec![Complex64::ONE]).unwrap();
+    /// assert!(matches!(scalar.fft_single_axis(0), Err(TensorErrors::RankZero { .. })));
+    /// ```
     pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
         transform_tensor_axis::<false>(self, axis, "fft_single_axis")
     }
 
     /// Computes an FFT along a list of axes
     /// Fails if the tensor is rank zero or if any of the axes are out of bounds.
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2, 2], vec![1.0, 0.0, 0.0, 0.0]).unwrap();
+    /// let transformed = values.fft_axes(&HashSet::from([1])).unwrap();
+    /// assert_eq!(transformed.shape(), shape![2, 2]);
+    /// ```
     pub fn fft_axes(mut self, axes: &HashSet<usize>) -> Result<Tensor<Complex64>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero {
@@ -98,6 +120,17 @@ impl Tensor<Complex64> {
 
     /// Computes an FFT along all the axes.
     /// Fails if the tensor is rank zero.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let signal = Tensor::new(shape![2, 2], vec![
+    ///     Complex64::ONE, Complex64::ZERO, Complex64::ZERO, Complex64::ZERO,
+    /// ]).unwrap();
+    /// assert_eq!(signal.fft().unwrap().shape(), shape![2, 2]);
+    /// ```
     pub fn fft(self) -> Result<Tensor<Complex64>, TensorErrors> {
         let rank = self.rank();
         self.fft_axes(&(0..rank).collect())
@@ -125,6 +158,15 @@ impl Tensor<Complex64> {
 
     /// Computes an inverse FFT along all the axes.
     /// Fails if the tensor is rank zero.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let spectrum = Tensor::new(shape![2], vec![Complex64::ONE, Complex64::ZERO]).unwrap();
+    /// assert_eq!(spectrum.ifft().unwrap().shape(), shape![2]);
+    /// ```
     pub fn ifft(self) -> Result<Tensor<Complex64>, TensorErrors> {
         let rank = self.rank();
         self.ifft_axes(&(0..rank).collect())
@@ -232,6 +274,15 @@ impl Tensor<Complex64> {
 
     /// Computes the correlation of this and another tensor.
     /// Fails if the tensor is rank zero or if ranks do not match.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let signal = Tensor::new(shape![2], vec![1.0, 2.0]).unwrap();
+    /// let kernel = Tensor::new(shape![2], vec![1.0, 1.0]).unwrap();
+    /// assert_eq!(signal.fft_corr(&kernel).unwrap().shape(), shape![3]);
+    /// ```
     pub fn fft_corr(self, other: Tensor<Complex64>) -> Result<Tensor<Complex64>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero { op: "fft_corr" });
@@ -241,6 +292,16 @@ impl Tensor<Complex64> {
 
     /// Computes the convolution of this and another tensor.
     /// Fails if the tensor is rank zero or if ranks do not match.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let left = Tensor::new(shape![2], vec![Complex64::ONE, Complex64::ONE]).unwrap();
+    /// let right = Tensor::new(shape![2], vec![Complex64::ONE, Complex64::ONE]).unwrap();
+    /// assert_eq!(left.fft_conv(right).unwrap().shape(), shape![3]);
+    /// ```
     pub fn fft_conv(self, other: Tensor<Complex64>) -> Result<Tensor<Complex64>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero { op: "fft_conv" });
@@ -301,6 +362,15 @@ impl Tensor<Complex64> {
 
 impl Matrix<Complex64> {
     /// Computes the FFT along the rows
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let signal = Matrix::new(1, 2, vec![Complex64::ONE, Complex64::ZERO]).unwrap();
+    /// let spectrum = signal.fft_rows();
+    /// assert_eq!((spectrum.rows(), spectrum.cols()), (1, 2));
+    /// ```
     pub fn fft_rows(mut self) -> Matrix<Complex64> {
         let cols = self.cols;
         transform_lanes::<false>(self.elements_mut(), cols);
@@ -339,6 +409,15 @@ impl Matrix<Complex64> {
     }
 
     /// Computes an IFFT along the rows and the columns
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let spectrum = Matrix::new(2, 2, vec![Complex64::ONE; 4]).unwrap();
+    /// let signal = spectrum.ifft();
+    /// assert_eq!((signal.rows(), signal.cols()), (2, 2));
+    /// ```
     pub fn ifft(self) -> Matrix<Complex64> {
         self.ifft_rows().ifft_cols()
     }
@@ -437,6 +516,14 @@ impl Matrix<Complex64> {
 
 impl Tensor<f64> {
     /// Computes an FFT along a single axis.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let signal = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
+    /// assert_eq!(signal.fft_single_axis(0).unwrap().shape(), shape![2]);
+    /// ```
     pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
         self.par_map(|x| Complex64 { re: x, im: 0.0 })
             .fft_single_axis(axis)
@@ -449,6 +536,14 @@ impl Tensor<f64> {
     }
 
     /// Computes an FFT along all the axes.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let signal = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
+    /// assert_eq!(signal.fft().unwrap().shape(), shape![2]);
+    /// ```
     pub fn fft(self) -> Result<Tensor<Complex64>, TensorErrors> {
         self.par_map(|x| Complex64 { re: x, im: 0.0 }).fft()
     }
@@ -515,6 +610,14 @@ impl Tensor<f64> {
 
 impl Matrix<f64> {
     /// Computes the FFT along the rows
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let signal = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
+    /// let spectrum = signal.fft_rows();
+    /// assert_eq!((spectrum.rows(), spectrum.cols()), (1, 2));
+    /// ```
     pub fn fft_rows(self) -> Matrix<Complex64> {
         self.par_map(|x| Complex64 { re: x, im: 0.0 }).fft_rows()
     }
@@ -573,6 +676,14 @@ impl Matrix<f64> {
     }
 
     /// Computes convolution of two matrices
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let left = Matrix::new(1, 2, vec![1.0, 1.0]).unwrap();
+    /// let right = Matrix::new(1, 2, vec![1.0, 1.0]).unwrap();
+    /// assert_eq!((left.fft_conv(&right).rows(), left.fft_conv(&right).cols()), (1, 3));
+    /// ```
     pub fn fft_conv(&self, other: &Matrix<f64>) -> Matrix<Complex64> {
         let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
         let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });

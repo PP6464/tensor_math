@@ -55,6 +55,17 @@ impl Transpose {
 
     /// Constructs a new transpose.
     /// This will fail if the permutation is not a rearrangement of `(0..n)`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    ///
+    /// let transpose = Transpose::new(&[1, 0]).unwrap();
+    /// assert_eq!(
+    ///     transpose.new_shape(Shape::new(vec![2, 3])).unwrap(),
+    ///     Shape::new(vec![3, 2])
+    /// );
+    /// assert!(Transpose::new(&[0, 0]).is_err());
+    /// ```
     pub fn new(permutation: &[usize]) -> Result<Self, TensorErrors> {
         let mut perm_copy = permutation.to_vec();
         perm_copy.sort();
@@ -86,6 +97,14 @@ impl Transpose {
 
     /// Swaps two axes.
     /// This fails if either axis is out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::transpose::Transpose;
+    ///
+    /// let transpose = Transpose::identity(3).swap_axes(0, 2).unwrap();
+    /// assert_eq!(transpose.permutation(), &[2, 1, 0]);
+    /// assert!(Transpose::identity(2).swap_axes(0, 2).is_err());
+    /// ```
     pub fn swap_axes(self, axis1: usize, axis2: usize) -> Result<Self, TensorErrors> {
         if axis1 >= self.permutation.len() || axis2 >= self.permutation.len() {
             return Err(TensorErrors::TransposePermutationInvalid);
@@ -115,6 +134,17 @@ impl Transpose {
 
     /// Returns this transpose applied to `old_shape`.
     /// This fails if `old_shape.rank() != self.permutation().len()`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    ///
+    /// let transpose = Transpose::new(&[1, 0]).unwrap();
+    /// assert_eq!(
+    ///     transpose.new_shape(Shape::new(vec![2, 3])).unwrap(),
+    ///     Shape::new(vec![3, 2])
+    /// );
+    /// assert!(transpose.new_shape(Shape::new(vec![2])).is_err());
+    /// ```
     pub fn new_shape(&self, old_shape: Shape) -> Result<Shape, TensorErrors> {
         validate_rank(old_shape.rank(), self.permutation.len())?;
 
@@ -161,6 +191,14 @@ impl Transpose {
 
     /// Returns this transpose applied to `old_index`.
     /// This fails if `old_index.len() != self.permutation().len()`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::transpose::Transpose;
+    ///
+    /// let transpose = Transpose::new(&[1, 0]).unwrap();
+    /// assert_eq!(transpose.new_index(&[2, 1]).unwrap(), vec![1, 2]);
+    /// assert!(transpose.new_index(&[1]).is_err());
+    /// ```
     pub fn new_index(&self, old_index: &[usize]) -> Result<Vec<usize>, TensorErrors> {
         validate_rank(old_index.len(), self.permutation.len())?;
 
@@ -206,6 +244,15 @@ impl Transpose {
     */
 
     /// Returns the inverse transpose.
+    ///
+    /// ```
+    /// use tensor_math::definitions::transpose::Transpose;
+    ///
+    /// let transpose = Transpose::new(&[1, 2, 0]).unwrap();
+    /// let inverse = transpose.clone().inverse();
+    /// let index = transpose.new_index(&[0, 1, 2]).unwrap();
+    /// assert_eq!(inverse.new_index(&index).unwrap(), vec![0, 1, 2]);
+    /// ```
     pub fn inverse(mut self) -> Transpose {
         self.permutation = (0..self.permutation.len()).collect::<Vec<_>>();
 

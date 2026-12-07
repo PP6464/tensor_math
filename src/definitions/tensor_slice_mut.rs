@@ -44,6 +44,14 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Returns this slice as an immutable slice.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let mut tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// let slice = tensor.slice_mut(&[0..1, 0..2]).unwrap();
+    /// assert_eq!(slice.as_immut().iter().copied().collect::<Vec<_>>(), vec![1, 2]);
+    /// ```
     pub fn as_immut(&self) -> TensorSlice<'_, T> {
         TensorSlice {
             orig: self.orig,
@@ -98,6 +106,16 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Gets a mutable reference to the element at the specified indices in the tensor slice, returning `None` if the indices are out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let mut tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// let mut slice = tensor.slice_mut(&[0..1, 0..2]).unwrap();
+    /// *slice.get_mut(&[0, 1]).unwrap() = 9;
+    /// assert_eq!(slice.get(&[0, 1]), Some(&9));
+    /// assert!(slice.get_mut(&[1, 0]).is_none());
+    /// ```
     pub fn get_mut(&mut self, indices: &[usize]) -> Option<&mut T> {
         if indices.len() != self.orig.rank() {
             return None;
@@ -159,6 +177,14 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Returns a mutable iterator over the elements of the tensor slice.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let mut tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// tensor.slice_mut(&[0..2, 0..2]).unwrap().iter_mut().for_each(|x| *x *= 2);
+    /// assert_eq!(tensor.elements(), &[2, 4, 6, 8]);
+    /// ```
     pub fn iter_mut(&mut self) -> impl ExactSizeIterator<Item = &mut T> + DoubleEndedIterator {
         struct SliceIterMut<'a, T> {
             base: *mut T,            // Pointer to the start of the original tensor's elements

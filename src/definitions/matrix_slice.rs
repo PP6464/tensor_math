@@ -48,6 +48,15 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Gets the element at the specified indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let slice = matrix.slice(0..2, 1..3).unwrap();
+    /// assert_eq!(slice.get((1, 0)), Some(&5));
+    /// assert!(slice.get((2, 0)).is_none());
+    /// ```
     pub fn get(&self, indices: (usize, usize)) -> Option<&T> {
         if indices.0 >= self.rows() || indices.1 >= self.cols() {
             return None;
@@ -64,6 +73,14 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns an iterator over the elements of the matrix slice.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let slice = matrix.slice(0..2, 1..3).unwrap();
+    /// assert_eq!(slice.iter().copied().collect::<Vec<_>>(), vec![2, 3, 5, 6]);
+    /// ```
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> + DoubleEndedIterator {
         (0..self.rows() * self.cols()).map(move |i|
                 // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
@@ -99,6 +116,15 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns an iterator over the rows.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let rows: Vec<Vec<_>> = matrix.slice(0..2, 1..3).unwrap()
+    ///     .iter_rows().map(<[_]>::to_vec).collect();
+    /// assert_eq!(rows, vec![vec![2, 3], vec![5, 6]]);
+    /// ```
     pub fn iter_rows(&self) -> impl ExactSizeIterator<Item = &[T]> + DoubleEndedIterator {
         let orig_cols = self.orig.cols;
         let start_col = self.start.1;
@@ -176,6 +202,15 @@ impl<T> Index<&[usize; 2]> for MatrixSlice<'_, T> {
 
 impl<T: Clone> MatrixSlice<'_, T> {
     /// Converts the matrix slice into a new matrix.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let copy = matrix.slice(0..2, 1..3).unwrap().clone_into_matrix();
+    /// assert_eq!((copy.rows(), copy.cols()), (2, 2));
+    /// assert_eq!(copy.elements(), &[2, 3, 5, 6]);
+    /// ```
     pub fn clone_into_matrix(&self) -> Matrix<T> {
         let mut elements = Vec::with_capacity(self.rows() * self.cols());
         for i in self.start.0..self.end.0 {

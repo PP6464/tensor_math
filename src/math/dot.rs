@@ -14,6 +14,16 @@ use std::ops::{Add, AddAssign, Mul};
 impl<T> Tensor<T> {
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result.
     /// This fails if the tensors do not have the same shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let a = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let b = Tensor::new(shape![2], vec![3, 4]).unwrap();
+    /// assert_eq!(a.dot(&b).unwrap(), 11);
+    /// assert!(a.dot(&Tensor::new(shape![1, 2], vec![3, 4]).unwrap()).is_err());
+    /// ```
     pub fn dot(&self, other: &Tensor<T>) -> Result<T, TensorErrors>
     where
         T: AddAssign + Clone + Mul<Output = T> + Zero,
@@ -42,6 +52,15 @@ impl<T> Tensor<T> {
 
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result.
     /// This fails if the tensors do not have the same shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let a = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let b = Tensor::new(shape![2], vec![3, 4]).unwrap();
+    /// assert_eq!(a.dot_mt(&b).unwrap(), 11);
+    /// ```
     pub fn dot_mt(&self, other: &Tensor<T>) -> Result<T, TensorErrors>
     where
         T: AddAssign + Clone + Add<Output = T> + Mul<Output = T> + Zero + Send + Sync,
@@ -78,6 +97,15 @@ impl<T> Tensor<T> {
 impl<T> Matrix<T> {
     /// Computes the dot product of the two matrices, i.e. the elementwise product, then the sum of the result.
     /// This fails if the matrices do not have the same shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let a = Matrix::new(1, 2, vec![1, 2]).unwrap();
+    /// let b = Matrix::new(1, 2, vec![3, 4]).unwrap();
+    /// assert_eq!(a.dot(&b).unwrap(), 11);
+    /// assert!(a.dot(&Matrix::new(2, 1, vec![3, 4]).unwrap()).is_err());
+    /// ```
     pub fn dot(&self, other: &Matrix<T>) -> Result<T, TensorErrors>
     where
         T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign,
@@ -106,6 +134,14 @@ impl<T> Matrix<T> {
 
     /// Computes the dot product of two matrices, i.e. the element-wise product, then the sum of the result.
     /// This fails if the matrices do not have the same shape.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let a = Matrix::new(1, 2, vec![1, 2]).unwrap();
+    /// let b = Matrix::new(1, 2, vec![3, 4]).unwrap();
+    /// assert_eq!(a.dot_mt(&b).unwrap(), 11);
+    /// ```
     pub fn dot_mt(&self, other: &Matrix<T>) -> Result<T, TensorErrors>
     where
         T: AddAssign + Clone + Add<Output = T> + Mul<Output = T> + Send + Sync + Zero,

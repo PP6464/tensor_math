@@ -88,7 +88,7 @@ mod formatting_tests {
     #[test]
     fn debug_and_display_format_dimensions_as_nested_arrays() {
         let tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
-        let expected = "[\n\t[1, 2],\n\t[3, 4]\n]"; 
+        let expected = "[\n\t[1, 2],\n\t[3, 4]\n]";
 
         assert_eq!(format!("{tensor:?}"), expected);
         assert_eq!(format!("{tensor}"), expected);
@@ -108,6 +108,14 @@ mod formatting_tests {
 impl<T> Tensor<T> {
     /// Returns a new tensor with the specified shape and elements.
     /// This fails if the number of elements does not match `shape.element_count()`.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(tensor.get(&[1, 0]), Some(&3));
+    /// assert!(Tensor::new(Shape::new(vec![2, 2]), vec![1, 2]).is_err());
+    /// ```
     pub fn new(shape: Shape, elements: Vec<T>) -> Result<Self, TensorErrors> {
         if shape.element_count() != elements.len() {
             return Err(TensorErrors::ShapeSizeDoesNotMatch);
@@ -143,6 +151,15 @@ impl<T> Tensor<T> {
     }
 
     /// Gets the element at the specified indices, returning `None` if the indices are out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![2, 2]), vec![10, 20, 30, 40]).unwrap();
+    /// assert_eq!(tensor.get(&[1, 0]), Some(&30));
+    /// assert_eq!(tensor.get(&[2, 0]), None);
+    /// assert_eq!(tensor.get(&[0]), None);
+    /// ```
     pub fn get(&self, indices: &[usize]) -> Option<&T> {
         if indices.len() != self.rank() {
             return None;
@@ -165,6 +182,15 @@ impl<T> Tensor<T> {
     }
 
     /// Gets a mutable reference to the element at the specified indices, returning `None` if the indices are out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let mut tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// *tensor.get_mut(&[0, 1]).unwrap() = 9;
+    /// assert_eq!(tensor.get(&[0, 1]), Some(&9));
+    /// assert!(tensor.get_mut(&[2, 0]).is_none());
+    /// ```
     pub fn get_mut(&mut self, indices: &[usize]) -> Option<&mut T> {
         if indices.len() != self.rank() {
             return None;
@@ -195,6 +221,15 @@ impl<T> Tensor<T> {
     }
 
     /// Swaps the elements at the indices.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let mut tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// tensor.swap(&[0, 0], &[1, 1]).unwrap();
+    /// assert_eq!(tensor.get(&[0, 0]), Some(&4));
+    /// assert!(tensor.swap(&[2, 0], &[0, 0]).is_err());
+    /// ```
     pub fn swap(&mut self, index1: &[usize], index2: &[usize]) -> Result<(), TensorErrors> {
         if index1.len() != self.rank() {
             return Err(TensorErrors::IndicesInvalidForRank(

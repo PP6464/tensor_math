@@ -1,3 +1,25 @@
+//! Element-wise numeric functions for real and complex tensors and matrices.
+//!
+//! The scalar functions are provided for both container types; complex values
+//! also support conjugation and magnitude operations.
+//!
+//! ```
+//! use tensor_math::definitions::tensor::Tensor;
+//! use tensor_math::shape;
+//!
+//! let values = Tensor::new(shape![3], vec![0.0_f64, 1.0, 2.0]).unwrap();
+//! assert_eq!(values.pow(2.0).elements(), &[0.0, 1.0, 4.0]);
+//! ```
+//!
+//! ```
+//! use num::complex::Complex64;
+//! use tensor_math::definitions::tensor::Tensor;
+//! use tensor_math::shape;
+//!
+//! let values = Tensor::new(shape![1], vec![Complex64::new(2.0, 3.0)]).unwrap();
+//! assert_eq!(values.conj()[&[0]], Complex64::new(2.0, -3.0));
+//! ```
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
@@ -23,6 +45,17 @@ impl Tensor<f64> {
 
     /// Computes the natural logarithm of each element in the tensor.
     /// This can return `NaN` for negative inputs.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let logs = Tensor::new(shape![2], vec![1.0_f64, std::f64::consts::E])
+    ///     .unwrap()
+    ///     .ln();
+    /// assert_eq!(logs[&[0]], 0.0);
+    /// assert!((logs[&[1]] - 1.0).abs() < 1e-12);
+    /// ```
     pub fn ln(self) -> Tensor<f64> {
         self.par_map(f64::ln)
     }
@@ -147,6 +180,16 @@ impl Tensor<f64> {
 
     /// Applies softmax to the tensor.
     /// May return `NaN` if the sum of exponents is zero or infinite.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let probabilities = Tensor::new(shape![2], vec![0.0_f64, 0.0])
+    ///     .unwrap()
+    ///     .softmax();
+    /// assert_eq!(probabilities.elements(), &[0.5, 0.5]);
+    /// ```
     pub fn softmax(self) -> Tensor<f64> {
         let new = self.exp();
         let sum = new.sum();
@@ -195,6 +238,16 @@ impl Tensor<f64> {
 
     /// Computes the squared norms of each element, then divides by the sum of the squares of the magnitudes.
     /// May return `NaN` if the sum of the squares of the magnitudes is zero.
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let probabilities = Tensor::new(shape![2], vec![3.0_f64, 4.0])
+    ///     .unwrap()
+    ///     .born_probabilities();
+    /// assert_eq!(probabilities.elements(), &[0.36, 0.64]);
+    /// ```
     pub fn born_probabilities(self) -> Tensor<f64> {
         let div_by = self.clone().mag_2();
         self.pow(2.0) / div_by
@@ -542,6 +595,15 @@ impl Tensor<Complex64> {
     }
 
     /// Conjugates every element in the list
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![1], vec![Complex64::new(2.0, 3.0)]).unwrap();
+    /// assert_eq!(values.conj()[&[0]], Complex64::new(2.0, -3.0));
+    /// ```
     pub fn conj(self) -> Tensor<Complex64> {
         self.par_map_refs(Complex64::conj)
     }
@@ -728,6 +790,14 @@ impl Matrix<Complex64> {
     }
 
     /// Conjugates every element in the matrix
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(1, 1, vec![Complex64::new(2.0, 3.0)]).unwrap();
+    /// assert_eq!(values.conj()[(0, 0)], Complex64::new(2.0, -3.0));
+    /// ```
     pub fn conj(self) -> Matrix<Complex64> {
         self.par_map_refs(Complex64::conj)
     }

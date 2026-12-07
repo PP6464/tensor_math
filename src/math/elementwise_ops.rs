@@ -1,3 +1,17 @@
+//! Element-wise arithmetic and bitwise operators for tensors and matrices.
+//!
+//! Binary operators require matching shapes; an incompatible shape panics.
+//! Scalar operations broadcast the scalar across every element.
+//!
+//! ```
+//! use tensor_math::definitions::tensor::Tensor;
+//! use tensor_math::shape;
+//!
+//! let values = Tensor::new(shape![2], vec![1, 2]).unwrap();
+//! let shifted = &values + 3;
+//! assert_eq!(shifted.elements(), &[4, 5]);
+//! ```
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;

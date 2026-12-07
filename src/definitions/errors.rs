@@ -1,6 +1,18 @@
 use crate::definitions::shape::Shape;
 use thiserror::Error;
 
+/// Errors returned by tensor and matrix operations.
+///
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::errors::TensorErrors;
+/// use tensor_math::definitions::shape::Shape;
+/// use tensor_math::definitions::tensor::Tensor;
+///
+/// let result = Tensor::<i32>::new(Shape::new(vec![2]), vec![1]);
+/// assert!(matches!(result, Err(TensorErrors::ShapeSizeDoesNotMatch)));
+/// ```
 #[derive(Debug, Error, PartialEq)]
 pub enum TensorErrors {
     #[error("Shape vector indicates a size different to that of the elements provided")]

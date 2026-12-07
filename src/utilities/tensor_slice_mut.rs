@@ -13,6 +13,16 @@ use rayon::iter::ParallelIterator;
 
 impl<T> TensorSliceMut<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let mut tensor = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mapped = tensor.slice_mut(&[0..2, 0..1]).unwrap().map_refs(|x| x * 10);
+    /// assert_eq!(mapped.shape(), shape![2, 1]);
+    /// assert_eq!(mapped.elements(), &[10, 30]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.iter().map(f).collect::<Tensor<_>>();
@@ -67,6 +77,17 @@ impl<T> TensorSliceMut<'_, T> {
 impl<'a, T> TensorSliceMut<'a, T> {
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let mut tensor = Tensor::new(shape![3, 3], (1..=9).collect()).unwrap();
+    /// tensor.slice_mut(&[0..3, 0..3]).unwrap()
+    ///     .reslice_mut(&[1, 1], &[-1, -1]).unwrap()
+    ///     .iter_mut().for_each(|value| *value = 0);
+    /// assert_eq!(tensor.get(&[1, 1]), Some(&0));
+    /// ```
     pub fn reslice_mut(
         self,
         start_delta: &[isize],
@@ -156,6 +177,16 @@ impl<'a, T> TensorSliceMut<'a, T> {
 
     /// Sets all the values in the tensor slice to the given values.
     /// This fails if the shape of the values does not match the tensor slice's shape.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let mut tensor = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// tensor.slice_mut(&[0..1, 0..2]).unwrap()
+    ///     .set_all(&Tensor::new(shape![1, 2], vec![8, 9]).unwrap()).unwrap();
+    /// assert_eq!(tensor.elements(), &[8, 9, 3, 4]);
+    /// ```
     pub fn set_all(&mut self, values: &Tensor<T>) -> Result<(), TensorErrors>
     where
         T: Clone,

@@ -7,6 +7,19 @@ use num::complex::{Complex64, ComplexFloat};
 /// The matrix `vectors` is expected to be a 2D array where each column represents a vector.
 /// Returns a matrix where the columns are the orthogonal vectors.
 /// This fails if the input is not square or if the vectors are linearly dependent.
+///
+/// ```
+/// use num::complex::Complex64;
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::gram_schmidt::gram_schmidt_c64;
+///
+/// let vectors = Matrix::new(2, 2, vec![
+///     Complex64::new(1.0, 0.0), Complex64::new(1.0, 0.0),
+///     Complex64::new(0.0, 0.0), Complex64::new(1.0, 0.0),
+/// ]).unwrap();
+/// let orthonormal = gram_schmidt_c64(vectors).unwrap();
+/// assert_eq!((orthonormal.rows(), orthonormal.cols()), (2, 2));
+/// ```
 pub fn gram_schmidt_c64(vectors: Matrix<Complex64>) -> Result<Matrix<Complex64>, TensorErrors> {
     if !vectors.is_square() {
         return Err(TensorErrors::NonSquareMatrix);
@@ -65,6 +78,16 @@ pub fn gram_schmidt_c64(vectors: Matrix<Complex64>) -> Result<Matrix<Complex64>,
 /// The matrix `vectors` is expected to be a 2D array where each column represents a vector.
 /// Returns a matrix where the columns are the orthogonal vectors.
 /// This fails if the input is not square or if the vectors are linearly dependent.
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::gram_schmidt::gram_schmidt_f64;
+///
+/// let vectors = Matrix::new(2, 2, vec![1.0, 1.0, 0.0, 1.0]).unwrap();
+/// let orthonormal = gram_schmidt_f64(vectors).unwrap();
+/// assert_eq!((orthonormal.rows(), orthonormal.cols()), (2, 2));
+/// assert!(gram_schmidt_f64(Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap()).is_err());
+/// ```
 pub fn gram_schmidt_f64(vectors: Matrix<f64>) -> Result<Matrix<f64>, TensorErrors> {
     if !vectors.is_square() {
         return Err(TensorErrors::NonSquareMatrix);

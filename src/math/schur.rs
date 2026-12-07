@@ -13,6 +13,21 @@ impl Matrix<Complex64> {
     /// Returns the Schur decomposition for a given matrix A.,
     /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
     /// This fails if the input matrix is not square.
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::definitions::errors::TensorErrors;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::new(1.0, 0.0), Complex64::new(2.0, 0.0),
+    ///     Complex64::ZERO, Complex64::new(3.0, 0.0),
+    /// ]).unwrap();
+    /// let (_unitary, triangular) = matrix.schur_decompose().unwrap();
+    /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
+    /// let rectangular = Matrix::new(1, 2, vec![Complex64::ZERO; 2]).unwrap();
+    /// assert!(matches!(rectangular.schur_decompose(), Err(TensorErrors::NonSquareMatrix)));
+    /// ```
     pub fn schur_decompose(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
         if !self.is_square() {
             return Err(TensorErrors::NonSquareMatrix);
@@ -100,6 +115,14 @@ impl Matrix<f64> {
     /// Returns the Schur decomposition for a given matrix A.,
     /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
     /// This fails if the input matrix is not square.
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 0.0, 3.0]).unwrap();
+    /// let (_unitary, triangular) = matrix.schur_decompose().unwrap();
+    /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
+    /// ```
     pub fn schur_decompose(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
         self.into_complex().schur_decompose()
     }

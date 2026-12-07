@@ -45,6 +45,15 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Gets a reference to the element at the specified indices in the tensor slice, returning `None` if the indices are out of bounds.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// let slice = tensor.slice(&[0..1, 1..2]).unwrap();
+    /// assert_eq!(slice.get(&[0, 0]), Some(&2));
+    /// assert!(slice.get(&[1, 0]).is_none());
+    /// ```
     pub fn get(&self, indices: &[usize]) -> Option<&T> {
         if indices.len() != self.orig.rank() {
             return None;
@@ -80,6 +89,14 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns an iterator over the elements of the tensor slice.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![2, 3]), vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let slice = tensor.slice(&[0..2, 1..3]).unwrap();
+    /// assert_eq!(slice.iter().copied().collect::<Vec<_>>(), vec![2, 3, 5, 6]);
+    /// ```
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &T> + DoubleEndedIterator {
         let shape = self.shape();
         (0..shape.element_count()).map(move |i| {
@@ -106,6 +123,16 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns an iterator over chunks of elements.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![2, 2]), vec![1, 2, 3, 4]).unwrap();
+    /// let chunks: Vec<Vec<_>> = tensor.as_tensor_slice().chunks(3)
+    ///     .map(|chunk| chunk.into_iter().copied().collect())
+    ///     .collect();
+    /// assert_eq!(chunks, vec![vec![1, 2, 3], vec![4]]);
+    /// ```
     pub fn chunks(&self, n: usize) -> impl Iterator<Item = Vec<&T>> {
         let mut it = self.iter();
         std::iter::from_fn(move || {
@@ -162,6 +189,15 @@ impl<T> Index<&[usize]> for TensorSlice<'_, T> {
 
 impl<T: Clone> TensorSlice<'_, T> {
     /// Clones the slice into a new tensor.
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![2, 3]), vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let copy = tensor.slice(&[0..2, 1..3]).unwrap().clone_into_tensor();
+    /// assert_eq!(copy.shape(), Shape::new(vec![2, 2]));
+    /// assert_eq!(copy.elements(), &[2, 3, 5, 6]);
+    /// ```
     pub fn clone_into_tensor(&self) -> Tensor<T> {
         if self.rank() == 0 {
             return Tensor {

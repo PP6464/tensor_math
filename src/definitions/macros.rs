@@ -1,5 +1,15 @@
 #[macro_export]
 /// Creates a shape from varargs of type usize.
+///
+/// # Examples
+///
+/// ```
+/// use tensor_math::shape;
+///
+/// let matrix_shape = shape![2, 3];
+/// assert_eq!(matrix_shape.rank(), 2);
+/// assert_eq!(matrix_shape.element_count(), 6);
+/// ```
 macro_rules! shape {
     ($($shape_dimensions:expr),*$(,)?) => {
         tensor_math::definitions::shape::Shape::new(vec![$($shape_dimensions),*])
@@ -9,6 +19,15 @@ macro_rules! shape {
 #[macro_export]
 /// Constructs a transpose using the specified permutation.
 /// Assumes the permutation is valid so will panic if it is not.
+///
+/// # Examples
+///
+/// ```
+/// use tensor_math::transpose;
+///
+/// let swap_rows_and_columns = transpose![1, 0];
+/// assert_eq!(swap_rows_and_columns.permutation(), &vec![1, 0]);
+/// ```
 macro_rules! transpose {
     ($($x:expr),*$(,)?) => {
         tensor_math::definitions::transpose::Transpose::new(&vec![$($x),*]).unwrap()
@@ -29,7 +48,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let strides = self.strides.clone();
@@ -45,7 +68,7 @@ macro_rules! impl_bin_op {
                 Tensor {
                     strides,
                     shape,
-                    elements
+                    elements,
                 }
             }
         }
@@ -57,7 +80,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let strides = self.strides.clone();
@@ -74,7 +101,7 @@ macro_rules! impl_bin_op {
                 Tensor {
                     strides,
                     shape,
-                    elements
+                    elements,
                 }
             }
         }
@@ -86,7 +113,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let elements = self
@@ -100,7 +131,7 @@ macro_rules! impl_bin_op {
                 Tensor {
                     strides: self.strides.clone(),
                     shape: self.shape.clone(),
-                    elements
+                    elements,
                 }
             }
         }
@@ -112,7 +143,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let strides = self.strides.clone();
@@ -168,7 +203,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let (rows, cols) = (self.rows, self.cols);
@@ -183,7 +222,7 @@ macro_rules! impl_bin_op {
                 Matrix {
                     rows,
                     cols,
-                    elements
+                    elements,
                 }
             }
         }
@@ -195,7 +234,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let elements = self
@@ -209,7 +252,7 @@ macro_rules! impl_bin_op {
                 Matrix {
                     rows: self.rows,
                     cols: self.cols,
-                    elements
+                    elements,
                 }
             }
         }
@@ -221,7 +264,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let elements = self
@@ -247,7 +294,11 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 let elements = self
@@ -304,7 +355,11 @@ macro_rules! impl_assign_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 for (a, b) in self.elements.iter_mut().zip(rhs.elements.into_iter()) {
@@ -318,7 +373,11 @@ macro_rules! impl_assign_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes { shape_1: self.shape(), shape_2: rhs.shape(), op: "elementwise_op", }
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: self.shape(),
+                        shape_2: rhs.shape(),
+                        op: "elementwise_op",
+                    }
                 );
 
                 for (a, b) in self.elements.iter_mut().zip(rhs.elements.into_iter()) {

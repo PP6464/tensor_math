@@ -11,6 +11,16 @@ use rayon::iter::ParallelIterator;
 
 impl<T> TensorSlice<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let tensor = Tensor::new(shape![2, 3], (1..=6).collect()).unwrap();
+    /// let mapped = tensor.slice(&[0..2, 1..3]).unwrap().map_refs(|x| x * 10);
+    /// assert_eq!(mapped.shape(), shape![2, 2]);
+    /// assert_eq!(mapped.elements(), &[20, 30, 50, 60]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.iter().map(f).collect::<Tensor<_>>();
@@ -30,6 +40,16 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let tensor = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let slice = tensor.slice(&[1..2, 0..2]).unwrap();
+    /// let indexed = slice.enumerated_map_refs(|(index, value)| value + index[1] as i32);
+    /// assert_eq!(indexed.elements(), &[3, 5]);
+    /// ```
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut((Vec<usize>, &T)) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.enumerated_iter().map(f).collect::<Tensor<_>>();
@@ -52,6 +72,16 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns an iterator that is enumerated with tensor indices.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let tensor = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let indices: Vec<_> = tensor.slice(&[1..2, 0..2]).unwrap()
+    ///     .enumerated_iter().map(|(index, value)| (index, *value)).collect();
+    /// assert_eq!(indices, vec![(vec![0, 0], 3), (vec![0, 1], 4)]);
+    /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = (Vec<usize>, &T)> {
         let shape = self.shape();
         self.iter().enumerate().map(move |(index, elem)| {
@@ -76,6 +106,17 @@ impl<T> TensorSlice<'_, T> {
 
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
+    ///
+    /// ```
+    /// use tensor_math::shape;
+    /// use tensor_math::definitions::tensor::Tensor;
+    ///
+    /// let tensor = Tensor::new(shape![3, 3], (1..=9).collect()).unwrap();
+    /// let outer = tensor.slice(&[0..3, 0..3]).unwrap();
+    /// let inner = outer.reslice(&[1, 1], &[-1, -1]).unwrap();
+    /// assert_eq!(inner.iter().copied().collect::<Vec<_>>(), vec![5]);
+    /// assert!(outer.reslice(&[-1, 0], &[0, 0]).is_err());
+    /// ```
     pub fn reslice(
         &self,
         start_delta: &[isize],
