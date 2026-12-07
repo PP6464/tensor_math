@@ -4,6 +4,12 @@ use crate::definitions::tensor::Tensor;
 use crate::definitions::transpose::Transpose;
 use num::complex::{Complex64, ComplexFloat};
 
+/*
+--------------------------------------------
+* Real tensor operations
+--------------------------------------------
+*/
+
 impl Tensor<f64> {
     /// Converts this into a tensor of `Complex64` values
     pub fn into_complex(self) -> Tensor<Complex64> {
@@ -194,6 +200,12 @@ impl Tensor<f64> {
         self.pow(2.0) / div_by
     }
 }
+
+/*
+--------------------------------------------
+* Real matrix operations
+--------------------------------------------
+*/
 
 impl Matrix<f64> {
     /// Converts this into a matrix of `Complex64` values
@@ -386,6 +398,12 @@ impl Matrix<f64> {
     }
 }
 
+/*
+--------------------------------------------
+* Complex tensor operations
+--------------------------------------------
+*/
+
 impl Tensor<Complex64> {
     /// Gives the real parts of all the elements
     pub fn re(self) -> Tensor<f64> {
@@ -566,6 +584,12 @@ impl Tensor<Complex64> {
     }
 }
 
+/*
+--------------------------------------------
+* Complex matrix operations
+--------------------------------------------
+*/
+
 impl Matrix<Complex64> {
     /// Gives the real parts of all the elements
     pub fn re(self) -> Matrix<f64> {
@@ -742,6 +766,11 @@ impl Matrix<Complex64> {
     }
 }
 
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod f64_c64_ops_tests {
@@ -2366,7 +2395,11 @@ mod f64_c64_ops_tests {
         assert_eq!(t_c_empty.clone().exp().elements().len(), 0);
         assert_eq!(t_c_empty.clone().conj().elements().len(), 0);
         assert_eq!(
-            t_c_empty.clone().conj_transpose(&transpose![1, 0]).unwrap().len(),
+            t_c_empty
+                .clone()
+                .conj_transpose(&transpose![1, 0])
+                .unwrap()
+                .len(),
             0
         );
         assert_eq!(m_c_empty.clone().conj_transpose().elements().len(), 0);

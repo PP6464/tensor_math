@@ -7,6 +7,17 @@ pub struct Transpose {
     pub(crate) two_cycles: Vec<(usize, usize)>,
 }
 
+fn validate_rank(rank: usize, transpose_rank: usize) -> Result<(), TensorErrors> {
+    if rank != transpose_rank {
+        return Err(TensorErrors::TransposeIncompatibleRank {
+            rank,
+            trank: transpose_rank,
+        });
+    }
+
+    Ok(())
+}
+
 /// Returns ordered adjacent swaps whose composition applies the permutation.
 fn two_cycles_from_permutation(permutation: &[usize]) -> Vec<(usize, usize)> {
     let mut cycles = Vec::new();
@@ -36,6 +47,12 @@ fn two_cycles_from_permutation(permutation: &[usize]) -> Vec<(usize, usize)> {
 }
 
 impl Transpose {
+    /*
+    --------------------------------------------
+    * Permutations and axis swaps
+    --------------------------------------------
+    */
+
     /// Constructs a new transpose.
     /// This will fail if the permutation is not a rearrangement of `(0..n)`.
     pub fn new(permutation: &[usize]) -> Result<Self, TensorErrors> {
@@ -90,15 +107,16 @@ impl Transpose {
         }
     }
 
+    /*
+    --------------------------------------------
+    * Shape mappings
+    --------------------------------------------
+    */
+
     /// Returns this transpose applied to `old_shape`.
     /// This fails if `old_shape.rank() != self.permutation().len()`.
     pub fn new_shape(&self, old_shape: Shape) -> Result<Shape, TensorErrors> {
-        if old_shape.rank() != self.permutation.len() {
-            return Err(TensorErrors::TransposeIncompatibleRank {
-                rank: old_shape.rank(),
-                trank: self.permutation.len(),
-            });
-        }
+        validate_rank(old_shape.rank(), self.permutation.len())?;
 
         Ok(
             // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
@@ -118,12 +136,7 @@ impl Transpose {
     /// Returns the old shape that would have been transformed into `new_shape` by this transpose.
     /// This fails if `new_shape.rank() != self.permutation().len()`.
     pub fn old_shape(&self, new_shape: Shape) -> Result<Shape, TensorErrors> {
-        if new_shape.rank() != self.permutation.len() {
-            return Err(TensorErrors::TransposeIncompatibleRank {
-                rank: new_shape.rank(),
-                trank: self.permutation.len(),
-            });
-        }
+        validate_rank(new_shape.rank(), self.permutation.len())?;
 
         Ok(
             // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
@@ -140,15 +153,16 @@ impl Transpose {
         new_shape
     }
 
+    /*
+    --------------------------------------------
+    * Index mappings
+    --------------------------------------------
+    */
+
     /// Returns this transpose applied to `old_index`.
     /// This fails if `old_index.len() != self.permutation().len()`.
     pub fn new_index(&self, old_index: &[usize]) -> Result<Vec<usize>, TensorErrors> {
-        if old_index.len() != self.permutation.len() {
-            return Err(TensorErrors::TransposeIncompatibleRank {
-                rank: old_index.len(),
-                trank: self.permutation.len(),
-            });
-        }
+        validate_rank(old_index.len(), self.permutation.len())?;
 
         Ok(
             // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
@@ -168,12 +182,7 @@ impl Transpose {
     /// Returns the old index that would have been transformed into `new_index` by this transpose.
     /// This fails if `new_index.len() != self.permutation().len()`.
     pub fn old_index(&self, new_index: &[usize]) -> Result<Vec<usize>, TensorErrors> {
-        if new_index.len() != self.permutation.len() {
-            return Err(TensorErrors::TransposeIncompatibleRank {
-                rank: new_index.len(),
-                trank: self.permutation.len(),
-            });
-        }
+        validate_rank(new_index.len(), self.permutation.len())?;
 
         Ok(
             // SAFETY: The transpose permutation was validated when the `Transpose` value was constructed.
@@ -190,6 +199,12 @@ impl Transpose {
         new_index
     }
 
+    /*
+    --------------------------------------------
+    * Inversion
+    --------------------------------------------
+    */
+
     /// Returns the inverse transpose.
     pub fn inverse(mut self) -> Transpose {
         self.permutation = (0..self.permutation.len()).collect::<Vec<_>>();
@@ -203,6 +218,12 @@ impl Transpose {
         self
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod transpose_tests {

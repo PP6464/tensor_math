@@ -29,42 +29,55 @@ fn transform_lanes<const INVERSE: bool>(data: &mut [Complex64], lane_len: usize)
     );
 }
 
+fn transform_tensor_axis<const INVERSE: bool>(
+    mut tensor: Tensor<Complex64>,
+    axis: usize,
+    op: &'static str,
+) -> Result<Tensor<Complex64>, TensorErrors> {
+    if tensor.rank() == 0 {
+        return Err(TensorErrors::RankZero { op });
+    }
+    if axis >= tensor.rank() {
+        return Err(TensorErrors::AxisOutOfBounds {
+            axis,
+            rank: tensor.rank(),
+        });
+    }
+
+    let lane_len = tensor.shape()[axis];
+    if lane_len == 0 || tensor.elements().is_empty() {
+        return Ok(tensor);
+    }
+
+    if axis + 1 == tensor.rank() {
+        transform_lanes::<INVERSE>(tensor.elements_mut(), lane_len);
+    } else {
+        let transpose = Transpose::identity(tensor.rank());
+        // SAFETY: The last axis and requested axis are both below the nonzero tensor rank.
+        let transpose = unsafe { transpose.swap_axes_unchecked(tensor.rank() - 1, axis) };
+        let mut transposed =
+            // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+            unsafe { tensor.transpose_unchecked_mt(&transpose) };
+        transform_lanes::<INVERSE>(transposed.elements_mut(), lane_len);
+        tensor =
+            // SAFETY: The preceding check matches the permutation rank to the tensor rank.
+            unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
+    }
+
+    Ok(tensor)
+}
+
+/*
+--------------------------------------------
+* Tensor FFT transforms
+--------------------------------------------
+*/
+
 impl Tensor<Complex64> {
     /// Computes an FFT along a single axis.
     /// Fails if the tensor is rank zero or the axis is out of bounds.
-    pub fn fft_single_axis(mut self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
-        if self.rank() == 0 {
-            return Err(TensorErrors::RankZero {
-                op: "fft_single_axis",
-            });
-        }
-        if axis >= self.rank() {
-            return Err(TensorErrors::AxisOutOfBounds {
-                axis,
-                rank: self.rank(),
-            });
-        }
-        let shape = self.shape();
-        let lane_len = shape[axis];
-        if lane_len == 0 || self.elements().is_empty() {
-            return Ok(self);
-        }
-
-        if axis + 1 == self.rank() {
-            transform_lanes::<false>(self.elements_mut(), lane_len);
-        } else {
-            let transpose = Transpose::identity(self.rank());
-            // SAFETY: The last axis and requested axis are both below the nonzero tensor rank.
-            let transpose = unsafe { transpose.swap_axes_unchecked(self.rank() - 1, axis) };
-            let mut transposed =
-                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
-                unsafe { self.transpose_unchecked_mt(&transpose) };
-            transform_lanes::<false>(transposed.elements_mut(), lane_len);
-            self =
-                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
-                unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
-        }
-        Ok(self)
+    pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
+        transform_tensor_axis::<false>(self, axis, "fft_single_axis")
     }
 
     /// Computes an FFT along a list of axes
@@ -92,40 +105,8 @@ impl Tensor<Complex64> {
 
     /// Computes an inverse FFT along a single axis.
     /// Fails if the tensor is rank zero or the axis is out of bounds.
-    pub fn ifft_single_axis(mut self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
-        if self.rank() == 0 {
-            return Err(TensorErrors::RankZero {
-                op: "fft_single_axis",
-            });
-        }
-        if axis >= self.rank() {
-            return Err(TensorErrors::AxisOutOfBounds {
-                axis,
-                rank: self.rank(),
-            });
-        }
-
-        let shape = self.shape();
-        let lane_len = shape[axis];
-        if lane_len == 0 || self.elements().is_empty() {
-            return Ok(self);
-        }
-
-        if axis + 1 == self.rank() {
-            transform_lanes::<true>(self.elements_mut(), lane_len);
-        } else {
-            let transpose = Transpose::identity(self.rank());
-            // SAFETY: The last axis and requested axis are both below the nonzero tensor rank.
-            let transpose = unsafe { transpose.swap_axes_unchecked(self.rank() - 1, axis) };
-            let mut transposed =
-                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
-                unsafe { self.transpose_unchecked_mt(&transpose) };
-            transform_lanes::<true>(transposed.elements_mut(), lane_len);
-            self =
-                // SAFETY: The preceding check matches the permutation rank to the tensor rank.
-                unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
-        }
-        Ok(self)
+    pub fn ifft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
+        transform_tensor_axis::<true>(self, axis, "fft_single_axis")
     }
 
     /// Computes an inverse FFT along a list of axes
@@ -312,6 +293,12 @@ impl Tensor<Complex64> {
     }
 }
 
+/*
+--------------------------------------------
+* Matrix FFT transforms
+--------------------------------------------
+*/
+
 impl Matrix<Complex64> {
     /// Computes the FFT along the rows
     pub fn fft_rows(mut self) -> Matrix<Complex64> {
@@ -442,6 +429,12 @@ impl Matrix<Complex64> {
     }
 }
 
+/*
+--------------------------------------------
+* Real tensor FFT adapters
+--------------------------------------------
+*/
+
 impl Tensor<f64> {
     /// Computes an FFT along a single axis.
     pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
@@ -513,6 +506,12 @@ impl Tensor<f64> {
         self_c.fft_conv(other_c)
     }
 }
+
+/*
+--------------------------------------------
+* Real matrix FFT adapters
+--------------------------------------------
+*/
 
 impl Matrix<f64> {
     /// Computes the FFT along the rows
@@ -587,6 +586,12 @@ impl Matrix<f64> {
         self_c.fft_corr(other_c)
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod fft_ops_tests {

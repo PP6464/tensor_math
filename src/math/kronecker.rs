@@ -8,6 +8,12 @@ use rayon::prelude::ParallelSliceMut;
 use std::mem::MaybeUninit;
 use std::ops::Mul;
 
+/*
+--------------------------------------------
+* Tensor Kronecker products
+--------------------------------------------
+*/
+
 impl<T: Clone + Mul<Output = T>> Tensor<T> {
     /// Computes the Kronecker product between the tensors.
     /// For tensors of differing ranks it pads the lower rank shape
@@ -174,6 +180,12 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
     }
 }
 
+/*
+--------------------------------------------
+* Matrix Kronecker products
+--------------------------------------------
+*/
+
 impl<T: Clone + Mul<Output = T>> Matrix<T> {
     /// Computes the Kronecker product of the matrices.
     pub fn kronecker(&self, other: &Matrix<T>) -> Matrix<T> {
@@ -264,6 +276,12 @@ impl<T: Clone + Mul<Output = T>> Matrix<T> {
         }
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod kronecker_tests {

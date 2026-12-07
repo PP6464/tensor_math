@@ -9,6 +9,12 @@ use num::complex::{Complex64, ComplexFloat};
 
 const SCHUR_BACKSUBSTITUTION_TOLERANCE: f64 = 1e-14;
 
+/*
+--------------------------------------------
+* Eigenvalue calculations
+--------------------------------------------
+*/
+
 impl Matrix<Complex64> {
     /// Returns the eigendecomposition for a matrix in the form `(values, vectors)`
     /// where `vectors` is an n-by-n matrix and column `i` is an eigenvector
@@ -110,6 +116,12 @@ impl Matrix<Complex64> {
     }
 }
 
+/*
+--------------------------------------------
+* Eigenvector reconstruction
+--------------------------------------------
+*/
+
 /// Constructs an `n`-by-`n` eigenvector matrix from the Schur form `h` and
 /// its unitary factor `q`, preserving the order of `eigenvalues` by column.
 /// If back-substitution shows that a repeated eigenvalue has no independent
@@ -198,6 +210,12 @@ fn eigenvectors_from_schur_form(
     Ok(eigenvectors)
 }
 
+/*
+--------------------------------------------
+* Real matrix adapters
+--------------------------------------------
+*/
+
 impl Matrix<f64> {
     /// Returns the eigendecomposition for a matrix in the form `(values, vectors)`
     /// where `vectors` is an n-by-n matrix and column `i` is an eigenvector
@@ -217,6 +235,12 @@ impl Matrix<f64> {
             .eigenvalues()
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod eigen_tests {

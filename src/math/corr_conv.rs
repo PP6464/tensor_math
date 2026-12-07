@@ -6,7 +6,108 @@ use crate::definitions::transpose::Transpose;
 use crate::shape;
 use num::Zero;
 use std::collections::HashSet;
-use std::ops::{Add, AddAssign, Mul};
+use std::ops::{Add, AddAssign, Mul, Range};
+
+/*
+--------------------------------------------
+* Tensor correlation layout
+--------------------------------------------
+*/
+
+struct TensorCorrelationLayout {
+    padded_shape: Shape,
+    kernel_shape: Shape,
+    input_ranges: Vec<Range<usize>>,
+    output_ranges: Vec<Range<usize>>,
+    first_correlated_axis: usize,
+}
+
+fn correlation_transposes<T>(
+    input: &Tensor<T>,
+    other: &Tensor<T>,
+    axes: &HashSet<usize>,
+    op: &'static str,
+) -> Result<(Transpose, Transpose), TensorErrors> {
+    if input.rank() != other.rank() {
+        return Err(TensorErrors::RanksDoNotMatch(input.rank(), other.rank()));
+    }
+
+    if input.rank() == 0 {
+        return Err(TensorErrors::RankZero { op: "Correlation" });
+    }
+
+    if input.is_empty() || other.is_empty() {
+        return Err(TensorErrors::TensorEmpty { op: "Correlation" });
+    }
+
+    let rank = input.rank();
+    for &axis in axes {
+        if axis >= rank {
+            return Err(TensorErrors::AxisOutOfBounds { axis, rank });
+        }
+    }
+
+    let mut permutation = Vec::with_capacity(rank);
+    for axis in 0..rank {
+        if !axes.contains(&axis) {
+            permutation.push(axis);
+            if input.shape[axis] != other.shape[axis] {
+                return Err(TensorErrors::IncompatibleShapes {
+                    shape_1: input.shape(),
+                    shape_2: other.shape(),
+                    op,
+                });
+            }
+        }
+    }
+    permutation.extend(axes.iter().copied());
+
+    let transpose = Transpose::new(&permutation)?;
+    let inverse = transpose.clone().inverse();
+    Ok((transpose, inverse))
+}
+
+fn tensor_correlation_layout(
+    input_shape: &Shape,
+    other_shape: &Shape,
+    first_correlated_axis: usize,
+) -> TensorCorrelationLayout {
+    let mut padded_shape = Vec::with_capacity(input_shape.rank());
+    let mut kernel_shape = Vec::with_capacity(input_shape.rank());
+    let mut input_ranges = Vec::with_capacity(input_shape.rank());
+    let mut output_ranges = Vec::with_capacity(input_shape.rank());
+
+    for (axis, (&input_len, &other_len)) in
+        input_shape.0.iter().zip(other_shape.0.iter()).enumerate()
+    {
+        let correlated = axis >= first_correlated_axis;
+        let padding = if correlated { other_len - 1 } else { 0 };
+        let output_len = if correlated {
+            input_len + other_len - 1
+        } else {
+            input_len
+        };
+
+        padded_shape.push(input_len + 2 * padding);
+        kernel_shape.push(if correlated { other_len } else { 1 });
+        input_ranges.push(padding..padding + input_len);
+        output_ranges.push(0..output_len);
+    }
+
+    TensorCorrelationLayout {
+        padded_shape: Shape::new(padded_shape),
+        kernel_shape: Shape::new(kernel_shape),
+        input_ranges,
+        output_ranges,
+        first_correlated_axis,
+    }
+}
+
+/*
+--------------------------------------------
+* Tensor correlation across selected axes
+--------------------------------------------
+*/
 
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across specified axes.
@@ -16,108 +117,18 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
         other: Tensor<T>,
         axes: &HashSet<usize>,
     ) -> Result<Tensor<T>, TensorErrors> {
-        if self.rank() != other.rank() {
-            return Err(TensorErrors::RanksDoNotMatch(self.rank(), other.rank()));
-        }
-
-        if self.rank() == 0 {
-            return Err(TensorErrors::RankZero { op: "Correlation" });
-        }
-
-        if self.is_empty() || other.is_empty() {
-            return Err(TensorErrors::TensorEmpty { op: "Correlation" });
-        }
-
+        let (perm, inv_perm) = correlation_transposes(&self, &other, axes, "corr_axes")?;
         let rank = self.rank();
-
-        for &axis in axes {
-            if axis >= rank {
-                return Err(TensorErrors::AxisOutOfBounds { axis, rank });
-            }
-        }
-
-        let mut perm_vec = Vec::with_capacity(rank);
-
-        for i in 0..rank {
-            if !axes.contains(&i) {
-                perm_vec.push(i);
-                if self.shape[i] != other.shape[i] {
-                    return Err(TensorErrors::IncompatibleShapes {
-                        shape_1: self.shape(),
-                        shape_2: other.shape(),
-                        op: "corr_axes",
-                    });
-                }
-            }
-        }
-
-        // Put correlated axes last so the pooling window spans only the requested axes.
-        perm_vec.extend(axes.iter());
-        let perm = Transpose::new(&perm_vec)?;
-        let inv_perm = perm.clone().inverse();
-
         let self_perm = self.transpose(&perm)?;
         let other_perm = other.transpose(&perm)?;
-
-        // Padding each correlated axis by o - 1 on both sides makes valid pooling
-        // produce the full-correlation extent s + o - 1; other axes keep their size.
-        let padded_shape_vec = self_perm
-            .shape
-            .0
-            .iter()
-            .zip(other_perm.shape.0.iter())
-            .enumerate()
-            .map(|(i, (&s, &o))| {
-                if i >= rank - axes.len() {
-                    s + 2 * (o - 1)
-                } else {
-                    s
-                }
-            })
-            .collect::<Vec<_>>();
-
-        let padded_shape = Shape::new(padded_shape_vec);
-
-        let res_shape_vec = self_perm
-            .shape
-            .0
-            .iter()
-            .zip(other_perm.shape.0.iter())
-            .enumerate()
-            .map(|(i, (&s, &o))| if i >= rank - axes.len() { s + o - 1 } else { s })
-            .collect::<Vec<_>>();
-
-        let kernel_shape_vec = other_perm
-            .shape
-            .0
-            .iter()
-            .enumerate()
-            .map(|(i, &o)| if i >= rank - axes.len() { o } else { 1 })
-            .collect::<Vec<_>>();
-
-        let kernel_shape = Shape::new(kernel_shape_vec);
-
-        let mut self_padded = Self::zeros(padded_shape);
+        let layout =
+            tensor_correlation_layout(&self_perm.shape, &other_perm.shape, rank - axes.len());
+        let mut self_padded = Self::zeros(layout.padded_shape.clone());
 
         // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
-                .slice_unchecked_mut(
-                    &self_perm
-                        .shape
-                        .0
-                        .iter()
-                        .zip(other_perm.shape.0.iter())
-                        .enumerate()
-                        .map(|(i, (&s, &o))| {
-                            if i >= rank - axes.len() {
-                                o - 1..o - 1 + s
-                            } else {
-                                0..s
-                            }
-                        })
-                        .collect::<Vec<_>>(),
-                )
+                .slice_unchecked_mut(&layout.input_ranges)
                 .set_all(&self_perm)?;
         }
 
@@ -126,7 +137,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
             Ok(self_padded
                 .pool_indexed(
                     |index, t| {
-                        if t.shape() == kernel_shape {
+                        if t.shape() == layout.kernel_shape {
                             (other_perm
                                 .slice_unchecked(
                                     &other_perm
@@ -135,7 +146,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                                         .iter()
                                         .enumerate()
                                         .map(|(i, &o)| {
-                                            if i >= rank - axes.len() {
+                                            if i >= layout.first_correlated_axis {
                                                 0..o
                                             } else {
                                                 index[i]..index[i] + 1
@@ -150,10 +161,10 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                             T::zero()
                         }
                     },
-                    &kernel_shape,
+                    &layout.kernel_shape,
                     &Shape::new(vec![1; rank]),
                 )?
-                .slice_unchecked(&res_shape_vec.iter().map(|&x| 0..x).collect::<Vec<_>>())
+                .slice_unchecked(&layout.output_ranges)
                 .clone_into_tensor()
                 .transpose_unchecked(&inv_perm))
         }
@@ -168,7 +179,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
     ) -> Result<Tensor<T>, TensorErrors> {
         self.corr_axes(other.flip_axes(axes)?, axes)
     }
+}
 
+/*
+--------------------------------------------
+* Tensor correlation across all axes
+--------------------------------------------
+*/
+
+impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across all axes.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, or if either tensor is empty.
     pub fn corr(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors> {
@@ -236,7 +255,15 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
     pub fn conv(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors> {
         self.corr(other.flip())
     }
+}
 
+/*
+--------------------------------------------
+* Parallel tensor correlation across selected axes
+--------------------------------------------
+*/
+
+impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across specified axes on multiple threads.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, if either tensor is empty, if any axis is out of bounds, or if the shapes are incompatible on non-correlated axes.
     pub fn corr_axes_mt(
@@ -247,105 +274,18 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
     where
         T: Send + Sync,
     {
-        if self.rank() != other.rank() {
-            return Err(TensorErrors::RanksDoNotMatch(self.rank(), other.rank()));
-        }
-
-        if self.rank() == 0 {
-            return Err(TensorErrors::RankZero { op: "Correlation" });
-        }
-
-        if self.is_empty() || other.is_empty() {
-            return Err(TensorErrors::TensorEmpty { op: "Correlation" });
-        }
-
+        let (perm, inv_perm) = correlation_transposes(&self, &other, axes, "corr_axes_mt")?;
         let rank = self.rank();
-
-        for &axis in axes {
-            if axis >= rank {
-                return Err(TensorErrors::AxisOutOfBounds { axis, rank });
-            }
-        }
-
-        let mut perm_vec = Vec::with_capacity(rank);
-
-        for i in 0..rank {
-            if !axes.contains(&i) {
-                perm_vec.push(i);
-                if self.shape[i] != other.shape[i] {
-                    return Err(TensorErrors::IncompatibleShapes {
-                        shape_1: self.shape,
-                        shape_2: other.shape,
-                        op: "corr_axes_mt",
-                    });
-                }
-            }
-        }
-
-        perm_vec.extend(axes.iter());
-        let perm = Transpose::new(&perm_vec)?;
-        let inv_perm = perm.clone().inverse();
-
         let self_perm = self.transpose(&perm)?;
         let other_perm = other.transpose(&perm)?;
-
-        let padded_shape_vec = self_perm
-            .shape
-            .0
-            .iter()
-            .zip(other_perm.shape.0.iter())
-            .enumerate()
-            .map(|(i, (&s, &o))| {
-                if i >= rank - axes.len() {
-                    s + 2 * (o - 1)
-                } else {
-                    s
-                }
-            })
-            .collect::<Vec<_>>();
-
-        let padded_shape = Shape::new(padded_shape_vec);
-
-        let res_shape_vec = self_perm
-            .shape
-            .0
-            .iter()
-            .zip(other_perm.shape.0.iter())
-            .enumerate()
-            .map(|(i, (&s, &o))| if i >= rank - axes.len() { s + o - 1 } else { s })
-            .collect::<Vec<_>>();
-
-        let kernel_shape_vec = other_perm
-            .shape
-            .0
-            .iter()
-            .enumerate()
-            .map(|(i, &o)| if i >= rank - axes.len() { o } else { 1 })
-            .collect::<Vec<_>>();
-
-        let kernel_shape = Shape::new(kernel_shape_vec);
-
-        let mut self_padded = Self::zeros(padded_shape);
+        let layout =
+            tensor_correlation_layout(&self_perm.shape, &other_perm.shape, rank - axes.len());
+        let mut self_padded = Self::zeros(layout.padded_shape.clone());
 
         // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
             self_padded
-                .slice_unchecked_mut(
-                    &self_perm
-                        .shape
-                        .0
-                        .iter()
-                        .zip(other_perm.shape.0.iter())
-                        .enumerate()
-                        .map(|(i, (&s, &o))| {
-                            if i >= rank - axes.len() {
-                                o - 1..o - 1 + s
-                            } else {
-                                0..s
-                            }
-                        })
-                        .collect::<Vec<_>>(),
-                )
+                .slice_unchecked_mut(&layout.input_ranges)
                 .set_all(&self_perm)?;
         }
 
@@ -354,7 +294,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
             Ok(self_padded
                 .pool_indexed_mt(
                     &|index, t| {
-                        if t.shape() == kernel_shape {
+                        if t.shape() == layout.kernel_shape {
                             (other_perm
                                 .slice_unchecked(
                                     &other_perm
@@ -363,7 +303,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                                         .iter()
                                         .enumerate()
                                         .map(|(i, &o)| {
-                                            if i >= rank - axes.len() {
+                                            if i >= layout.first_correlated_axis {
                                                 0..o
                                             } else {
                                                 index[i]..index[i] + 1
@@ -378,10 +318,10 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
                             T::zero()
                         }
                     },
-                    &kernel_shape,
+                    &layout.kernel_shape,
                     &Shape::new(vec![1; rank]),
                 )?
-                .slice_unchecked(&res_shape_vec.iter().map(|&x| 0..x).collect::<Vec<_>>())
+                .slice_unchecked(&layout.output_ranges)
                 .clone_into_tensor()
                 .transpose_unchecked(&inv_perm))
         }
@@ -399,8 +339,16 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
     {
         self.corr_axes_mt(other.flip_axes_mt(axes)?, axes)
     }
+}
 
-    /// Computes the correlation of two tensors across all axes on multiple threads.
+/*
+--------------------------------------------
+* Parallel tensor correlation across all axes
+--------------------------------------------
+*/
+
+impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
+    /// Computes the correlation of two matrices across rows and columns on multiple threads.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, or if either tensor is empty.
     pub fn corr_mt(self, other: Tensor<T>) -> Result<Tensor<T>, TensorErrors>
     where
@@ -623,6 +571,12 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
     pub fn conv(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
         self.corr(other.flip())
     }
+
+    /*
+    --------------------------------------------
+    * Parallel matrix correlation and convolution
+    --------------------------------------------
+    */
 
     /// Computes the correlation of two tensors across all axes on multiple threads.
     /// This fails if either matrix is empty.

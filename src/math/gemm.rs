@@ -7,6 +7,7 @@ use num::Zero;
 use rayon::iter::{IndexedParallelIterator, IntoParallelIterator};
 use rayon::iter::{IntoParallelRefMutIterator, ParallelIterator};
 use std::ops::{Add, AddAssign, Mul, SubAssign};
+
 /*
 --------------------------------------------
 GEMM functions

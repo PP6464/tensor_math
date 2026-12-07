@@ -1,11 +1,51 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
+use crate::definitions::shape::Shape;
 use crate::shape;
 use crate::utilities::internal_functions::dot_vectors;
 use num::Zero;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
 use std::ops::{Add, AddAssign, Mul};
+
+fn validate_input_length(
+    matrix_shape: Shape,
+    expected: usize,
+    actual: usize,
+    op: &'static str,
+) -> Result<(), TensorErrors> {
+    if expected == actual {
+        return Ok(());
+    }
+
+    Err(TensorErrors::IncompatibleShapes {
+        shape_1: matrix_shape,
+        shape_2: shape![actual],
+        op,
+    })
+}
+
+fn validate_output_length(
+    expected: usize,
+    actual: usize,
+    op: &'static str,
+) -> Result<(), TensorErrors> {
+    if expected == actual {
+        return Ok(());
+    }
+
+    Err(TensorErrors::IncompatibleShapes {
+        shape_1: shape![expected],
+        shape_2: shape![actual],
+        op,
+    })
+}
+
+/*
+--------------------------------------------
+* Matrix vector products
+--------------------------------------------
+*/
 
 impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
@@ -14,13 +54,7 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.cols {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -47,13 +81,7 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.cols {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -89,13 +117,7 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.rows {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "vec_mat_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.rows, v.len(), "vec_mat_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -123,13 +145,7 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.rows {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.rows, v.len(), "mat_vec_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -168,21 +184,8 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.cols {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.rows {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.rows],
-                shape_2: shape![out.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul_into_slice")?;
+        validate_output_length(self.rows, out.len(), "mat_vec_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_into_slice(v, out) };
@@ -205,21 +208,8 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.cols {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.rows {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.rows],
-                shape_2: shape![out.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul_into_slice")?;
+        validate_output_length(self.rows, out.len(), "mat_vec_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_mt_into_slice(v, out) };
@@ -244,21 +234,8 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.rows {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.cols {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.cols],
-                shape_2: shape![out.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.rows, v.len(), "vec_mat_mul_into_slice")?;
+        validate_output_length(self.cols, out.len(), "vec_mat_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_into_slice(v, out) };
@@ -281,21 +258,8 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.rows {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.cols {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.cols],
-                shape_2: shape![out.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.rows, v.len(), "vec_mat_mul_into_slice")?;
+        validate_output_length(self.cols, out.len(), "vec_mat_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_mt_into_slice(v, out) };
@@ -313,6 +277,12 @@ impl<T> Matrix<T> {
     }
 }
 
+/*
+--------------------------------------------
+* Matrix-slice vector products
+--------------------------------------------
+*/
+
 impl<T> MatrixSlice<'_, T> {
     /// Computes the product of this matrix slice with a vector.
     /// This fails if the length of the vector does not match `self.cols()`.
@@ -320,13 +290,7 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.cols() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.cols(), v.len(), "mat_vec_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -353,13 +317,7 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.cols() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.cols(), v.len(), "mat_vec_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -395,13 +353,7 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.rows() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "vec_mat_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.rows(), v.len(), "vec_mat_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -430,13 +382,7 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.rows() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul",
-            });
-        }
+        validate_input_length(self.shape(), self.rows(), v.len(), "mat_vec_mul")?;
 
         Ok(
             // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
@@ -476,21 +422,8 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.cols() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.rows() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.rows()],
-                shape_2: shape![out.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.cols(), v.len(), "mat_vec_mul_into_slice")?;
+        validate_output_length(self.rows(), out.len(), "mat_vec_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_into_slice(v, out) };
@@ -513,21 +446,8 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.cols() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.rows() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.rows()],
-                shape_2: shape![out.len()],
-                op: "mat_vec_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.cols(), v.len(), "mat_vec_mul_into_slice")?;
+        validate_output_length(self.rows(), out.len(), "mat_vec_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.mat_vec_mul_unchecked_mt_into_slice(v, out) };
@@ -552,21 +472,8 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        if v.len() != self.rows() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.cols() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.cols()],
-                shape_2: shape![out.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.rows(), v.len(), "vec_mat_mul_into_slice")?;
+        validate_output_length(self.cols(), out.len(), "vec_mat_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_into_slice(v, out) };
@@ -589,21 +496,8 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        if v.len() != self.rows() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
-
-        if out.len() != self.cols() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: shape![self.cols()],
-                shape_2: shape![out.len()],
-                op: "vec_mat_mul_into_slice",
-            });
-        }
+        validate_input_length(self.shape(), self.rows(), v.len(), "vec_mat_mul_into_slice")?;
+        validate_output_length(self.cols(), out.len(), "vec_mat_mul_into_slice")?;
 
         // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
         unsafe { self.vec_mat_mul_unchecked_mt_into_slice(v, out) };

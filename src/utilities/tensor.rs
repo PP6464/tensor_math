@@ -14,6 +14,38 @@ use rayon::prelude::*;
 use std::collections::HashSet;
 use std::mem::MaybeUninit;
 use std::ops::{Add, Div, Range};
+
+fn validate_slice_rank(shape: &Shape, indices: &[Range<usize>]) -> Result<(), TensorErrors> {
+    if indices.len() != shape.rank() {
+        return Err(TensorErrors::IncompatibleShapes {
+            shape_1: indices
+                .iter()
+                .map(|range| range.end - range.start)
+                .collect(),
+            shape_2: shape.clone(),
+            op: "slice_mut",
+        });
+    }
+
+    Ok(())
+}
+
+fn validate_axis(axis: usize, rank: usize) -> Result<(), TensorErrors> {
+    if axis >= rank {
+        return Err(TensorErrors::AxisOutOfBounds { axis, rank });
+    }
+
+    Ok(())
+}
+
+fn validate_axes(axes: &HashSet<usize>, rank: usize) -> Result<(), TensorErrors> {
+    for &axis in axes {
+        validate_axis(axis, rank)?;
+    }
+
+    Ok(())
+}
+
 /*
 --------------------------------------------
 * Tensor utility constructors
@@ -272,17 +304,17 @@ impl<T> Tensor<T> {
         Ok(())
     }
 
+    /*
+    --------------------------------------------
+    * Tensor slicing
+    --------------------------------------------
+    */
+
     /// Returns a cloned immutable slice to a specified region in the tensor.
     /// This fails if `range.start > range.end` for any index range,
     /// or if the region includes an out-of-bounds index.
     pub fn slice(&self, indices: &[Range<usize>]) -> Result<TensorSlice<'_, T>, TensorErrors> {
-        if indices.len() != self.rank() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: indices.iter().map(|r| r.end - r.start).collect(),
-                shape_2: self.shape.clone(),
-                op: "slice_mut",
-            });
-        }
+        validate_slice_rank(&self.shape, indices)?;
 
         for (i, range) in indices.iter().enumerate() {
             if range.start > range.end {
@@ -335,13 +367,7 @@ impl<T> Tensor<T> {
         &'_ mut self,
         indices: &[Range<usize>],
     ) -> Result<TensorSliceMut<'_, T>, TensorErrors> {
-        if indices.len() != self.rank() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: indices.iter().map(|r| r.end - r.start).collect(),
-                shape_2: self.shape.clone(),
-                op: "slice_mut",
-            });
-        }
+        validate_slice_rank(&self.shape, indices)?;
 
         for (i, range) in indices.iter().enumerate() {
             if range.end > self.shape[i] {
@@ -390,15 +416,16 @@ impl<T> Tensor<T> {
         }
     }
 
+    /*
+    --------------------------------------------
+    * Tensor axis flips
+    --------------------------------------------
+    */
+
     /// Flips the tensor along a single axis.
     /// This fails if the axis is out of bounds.
     pub fn flip_axis(self, axis: usize) -> Result<Tensor<T>, TensorErrors> {
-        if axis >= self.rank() {
-            return Err(TensorErrors::AxisOutOfBounds {
-                axis,
-                rank: self.rank(),
-            });
-        }
+        validate_axis(axis, self.rank())?;
 
         Ok(
             // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
@@ -443,12 +470,7 @@ impl<T> Tensor<T> {
     where
         T: Send + Sync,
     {
-        if axis >= self.rank() {
-            return Err(TensorErrors::AxisOutOfBounds {
-                axis,
-                rank: self.rank(),
-            });
-        }
+        validate_axis(axis, self.rank())?;
 
         Ok(
             // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
@@ -489,11 +511,7 @@ impl<T> Tensor<T> {
     /// This fails if any of the axes are out of bounds.
     pub fn flip_axes(self, axes: &HashSet<usize>) -> Result<Tensor<T>, TensorErrors> {
         let rank = self.rank();
-        for &axis in axes.iter() {
-            if axis >= rank {
-                return Err(TensorErrors::AxisOutOfBounds { axis, rank });
-            }
-        }
+        validate_axes(axes, rank)?;
 
         Ok(
             // SAFETY: The preceding checks ensure all requested axes are within the tensor rank.
@@ -520,12 +538,7 @@ impl<T> Tensor<T> {
         T: Send + Sync,
     {
         let rank = self.rank();
-
-        for &axis in axes.iter() {
-            if axis >= rank {
-                return Err(TensorErrors::AxisOutOfBounds { axis, rank });
-            }
-        }
+        validate_axes(axes, rank)?;
 
         Ok(
             // SAFETY: The preceding checks ensure all requested axes are within the tensor rank.
@@ -566,6 +579,12 @@ impl<T> Tensor<T> {
         // SAFETY: The generated axis set contains only values in `0..rank`.
         unsafe { self.flip_axes_unchecked_mt(&(0..rank).collect()) }
     }
+
+    /*
+    --------------------------------------------
+    * Tensor transposition
+    --------------------------------------------
+    */
 
     /// Transposes a tensor and returns the result.
     /// This fails if `self.rank() != transpose.permutation().len()`.
@@ -695,6 +714,12 @@ impl<T> Tensor<T> {
         }
     }
 
+    /*
+    --------------------------------------------
+    * Tensor concatenation and clipping
+    --------------------------------------------
+    */
+
     /// Concatenates a tensor with another tensor along the specified axis.
     /// This fails if `self.shape()[i] != other.shape()[i]` for all `i` that is not `axis`,
     /// or if the ranks do not match.
@@ -805,6 +830,12 @@ impl<T> Tensor<T> {
         })
     }
 }
+
+/*
+--------------------------------------------
+* Tensor pooling
+--------------------------------------------
+*/
 
 impl<T> Tensor<T> {
     /// Pools a `Tensor<T>` into a `Tensor<O>` using a custom pooling function.

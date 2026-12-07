@@ -12,6 +12,12 @@ use std::ops::Add;
 
 const GAUSSIAN_SAMPLE_INTERVALS: usize = 1000;
 
+/*
+--------------------------------------------
+* Gaussian PDFs and sampling
+--------------------------------------------
+*/
+
 /// Creates a tensor of values of the Gaussian pdf with a specified standard deviation.
 /// The shape of the result is also specified by the user. The mean is the centre value,
 /// but when tensors have an even number of elements in a certain axis, then the centre
@@ -147,6 +153,12 @@ pub fn gaussian_sample(
     Ok(res)
 }
 
+/*
+--------------------------------------------
+* Covariance Gaussian PDF
+--------------------------------------------
+*/
+
 /// Creates a tensor of values of the Gaussian pdf with a specified covariance matrix.
 /// The shape of the result is also specified by the user. The mean is the centre value,
 /// but when tensors have an even number of elements in a certain axis, then the centre
@@ -207,6 +219,12 @@ pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f
 
     Ok(res)
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod gaussian_distribution_tests {

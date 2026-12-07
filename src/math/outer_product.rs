@@ -1,11 +1,31 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
+use crate::definitions::shape::Shape;
 use crate::shape;
 use rayon::iter::ParallelIterator;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator};
 use rayon::slice::ParallelSliceMut;
 use std::ops::{AddAssign, Mul, SubAssign};
+
+fn validate_rank1_update_shape(
+    matrix_shape: Shape,
+    rows: usize,
+    cols: usize,
+    v1_len: usize,
+    v2_len: usize,
+) -> Result<(), TensorErrors> {
+    if rows != v1_len || cols != v2_len {
+        return Err(TensorErrors::IncompatibleShapes {
+            shape_1: matrix_shape,
+            shape_2: shape![v1_len, v2_len],
+            op: "rank1_update",
+        });
+    }
+
+    Ok(())
+}
+
 /*
 --------------------------------------------
 * Outer product functions
@@ -66,7 +86,7 @@ pub fn outer_product_mt<T: Mul<Output = T> + Clone + Send + Sync>(v1: &[T], v2: 
 
 /*
 --------------------------------------------
-* Rank-1 updates
+* Matrix rank-1 updates
 --------------------------------------------
 */
 
@@ -77,13 +97,7 @@ impl<T> Matrix<T> {
     where
         T: Mul<Output = T> + Clone + AddAssign,
     {
-        if self.rows != v1.len() || self.cols != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows, self.cols, v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked(v1, v2) };
@@ -112,13 +126,7 @@ impl<T> Matrix<T> {
     where
         T: Mul<Output = T> + Clone + AddAssign + Send + Sync,
     {
-        if self.rows != v1.len() || self.cols != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows, self.cols, v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked_mt(v1, v2) };
@@ -149,13 +157,7 @@ impl<T> Matrix<T> {
     where
         T: Mul<Output = T> + Clone + SubAssign,
     {
-        if self.rows != v1.len() || self.cols != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows, self.cols, v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked(v1, v2) };
@@ -184,13 +186,7 @@ impl<T> Matrix<T> {
     where
         T: Mul<Output = T> + Clone + SubAssign + Send + Sync,
     {
-        if self.rows != v1.len() || self.cols != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows, self.cols, v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked_mt(v1, v2) };
@@ -215,6 +211,12 @@ impl<T> Matrix<T> {
             });
     }
 }
+
+/*
+--------------------------------------------
+* Mutable matrix-slice rank-1 updates
+--------------------------------------------
+*/
 
 impl<T> MatrixSliceMut<'_, T> {
     /// Does a rank 1 addition update with the outer product of v1 and v2.
@@ -223,13 +225,7 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Mul<Output = T> + Clone + AddAssign,
     {
-        if self.rows() != v1.len() || self.cols() != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows(), self.cols(), v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked(v1, v2) };
@@ -258,13 +254,7 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Mul<Output = T> + Clone + AddAssign + Send + Sync,
     {
-        if self.rows() != v1.len() || self.cols() != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows(), self.cols(), v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_add_unchecked_mt(v1, v2) };
@@ -295,13 +285,7 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Mul<Output = T> + Clone + SubAssign,
     {
-        if self.rows() != v1.len() || self.cols() != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows(), self.cols(), v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked(v1, v2) };
@@ -330,13 +314,7 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Mul<Output = T> + Clone + SubAssign + Send + Sync,
     {
-        if self.rows() != v1.len() || self.cols() != v2.len() {
-            return Err(TensorErrors::IncompatibleShapes {
-                shape_1: self.shape(),
-                shape_2: shape![v1.len(), v2.len()],
-                op: "rank1_update",
-            });
-        }
+        validate_rank1_update_shape(self.shape(), self.rows(), self.cols(), v1.len(), v2.len())?;
 
         // SAFETY: The preceding checks match each vector length to the corresponding matrix dimension.
         unsafe { self.rank1_update_sub_unchecked_mt(v1, v2) };
@@ -361,6 +339,12 @@ impl<T> MatrixSliceMut<'_, T> {
             });
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod tests {

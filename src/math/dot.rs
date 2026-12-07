@@ -5,6 +5,12 @@ use crate::utilities::internal_functions::{dot_vectors, dot_vectors_mt};
 use num::Zero;
 use std::ops::{Add, AddAssign, Mul};
 
+/*
+--------------------------------------------
+* Tensor dot products
+--------------------------------------------
+*/
+
 impl<T> Tensor<T> {
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result.
     /// This fails if the tensors do not have the same shape.
@@ -63,6 +69,12 @@ impl<T> Tensor<T> {
     }
 }
 
+/*
+--------------------------------------------
+* Matrix dot products
+--------------------------------------------
+*/
+
 impl<T> Matrix<T> {
     /// Computes the dot product of the two matrices, i.e. the elementwise product, then the sum of the result.
     /// This fails if the matrices do not have the same shape.
@@ -120,6 +132,12 @@ impl<T> Matrix<T> {
         dot_vectors_mt(self.elements(), other.elements())
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod tests {

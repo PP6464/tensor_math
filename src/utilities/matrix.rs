@@ -14,6 +14,47 @@ use std::cmp::min;
 use std::mem::MaybeUninit;
 use std::ops::{Add, Div, Range};
 
+fn validate_slice_ranges(
+    rows: usize,
+    cols: usize,
+    rows_range: &Range<usize>,
+    cols_range: &Range<usize>,
+) -> Result<(), TensorErrors> {
+    if rows_range.end > rows {
+        return Err(TensorErrors::SliceIndicesOutOfBounds {
+            start: rows_range.start,
+            end: rows_range.end,
+            length: rows,
+            axis: 0,
+        });
+    }
+
+    if rows_range.start > rows_range.end {
+        return Err(TensorErrors::InvalidInterval {
+            max: rows_range.end as f64,
+            min: rows_range.start as f64,
+        });
+    }
+
+    if cols_range.end > cols {
+        return Err(TensorErrors::SliceIndicesOutOfBounds {
+            start: cols_range.start,
+            end: cols_range.end,
+            length: cols,
+            axis: 1,
+        });
+    }
+
+    if cols_range.start > cols_range.end {
+        return Err(TensorErrors::InvalidInterval {
+            max: cols_range.end as f64,
+            min: cols_range.start as f64,
+        });
+    }
+
+    Ok(())
+}
+
 /*
 --------------------------------------------
 * Matrix utility constructors
@@ -277,6 +318,12 @@ impl<T> Matrix<T> {
         Ok(())
     }
 
+    /*
+    --------------------------------------------
+    * Matrix slicing
+    --------------------------------------------
+    */
+
     /// Returns an immutable cloned slice to a specified region of the matrix.
     /// This fails if for either range, `range.start > range.end`,
     /// or if the indices include an out-of-bounds index.
@@ -285,37 +332,7 @@ impl<T> Matrix<T> {
         rows_range: Range<usize>,
         cols_range: Range<usize>,
     ) -> Result<MatrixSlice<'_, T>, TensorErrors> {
-        if rows_range.end > self.rows {
-            return Err(TensorErrors::SliceIndicesOutOfBounds {
-                start: rows_range.start,
-                end: rows_range.end,
-                length: self.rows,
-                axis: 0,
-            });
-        }
-
-        if rows_range.start > rows_range.end {
-            return Err(TensorErrors::InvalidInterval {
-                max: rows_range.end as f64,
-                min: rows_range.start as f64,
-            });
-        }
-
-        if cols_range.end > self.cols {
-            return Err(TensorErrors::SliceIndicesOutOfBounds {
-                start: cols_range.start,
-                end: cols_range.end,
-                length: self.cols,
-                axis: 1,
-            });
-        }
-
-        if cols_range.start > cols_range.end {
-            return Err(TensorErrors::InvalidInterval {
-                max: cols_range.end as f64,
-                min: cols_range.start as f64,
-            });
-        }
+        validate_slice_ranges(self.rows, self.cols, &rows_range, &cols_range)?;
 
         Ok(
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
@@ -353,37 +370,7 @@ impl<T> Matrix<T> {
         rows_range: Range<usize>,
         cols_range: Range<usize>,
     ) -> Result<MatrixSliceMut<'_, T>, TensorErrors> {
-        if rows_range.end > self.rows {
-            return Err(TensorErrors::SliceIndicesOutOfBounds {
-                start: rows_range.start,
-                end: rows_range.end,
-                length: self.rows,
-                axis: 0,
-            });
-        }
-
-        if rows_range.start > rows_range.end {
-            return Err(TensorErrors::InvalidInterval {
-                max: rows_range.end as f64,
-                min: rows_range.start as f64,
-            });
-        }
-
-        if cols_range.end > self.cols {
-            return Err(TensorErrors::SliceIndicesOutOfBounds {
-                start: cols_range.start,
-                end: cols_range.end,
-                length: self.cols,
-                axis: 1,
-            });
-        }
-
-        if cols_range.start > cols_range.end {
-            return Err(TensorErrors::InvalidInterval {
-                max: cols_range.end as f64,
-                min: cols_range.start as f64,
-            });
-        }
+        validate_slice_ranges(self.rows, self.cols, &rows_range, &cols_range)?;
 
         Ok(
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
@@ -412,6 +399,12 @@ impl<T> Matrix<T> {
             orig: self,
         }
     }
+
+    /*
+    --------------------------------------------
+    * Matrix flips and transposition
+    --------------------------------------------
+    */
 
     /// Flips the contents of the rows of a matrix.
     pub fn flip_rows(mut self) -> Matrix<T> {
@@ -632,6 +625,12 @@ impl<T> Matrix<T> {
         }
     }
 
+    /*
+    --------------------------------------------
+    * Matrix concatenation
+    --------------------------------------------
+    */
+
     /// Concatenates two matrices along the columns.
     /// This fails if the number of columns do not match.
     pub fn concat_along_cols(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors> {
@@ -694,6 +693,12 @@ impl<T> Matrix<T> {
             elements: new_elements,
         }
     }
+
+    /*
+    --------------------------------------------
+    * Matrix pooling and clipping
+    --------------------------------------------
+    */
 
     /// Pools a `Matrix<T>` into a `Matrix<O>` using a custom pooling function.
     /// The custom function will take a `MatrixSlice<T>` that corresponds to the slice that the kernel covers.

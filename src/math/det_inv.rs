@@ -6,15 +6,25 @@ use num::complex::Complex64;
 use num::{One, Zero};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
+fn square_order<T>(matrix: &Matrix<T>) -> Result<usize, TensorErrors> {
+    if !matrix.is_square() {
+        return Err(TensorErrors::NonSquareMatrix);
+    }
+
+    Ok(matrix.rows)
+}
+
+/*
+--------------------------------------------
+* Real-valued determinant and inverse
+--------------------------------------------
+*/
+
 impl Matrix<f64> {
     /// Computes the determinant of the matrix.
     /// This fails if the matrix is not square.
     pub fn det(self) -> Result<f64, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = square_order(&self)?;
         if ord == 0 {
             return Ok(1.0);
         }
@@ -31,11 +41,7 @@ impl Matrix<f64> {
     /// Computes the inverse of a matrix.
     /// This fails if the matrix is not square or if the determinant is 0.
     pub fn inv(self) -> Result<Matrix<f64>, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = square_order(&self)?;
         if ord == 0 {
             return Ok(self.clone());
         }
@@ -59,15 +65,17 @@ impl Matrix<f64> {
     }
 }
 
+/*
+--------------------------------------------
+* Complex-valued determinant and inverse
+--------------------------------------------
+*/
+
 impl Matrix<Complex64> {
     /// Computes the determinant of a matrix.
     /// This fails if the matrix is not square.
     pub fn det(self) -> Result<Complex64, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = square_order(&self)?;
         if ord == 0 {
             return Ok(Complex64::ONE);
         }
@@ -85,11 +93,7 @@ impl Matrix<Complex64> {
     /// Computes the inverse of a matrix.
     /// This fails if the matrix is not square or if the determinant is 0.
     pub fn inv(self) -> Result<Matrix<Complex64>, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = square_order(&self)?;
         if ord == 0 {
             return Ok(self.clone());
         }
@@ -109,6 +113,12 @@ impl Matrix<Complex64> {
     }
 }
 
+/*
+--------------------------------------------
+* Generic determinant and inverse
+--------------------------------------------
+*/
+
 /// Calculates the determinant for a matrix of values of type `T`.
 /// This uses a slower method which is O(n!) for an n x n matrix but may be
 /// useful for matrices of types that aren't f64 or Complex64.
@@ -116,11 +126,7 @@ impl Matrix<Complex64> {
 pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone + Zero + One>(
     m: &Matrix<T>,
 ) -> Result<T, TensorErrors> {
-    if !m.is_square() {
-        return Err(TensorErrors::NonSquareMatrix);
-    }
-
-    let ord = m.rows;
+    let ord = square_order(m)?;
 
     if ord == 0 {
         return Ok(T::one());
@@ -203,11 +209,7 @@ where
         + One
         + PartialEq,
 {
-    if !m.is_square() {
-        return Err(TensorErrors::NonSquareMatrix);
-    }
-
-    let ord = m.rows;
+    let ord = square_order(m)?;
 
     if ord == 0 {
         return Ok(m.clone());
@@ -295,6 +297,12 @@ where
 
     Ok(res / d)
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod det_inv_tests {

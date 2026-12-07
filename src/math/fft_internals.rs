@@ -15,6 +15,12 @@ pub(crate) struct FFTPlan {
     filter: Vec<Complex64>, // l entries: FFT of the chirp filter, bit-reversed order, scaled by 1/l
 }
 
+/*
+--------------------------------------------
+* FFT table construction
+--------------------------------------------
+*/
+
 /// Computes the twiddle factors for a given length `l`.
 fn make_twiddles(l: usize) -> Vec<Complex64> {
     (0..l / 2)
@@ -34,6 +40,12 @@ fn make_chirp(n: usize) -> Vec<Complex64> {
         })
         .collect()
 }
+
+/*
+--------------------------------------------
+* Radix-2 FFT kernels
+--------------------------------------------
+*/
 
 /// Computes the Decimation-In-Frequency (DIF) FFT of the input slice `x` in place, using the twiddle factors given.
 /// The input is in the normal order, and the output is in bit-reversed order.
@@ -122,6 +134,12 @@ fn bit_reverse_permute(a: &mut [Complex64]) {
         }
     }
 }
+
+/*
+--------------------------------------------
+* FFT plan execution
+--------------------------------------------
+*/
 
 impl FFTPlan {
     /// Creates a new FFT plan for the given length.
@@ -219,6 +237,12 @@ impl FFTPlan {
         }
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod fft_plan_tests {

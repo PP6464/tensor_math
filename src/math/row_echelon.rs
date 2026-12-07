@@ -2,6 +2,12 @@ use crate::definitions::matrix::Matrix;
 use float_cmp::approx_eq;
 use num::complex::{Complex64, ComplexFloat};
 
+/*
+--------------------------------------------
+* Real-valued row echelon operations
+--------------------------------------------
+*/
+
 impl Matrix<f64> {
     /// Gives whether the matrix is in row echelon form or not.
     pub fn is_row_echelon(&self) -> bool {
@@ -238,6 +244,12 @@ impl Matrix<f64> {
         ref_form
     }
 }
+
+/*
+--------------------------------------------
+* Complex-valued row echelon operations
+--------------------------------------------
+*/
 
 impl Matrix<Complex64> {
     /// Gives whether the matrix is in row echelon form or not.
@@ -488,6 +500,12 @@ impl Matrix<Complex64> {
         ref_form
     }
 }
+
+/*
+--------------------------------------------
+* Tests
+--------------------------------------------
+*/
 
 #[cfg(test)]
 mod row_echelon_tests {
