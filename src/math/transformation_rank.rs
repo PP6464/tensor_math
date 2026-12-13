@@ -39,14 +39,14 @@ impl Matrix<Complex64> {
 mod transformation_rank_tests {
     use num::complex::Complex64;
     use tensor_math::definitions::matrix::Matrix;
-    use tensor_math::utilities::matrix::identity;
+
 
     #[test]
     fn transformation_rank() {
-        let m1: Matrix<f64> = identity(3);
+        let m1: Matrix<f64> = Matrix::identity(3);
         assert_eq!(m1.transformation_rank(), 3);
 
-        let mut m2 = identity(4);
+        let mut m2 = Matrix::identity(4);
         m2.slice_mut(1..3, 0..4)
             .unwrap()
             .set_all(&Matrix::<f64>::zeros(2, 4))

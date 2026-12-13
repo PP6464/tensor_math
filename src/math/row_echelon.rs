@@ -593,7 +593,7 @@ mod row_echelon_tests {
     use float_cmp::approx_eq;
     use num::complex::Complex64;
     use tensor_math::definitions::matrix::Matrix;
-    use tensor_math::utilities::matrix::identity;
+
 
     #[test]
     fn empty_matrix_tests() {
@@ -988,7 +988,7 @@ mod row_echelon_tests {
         assert!(approx_eq!(
             Matrix<f64>,
             input.reduced_row_echelon(),
-            identity(2),
+            Matrix::identity(2),
             epsilon = 1e-10
         ));
 

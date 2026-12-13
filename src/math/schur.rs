@@ -3,7 +3,6 @@ use num::complex::{Complex64, ComplexFloat};
 use crate::{
     definitions::{errors::TensorErrors, matrix::Matrix},
     math::polynomials::solve_quadratic,
-    utilities::matrix::identity,
 };
 
 pub(crate) const EIGENVALUE_QR_DEFLATION_TOLERANCE: f64 = 1e-15;
@@ -32,7 +31,7 @@ impl Matrix<Complex64> {
     pub fn schur_decompose(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
         let ord = self.square_order()?;
         if ord <= 1 {
-            return Ok((identity(ord), self));
+            return Ok((Matrix::identity(ord), self));
         }
 
         let (mut t, mut z) = self.upper_hessenberg()?;
@@ -89,7 +88,7 @@ impl Matrix<Complex64> {
 
             // Apply the embedded QR similarity to T and Z together, preserving A = Z T Z*.
             // Update T so that T[0:m, 0:m] = RQ + ws * I, T[0:m, m:ord] = Q* (T[0:m, m:ord])
-            rs += identity(m) * ws;
+            rs += Matrix::identity(m) * ws;
             // SAFETY: `m` is bounded by the square matrix order.
             unsafe { t.slice_unchecked_mut(0..m, 0..m) }.set_all(&rs)?;
             // SAFETY: Both slices have `m` rows and the same column extent.
@@ -132,7 +131,6 @@ mod schur_decompose_test {
     use num::complex::{Complex64, ComplexFloat};
 
     use crate::definitions::{errors::TensorErrors, matrix::Matrix};
-    use crate::utilities::matrix::eye;
 
     fn assert_schur_decomposition(input: Matrix<Complex64>) {
         let (z, t) = input.clone().schur_decompose().unwrap();
@@ -145,7 +143,7 @@ mod schur_decompose_test {
                 .conj_transpose()
                 .mat_mul(z.clone())
                 .unwrap()
-                .approx_eq(eye(input.rows()), margin)
+                .approx_eq(Matrix::eye(input.rows()), margin)
         );
         assert!(
             z.clone()
@@ -203,7 +201,7 @@ mod schur_decompose_test {
             .unwrap()
             .schur_decompose()
             .unwrap();
-        assert_eq!(real_empty.0, eye(0));
+        assert_eq!(real_empty.0, Matrix::eye(0));
         assert_eq!(
             real_empty.1,
             Matrix::<Complex64>::new(0, 0, vec![]).unwrap()
@@ -213,7 +211,7 @@ mod schur_decompose_test {
             .unwrap()
             .schur_decompose()
             .unwrap();
-        assert_eq!(real_singleton.0, eye(1));
+        assert_eq!(real_singleton.0, Matrix::eye(1));
         assert_eq!(real_singleton.1, complex_matrix(1, 1, &[(-3.0, 0.0)]));
     }
 

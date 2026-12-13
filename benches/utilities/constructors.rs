@@ -4,7 +4,6 @@ use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Through
 use std::hint::black_box;
 use tensor_math::definitions::matrix::Matrix;
 use tensor_math::definitions::shape::Shape;
-use tensor_math::utilities::matrix::{eye, identity};
 
 fn bench_constructors_tensor(c: &mut Criterion) {
     let mut group = c.benchmark_group("constructors/tensor");
@@ -105,13 +104,13 @@ fn bench_identity_matrix(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("identity", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r: Matrix<f64> = identity(n);
+                let r: Matrix<f64> = Matrix::identity(n);
                 black_box(r);
             });
         });
         group.bench_with_input(BenchmarkId::new("eye", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r: Matrix<f64> = eye(n);
+                let r: Matrix<f64> = Matrix::eye(n);
                 black_box(r);
             });
         });

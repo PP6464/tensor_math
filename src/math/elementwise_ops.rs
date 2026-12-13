@@ -62,7 +62,7 @@ mod elementwise_ops_tests {
     use tensor_math::definitions::tensor::Tensor;
     use tensor_math::definitions::traits::IntoMatrix;
     use tensor_math::shape;
-    use tensor_math::utilities::matrix::identity;
+
 
     #[test]
     fn add_tensors() {
@@ -117,8 +117,8 @@ mod elementwise_ops_tests {
 
     #[test]
     fn mat_operators() {
-        let m1 = -identity::<Complex64>(2) / Complex64::from(2.0);
-        let m2 = identity::<Complex64>(2) * (Complex64::ONE + Complex64::I);
+        let m1 = -Matrix::identity(2) / Complex64::from(2.0);
+        let m2 = Matrix::identity(2) * (Complex64::ONE + Complex64::I);
         let ans = Matrix::new(
             2,
             2,

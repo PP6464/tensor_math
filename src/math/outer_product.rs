@@ -527,7 +527,7 @@ mod tests {
         let mut slice = backing.slice_mut(1..3, 2..2).unwrap();
         slice.rank1_update_add_mt(&[1, 2], &[]).unwrap();
         slice.rank1_update_sub(&[1, 2], &[]).unwrap();
-        assert_eq!(slice.clone_into_matrix().elements(), &[]);
+        assert_eq!(slice.clone_into_matrix().elements(), &Vec::<i32>::new());
     }
 }
 

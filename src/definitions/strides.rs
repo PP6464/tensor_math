@@ -42,7 +42,7 @@ mod strides_tests {
 
         let shape = Shape(vec![]);
         let strides = Strides::from_shape(&shape);
-        assert_eq!(strides.0, vec![]);
+        assert_eq!(strides.0, Vec::<usize>::new());
     }
 
     #[test]

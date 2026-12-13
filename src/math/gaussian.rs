@@ -286,7 +286,7 @@ mod gaussian_distribution_tests {
         gaussian_pdf_cov_mat, gaussian_pdf_multi_sigma, gaussian_pdf_single_sigma, gaussian_sample,
     };
     use tensor_math::shape;
-    use tensor_math::utilities::matrix::eye;
+
 
     #[test]
     fn rand_gaussian_sample() {
@@ -447,7 +447,7 @@ mod gaussian_distribution_tests {
 
     #[test]
     fn invalid_cov_mat_shape_not_right_dim() {
-        let err = gaussian_pdf_cov_mat(eye(2), shape![1]).unwrap_err();
+        let err = gaussian_pdf_cov_mat(Matrix::eye(2), shape![1]).unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(_, _)));
     }
 
@@ -511,7 +511,7 @@ mod gaussian_distribution_tests {
 
     #[test]
     fn gaussian_pdf_cov_mat_empty_tensor() {
-        let cov = eye(2);
+        let cov = Matrix::eye(2);
         let t = gaussian_pdf_cov_mat(cov, shape![2, 0]).unwrap();
         assert_eq!(t.len(), 0);
     }

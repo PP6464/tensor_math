@@ -2525,7 +2525,7 @@ mod tensor_utils_tests {
         assert_eq!(scalar.shape(), shape![]);
         assert_eq!(scalar.elements(), &[7]);
         assert_eq!(Tensor::<i32>::from_shape(shape![]).elements(), &[0]);
-        assert_eq!(Tensor::<i32>::zeros(shape![0, 3]).elements(), &[]);
+        assert_eq!(Tensor::<i32>::zeros(shape![0, 3]).elements(), &Vec::<i32>::new());
         assert_eq!(Tensor::<i32>::default().shape(), shape![1]);
 
         assert_eq!(
@@ -2677,9 +2677,9 @@ mod tensor_utils_tests {
         let res1 = t1.clone().concat(t2.clone(), 0).unwrap();
         let res2 = t1.clone().concat(t2.clone(), 1).unwrap();
         assert_eq!(res1.shape(), shape![0, 2]);
-        assert_eq!(res1.elements(), &[]);
+        assert_eq!(res1.elements(), &Vec::<i32>::new());
         assert_eq!(res2.shape(), shape![0, 4]);
-        assert_eq!(res2.elements(), &[]);
+        assert_eq!(res2.elements(), &Vec::<i32>::new());
     }
 
     #[test]

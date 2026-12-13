@@ -325,8 +325,8 @@ mod tensor_slice_tests {
 
         let scalar = Tensor::new(shape![], vec![5]).unwrap();
         let scalar_slice = scalar.slice(&[]).unwrap();
-        assert_eq!(scalar_slice.start(), &[]);
-        assert_eq!(scalar_slice.end(), &[]);
+        assert_eq!(scalar_slice.start(), &Vec::<usize>::new());
+        assert_eq!(scalar_slice.end(), &Vec::<usize>::new());
         assert_eq!(scalar_slice.shape(), shape![]);
         assert_eq!(scalar_slice.rank(), 0);
     }

@@ -383,7 +383,7 @@ mod shape_definition_tests {
     fn indices_for_empty_shape() {
         let shape = shape![];
         let indices = shape.indices();
-        assert_eq!(indices, vec![vec![]]);
+        assert_eq!(indices, vec![Vec::<usize>::new()]);
     }
 
     #[test]

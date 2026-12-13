@@ -163,44 +163,50 @@ impl<T> Matrix<T> {
 
         Ok(self.rows)
     }
-}
 
-/// Constructs an identity matrix of `T` values of the given size.
-///
-/// # Examples
-/// ```
-/// use tensor_math::utilities::matrix::identity;
-///
-/// let matrix = identity::<i32>(3);
-/// assert_eq!(matrix.get((1, 1)), Some(&1));
-/// assert_eq!(matrix.get((0, 1)), Some(&0));
-/// ```
-pub fn identity<T: Zero + One + Clone>(n: usize) -> Matrix<T> {
-    let mut t = Matrix::zeros(n, n);
+    /// Constructs an identity matrix of `T` values of the given size.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::identity(3);
+    /// assert_eq!(matrix.get((1, 1)), Some(&1));
+    /// assert_eq!(matrix.get((0, 1)), Some(&0));
+    /// ```
+    pub fn identity(n: usize) -> Matrix<T>
+    where
+        T: Zero + One + Clone,
+    {
+        let mut t = Matrix::zeros(n, n);
 
-    for i in 0..n {
-        t[&[i, i]] = T::one();
+        for i in 0..n {
+            t[&[i, i]] = T::one();
+        }
+
+        t
     }
 
-    t
-}
+    /// Constructs an identity matrix of `T` values of the given size.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// assert_eq!(Matrix::<i32>::eye(2).elements(), &[1, 0, 0, 1]);
+    /// ```
+    pub fn eye(n: usize) -> Matrix<T>
+    where
+        T: Zero + One + Clone,
+    {
+        let mut t = Matrix::zeros(n, n);
 
-/// Constructs an identity matrix of `T` values of the given size.
-///
-/// # Examples
-/// ```
-/// use tensor_math::utilities::matrix::eye;
-///
-/// assert_eq!(eye::<i32>(2).elements(), &[1, 0, 0, 1]);
-/// ```
-pub fn eye<T: Zero + One + Clone>(n: usize) -> Matrix<T> {
-    let mut t = Matrix::zeros(n, n);
+        for i in 0..n {
+            t[&[i, i]] = T::one();
+        }
 
-    for i in 0..n {
-        t[&[i, i]] = T::one();
+        t
     }
-
-    t
 }
 
 impl<T: Default> Default for Matrix<T> {
@@ -1353,7 +1359,7 @@ mod matrix_utils_tests {
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::utilities::matrix::{
-        eye, identity, pool_avg_mat, pool_max_mat, pool_min_mat, pool_sum_mat,
+        pool_avg_mat, pool_max_mat, pool_min_mat, pool_sum_mat,
     };
 
     #[test]
@@ -1880,25 +1886,25 @@ mod matrix_utils_tests {
 
     #[test]
     fn identity_and_eye_empty() {
-        let identity: Matrix<i32> = identity(0);
+        let identity: Matrix<i32> = Matrix::identity(0);
         assert_eq!(identity.rows(), 0);
         assert_eq!(identity.cols(), 0);
-        assert_eq!(identity.elements(), &vec![]);
+        assert_eq!(identity.elements(), &Vec::<i32>::new());
 
-        let eye: Matrix<i32> = eye(0);
+        let eye: Matrix<i32> = Matrix::eye(0);
         assert_eq!(eye.rows(), 0);
         assert_eq!(eye.cols(), 0);
-        assert_eq!(eye.elements(), &vec![]);
+        assert_eq!(eye.elements(), &Vec::<i32>::new());
     }
 
     #[test]
     fn identity_and_eye_normal() {
-        let identity: Matrix<i32> = identity(3);
+        let identity: Matrix<i32> = Matrix::identity(3);
         assert_eq!(identity.rows(), 3);
         assert_eq!(identity.cols(), 3);
         assert_eq!(identity.elements(), &vec![1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
-        let eye: Matrix<i32> = eye(3);
+        let eye: Matrix<i32> = Matrix::eye(3);
         assert_eq!(eye.rows(), 3);
         assert_eq!(eye.cols(), 3);
         assert_eq!(eye.elements(), &vec![1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -1909,17 +1915,17 @@ mod matrix_utils_tests {
         let m: Matrix<i32> = Matrix::from_shape(0, 0);
         assert_eq!(m.rows(), 0);
         assert_eq!(m.cols(), 0);
-        assert_eq!(m.elements(), &vec![]);
+        assert_eq!(m.elements(), &Vec::<i32>::new());
 
         let m: Matrix<i32> = Matrix::from_shape(0, 5);
         assert_eq!(m.rows(), 0);
         assert_eq!(m.cols(), 5);
-        assert_eq!(m.elements(), &vec![]);
+        assert_eq!(m.elements(), &Vec::<i32>::new());
 
         let m: Matrix<i32> = Matrix::from_shape(5, 0);
         assert_eq!(m.rows(), 5);
         assert_eq!(m.cols(), 0);
-        assert_eq!(m.elements(), &vec![]);
+        assert_eq!(m.elements(), &Vec::<i32>::new());
     }
 
     #[test]
@@ -2040,19 +2046,19 @@ mod matrix_utils_tests {
         let res = m1.clone().par_clip(3, 6);
         assert_eq!(res.rows(), 0);
         assert_eq!(res.cols(), 3);
-        assert_eq!(res.elements(), &vec![]);
+        assert_eq!(res.elements(), &Vec::<i32>::new());
 
         let m1 = Matrix::<i32>::new(3, 0, vec![]).unwrap();
         let res = m1.clone().par_clip(3, 6);
         assert_eq!(res.rows(), 3);
         assert_eq!(res.cols(), 0);
-        assert_eq!(res.elements(), &vec![]);
+        assert_eq!(res.elements(), &Vec::<i32>::new());
 
         let m1 = Matrix::<i32>::new(0, 0, vec![]).unwrap();
         let res = m1.clone().par_clip(3, 6);
         assert_eq!(res.rows(), 0);
         assert_eq!(res.cols(), 0);
-        assert_eq!(res.elements(), &vec![]);
+        assert_eq!(res.elements(), &Vec::<i32>::new());
     }
 
     #[test]

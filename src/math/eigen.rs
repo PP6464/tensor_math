@@ -291,7 +291,7 @@ mod eigen_tests {
     use num::complex::{Complex64, ComplexFloat};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
-    use tensor_math::utilities::matrix::eye;
+
 
     fn assert_eigenvalues_match(mut actual: Vec<Complex64>, expected: &[Complex64]) {
         assert_eq!(actual.len(), expected.len());
@@ -331,7 +331,7 @@ mod eigen_tests {
 
         let (vals, vecs) = mc.clone().eigendecompose().unwrap();
         assert_eq!(vals, vec![Complex64::ONE]);
-        assert_eq!(vecs, eye(1));
+        assert_eq!(vecs, Matrix::eye(1));
 
         let vals_only = mc.clone().eigenvalues().unwrap();
         assert_eq!(vals.len(), vals_only.len());
@@ -379,7 +379,7 @@ mod eigen_tests {
                 ],
             )
             .unwrap(),
-            eye(2),
+            Matrix::eye(2),
         ];
 
         for m in ms {

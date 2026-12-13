@@ -139,8 +139,7 @@ mod gram_schmidt_tests {
     use crate::definitions::errors::TensorErrors;
     use crate::definitions::matrix::Matrix;
     use crate::math::gram_schmidt::{gram_schmidt_c64, gram_schmidt_f64};
-    use crate::utilities::matrix::identity;
-    use float_cmp::approx_eq;
+        use float_cmp::approx_eq;
     use num::complex::Complex64;
 
     #[test]
@@ -191,7 +190,7 @@ mod gram_schmidt_tests {
             .transpose_mt()
             .mat_mul_mt(orthogonal_vectors.clone())
             .unwrap();
-        let id = identity::<f64>(3);
+        let id = Matrix::identity(3);
         assert!(approx_eq!(Matrix<f64>, dot_product, id, epsilon = 1e-10));
 
         let vectors_c64 = vectors
@@ -203,7 +202,7 @@ mod gram_schmidt_tests {
             .conj_transpose_mt()
             .mat_mul_mt(orthogonal_vectors_c64.clone())
             .unwrap();
-        let id_c64 = identity::<Complex64>(3);
+        let id_c64 = Matrix::identity(3);
         assert!(approx_eq!(
             Matrix<Complex64>,
             dot_product_c64,

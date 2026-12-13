@@ -1,7 +1,6 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
-use crate::utilities::matrix::identity;
 use float_cmp::approx_eq;
 use num::complex::Complex64;
 /*
@@ -94,7 +93,7 @@ impl HessenbergReflectors<f64> {
     pub fn accumulate_q(&self) -> Matrix<f64> {
         let n = self.rows;
         let mut w = vec![0.0; n];
-        let mut q = identity::<f64>(self.rows);
+        let mut q = Matrix::identity(self.rows);
 
         // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
@@ -125,7 +124,7 @@ impl HessenbergReflectors<Complex64> {
     /// ```
     pub fn accumulate_q(&self) -> Matrix<Complex64> {
         let n = self.rows;
-        let mut q = identity::<Complex64>(n);
+        let mut q = Matrix::identity(n);
         let mut w = vec![Complex64::ZERO; n];
         let mut uc = Vec::with_capacity(n);
 
@@ -455,7 +454,7 @@ mod hessenberg_tests {
     use num::complex::{Complex64, ComplexFloat};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
-    use tensor_math::utilities::matrix::eye;
+
 
     fn assert_f64_hessenberg_surfaces(input: Matrix<f64>) {
         let (upper, upper_q) = input.clone().upper_hessenberg().unwrap();
@@ -933,7 +932,7 @@ mod hessenberg_tests {
         let (h, q) = m1.clone().upper_hessenberg().unwrap();
 
         assert_eq!(h, Matrix::zeros(5, 5));
-        assert_eq!(q, eye(5));
+        assert_eq!(q, Matrix::eye(5));
     }
 
     #[test]
@@ -941,10 +940,10 @@ mod hessenberg_tests {
         let m1 = Matrix::<f64>::zeros(0, 0);
         let (h, q) = m1.clone().upper_hessenberg().unwrap();
         assert_eq!(h, Matrix::zeros(0, 0));
-        assert_eq!(q, eye(0));
+        assert_eq!(q, Matrix::eye(0));
         let (h, q) = m1.clone().lower_hessenberg().unwrap();
         assert_eq!(h, Matrix::zeros(0, 0));
-        assert_eq!(q, eye(0));
+        assert_eq!(q, Matrix::eye(0));
     }
 
     #[test]
@@ -980,7 +979,7 @@ mod hessenberg_tests {
         assert!(!approx_eq!(
             Matrix<f64>,
             q1.clone(),
-            eye(5),
+            Matrix::eye(5),
             epsilon = 1e-10
         ));
 
@@ -1006,7 +1005,7 @@ mod hessenberg_tests {
         assert!(!approx_eq!(
             Matrix<f64>,
             q1.clone(),
-            eye(5),
+            Matrix::eye(5),
             epsilon = 1e-10
         ));
 
@@ -1064,7 +1063,7 @@ mod hessenberg_tests {
         assert!(!approx_eq!(
             Matrix<Complex64>,
             q2.clone(),
-            eye(5),
+            Matrix::eye(5),
             epsilon = 1e-10
         ));
 
@@ -1090,7 +1089,7 @@ mod hessenberg_tests {
         assert!(!approx_eq!(
             Matrix<Complex64>,
             q2.clone(),
-            eye(5),
+            Matrix::eye(5),
             epsilon = 1e-10
         ));
     }

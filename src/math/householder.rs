@@ -1,6 +1,5 @@
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
-use crate::utilities::matrix::identity;
 use float_cmp::approx_eq;
 use num::complex::Complex64;
 use std::cmp::min;
@@ -88,7 +87,7 @@ impl HouseholderReflectors<f64> {
     pub fn accumulate_q(&self) -> Matrix<f64> {
         let n = self.rows;
         let mut w = vec![0.0; n];
-        let mut q = identity::<f64>(self.rows);
+        let mut q = Matrix::identity(self.rows);
 
         // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
@@ -119,7 +118,7 @@ impl HouseholderReflectors<Complex64> {
     /// ```
     pub fn accumulate_q(&self) -> Matrix<Complex64> {
         let n = self.rows;
-        let mut q = identity::<Complex64>(n);
+        let mut q = Matrix::identity(n);
         let mut w = vec![Complex64::ZERO; n];
         let mut uc = Vec::with_capacity(n);
 
@@ -372,7 +371,7 @@ mod householder_tests {
     use tensor_math::definitions::tensor::Tensor;
     use tensor_math::definitions::traits::TryIntoMatrix;
     use tensor_math::shape;
-    use tensor_math::utilities::matrix::eye;
+
 
     fn assert_f64_qr(input: Matrix<f64>) {
         let (r, reflectors) = input.clone().householder_r();
@@ -395,7 +394,7 @@ mod householder_tests {
                 .transpose()
                 .mat_mul(q.clone())
                 .unwrap()
-                .approx_eq(eye(q.rows()), margin)
+                .approx_eq(Matrix::eye(q.rows()), margin)
         );
         for row in 0..r.rows() {
             for col in 0..row.min(r.cols()) {
@@ -425,7 +424,7 @@ mod householder_tests {
                 .conj_transpose()
                 .mat_mul(q.clone())
                 .unwrap()
-                .approx_eq(eye(q.rows()), margin)
+                .approx_eq(Matrix::eye(q.rows()), margin)
         );
         for row in 0..r.rows() {
             for col in 0..row.min(r.cols()) {
@@ -531,8 +530,8 @@ mod householder_tests {
         let m1 = Matrix::<f64>::zeros(3, 3);
         let m2 = Matrix::<Complex64>::zeros(3, 3);
 
-        assert_eq!(m1.clone().householder(), (eye(3), m1));
-        assert_eq!(m2.clone().householder(), (eye(3), m2));
+        assert_eq!(m1.clone().householder(), (Matrix::eye(3), m1));
+        assert_eq!(m2.clone().householder(), (Matrix::eye(3), m2));
     }
 
     #[test]
@@ -605,17 +604,17 @@ mod householder_tests {
     fn householder_empty_matrices() {
         let m1 = Matrix::<f64>::zeros(0, 0);
         let (q1, r1) = m1.clone().householder();
-        assert_eq!(q1, eye(0));
+        assert_eq!(q1, Matrix::eye(0));
         assert_eq!(r1, m1);
 
         let m2 = Matrix::<f64>::zeros(3, 0);
         let (q2, r2) = m2.clone().householder();
-        assert_eq!(q2, eye(3));
+        assert_eq!(q2, Matrix::eye(3));
         assert_eq!(r2, m2);
 
         let m3 = Matrix::<f64>::zeros(0, 3);
         let (q3, r3) = m3.clone().householder();
-        assert_eq!(q3, eye(0));
+        assert_eq!(q3, Matrix::eye(0));
         assert_eq!(r3, m3);
     }
 
@@ -705,12 +704,12 @@ mod householder_tests {
             vectors: vec![Matrix::from_shape(0, 1), Matrix::from_shape(0, 1)],
             rows: 2,
         };
-        assert_eq!(noop_real.accumulate_q(), eye(2));
+        assert_eq!(noop_real.accumulate_q(), Matrix::eye(2));
         let noop_complex = super::HouseholderReflectors::<Complex64> {
             vectors: vec![Matrix::from_shape(0, 1), Matrix::from_shape(0, 1)],
             rows: 2,
         };
-        assert_eq!(noop_complex.accumulate_q(), eye(2));
+        assert_eq!(noop_complex.accumulate_q(), Matrix::eye(2));
     }
 
     #[test]
