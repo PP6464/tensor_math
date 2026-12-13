@@ -63,11 +63,8 @@ impl Matrix<Complex64> {
     /// assert!(matches!(rectangular.eigenvalues(), Err(TensorErrors::NonSquareMatrix)));
     /// ```
     pub fn eigenvalues(self) -> Result<Vec<Complex64>, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        if self.rows <= 1 {
+        let ord = self.square_order()?;
+        if ord <= 1 {
             return Ok(self.elements.clone());
         }
 

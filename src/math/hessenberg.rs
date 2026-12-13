@@ -164,11 +164,7 @@ impl Matrix<f64> {
     pub fn upper_hessenberg_h(
         self,
     ) -> Result<(Matrix<f64>, HessenbergReflectors<f64>), TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = self.square_order()?;
 
         // All 0x0, 1x1 and 2x2 matrices are trivially upper Hessenberg
         if ord < 3 {
@@ -288,11 +284,7 @@ impl Matrix<Complex64> {
     pub fn upper_hessenberg_h(
         self,
     ) -> Result<(Matrix<Complex64>, HessenbergReflectors<Complex64>), TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = self.square_order()?;
 
         // All 0x0, 1x1 and 2x2 matrices are trivially upper Hessenberg
         if ord < 3 {

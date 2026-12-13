@@ -93,12 +93,9 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
     /// assert!(matches!(rectangular.trace(), Err(TensorErrors::NonSquareMatrix)));
     /// ```
     pub fn trace(self: &Matrix<T>) -> Result<T, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let mut diag_slice = Vec::with_capacity(self.rows);
-        for i in 0..self.rows {
+        let ord = self.square_order()?;
+        let mut diag_slice = Vec::with_capacity(ord);
+        for i in 0..ord {
             diag_slice.push(self[&[i, i]].clone());
         }
 
@@ -128,12 +125,9 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Matrix<T> {
     /// assert_eq!(values.trace_mt().unwrap(), 5);
     /// ```
     pub fn trace_mt(self: &Matrix<T>) -> Result<T, TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let mut diag_slice = Vec::with_capacity(self.rows);
-        for i in 0..self.rows {
+        let ord = self.square_order()?;
+        let mut diag_slice = Vec::with_capacity(ord);
+        for i in 0..ord {
             diag_slice.push(self[&[i, i]].clone());
         }
 

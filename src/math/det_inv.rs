@@ -6,14 +6,6 @@ use num::complex::Complex64;
 use num::{One, Zero};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
-fn square_order<T>(matrix: &Matrix<T>) -> Result<usize, TensorErrors> {
-    if !matrix.is_square() {
-        return Err(TensorErrors::NonSquareMatrix);
-    }
-
-    Ok(matrix.rows)
-}
-
 /*
 --------------------------------------------
 * Real-valued determinant and inverse
@@ -31,7 +23,7 @@ impl Matrix<f64> {
     /// assert_eq!(matrix.det().unwrap(), -2.0);
     /// ```
     pub fn det(self) -> Result<f64, TensorErrors> {
-        let ord = square_order(&self)?;
+        let ord = self.square_order()?;
         if ord == 0 {
             return Ok(1.0);
         }
@@ -60,7 +52,7 @@ impl Matrix<f64> {
     /// assert!(matches!(singular.inv(), Err(TensorErrors::DeterminantZero)));
     /// ```
     pub fn inv(self) -> Result<Matrix<f64>, TensorErrors> {
-        let ord = square_order(&self)?;
+        let ord = self.square_order()?;
         if ord == 0 {
             return Ok(self.clone());
         }
@@ -102,7 +94,7 @@ impl Matrix<Complex64> {
     /// assert_eq!(matrix.det().unwrap(), Complex64::new(2.0, 1.0));
     /// ```
     pub fn det(self) -> Result<Complex64, TensorErrors> {
-        let ord = square_order(&self)?;
+        let ord = self.square_order()?;
         if ord == 0 {
             return Ok(Complex64::ONE);
         }
@@ -128,7 +120,7 @@ impl Matrix<Complex64> {
     /// assert_eq!(matrix.inv().unwrap()[(0, 0)], Complex64::new(0.5, 0.0));
     /// ```
     pub fn inv(self) -> Result<Matrix<Complex64>, TensorErrors> {
-        let ord = square_order(&self)?;
+        let ord = self.square_order()?;
         if ord == 0 {
             return Ok(self.clone());
         }
@@ -169,7 +161,7 @@ impl Matrix<Complex64> {
 pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone + Zero + One>(
     m: &Matrix<T>,
 ) -> Result<T, TensorErrors> {
-    let ord = square_order(m)?;
+    let ord = m.square_order()?;
 
     if ord == 0 {
         return Ok(T::one());
@@ -261,7 +253,7 @@ where
         + One
         + PartialEq,
 {
-    let ord = square_order(m)?;
+    let ord = m.square_order()?;
 
     if ord == 0 {
         return Ok(m.clone());

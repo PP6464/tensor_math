@@ -29,11 +29,7 @@ impl Matrix<Complex64> {
     /// assert!(matches!(rectangular.schur_decompose(), Err(TensorErrors::NonSquareMatrix)));
     /// ```
     pub fn schur_decompose(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
-        if !self.is_square() {
-            return Err(TensorErrors::NonSquareMatrix);
-        }
-
-        let ord = self.rows;
+        let ord = self.square_order()?;
         if ord <= 1 {
             return Ok((identity(ord), self));
         }

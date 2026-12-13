@@ -214,11 +214,7 @@ pub fn gaussian_sample(
 /// assert_eq!(pdf.shape(), shape![3, 3]);
 /// ```
 pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f64>, TensorErrors> {
-    if !sigma.is_square() {
-        return Err(TensorErrors::NonSquareMatrix);
-    }
-
-    let ord = sigma.rows;
+    let ord = sigma.square_order()?;
 
     if ord != shape.rank() {
         return Err(TensorErrors::RanksDoNotMatch(ord, shape.rank()));

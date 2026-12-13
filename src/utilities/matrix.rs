@@ -150,6 +150,15 @@ impl<T> Matrix<T> {
     {
         Matrix::from_value(rows, cols, T::zero())
     }
+
+    /// Returns n for an nxn matrix, or fails otherwise.
+    pub(crate) fn square_order(&self) -> Result<usize, TensorErrors> {
+        if !self.is_square() {
+            return Err(TensorErrors::NonSquareMatrix);
+        }
+
+        Ok(self.rows)
+    }
 }
 
 /// Constructs an identity matrix of `T` values of the given size.
