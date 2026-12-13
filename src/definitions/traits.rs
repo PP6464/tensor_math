@@ -20,6 +20,14 @@ Tensor Conversion Traits
 /// assert_eq!(tensor.shape(), Shape::new(vec![3]));
 /// ```
 pub trait IntoTensor<T> {
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::traits::IntoTensor;
+    ///
+    /// let tensor = vec![1, 2].into_tensor();
+    /// assert_eq!(tensor.elements(), &[1, 2]);
+    /// ```
     fn into_tensor(self) -> Tensor<T>;
 }
 
@@ -36,6 +44,22 @@ pub trait IntoTensor<T> {
 pub trait TryIntoTensor<T> {
     type Error;
 
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::traits::TryIntoTensor;
+    ///
+    /// let tensor = vec![1, 2].try_into_tensor().unwrap();
+    /// assert_eq!(tensor.elements(), &[1, 2]);
+    /// ```
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::traits::TryIntoTensor;
+    ///
+    /// let tensor = vec![1, 2].try_into_tensor().unwrap();
+    /// assert_eq!(tensor.elements(), &[1, 2]);
+    /// ```
     fn try_into_tensor(self) -> Result<Tensor<T>, Self::Error>;
 }
 
@@ -65,6 +89,14 @@ impl<T, O: IntoTensor<T>> TryIntoTensor<T> for O {
 /// assert_eq!(matrix.shape(), Shape::new(vec![1, 3]));
 /// ```
 pub trait IntoMatrix<T> {
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::traits::IntoMatrix;
+    ///
+    /// let matrix = vec![1, 2].into_matrix();
+    /// assert_eq!(matrix.elements(), &[1, 2]);
+    /// ```
     fn into_matrix(self) -> Matrix<T>;
 }
 
@@ -91,5 +123,13 @@ pub trait IntoMatrix<T> {
 pub trait TryIntoMatrix<T> {
     type Error;
 
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, tensor::Tensor, traits::TryIntoMatrix};
+    ///
+    /// let tensor = Tensor::new(Shape::new(vec![1, 2]), vec![1, 2]).unwrap();
+    /// assert_eq!(tensor.try_into_matrix().unwrap().elements(), &[1, 2]);
+    /// ```
     fn try_into_matrix(self) -> Result<Matrix<T>, Self::Error>;
 }

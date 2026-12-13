@@ -12,6 +12,7 @@ use rayon::iter::ParallelIterator;
 impl<T> TensorSlice<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -21,6 +22,15 @@ impl<T> TensorSlice<'_, T> {
     /// assert_eq!(mapped.shape(), shape![2, 2]);
     /// assert_eq!(mapped.elements(), &[20, 30, 50, 60]);
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// let out = s.map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.iter().map(f).collect::<Tensor<_>>();
@@ -29,6 +39,17 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.par_map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn par_map_refs<F: Send>(&self, f: impl Fn(&T) -> F + Send + Sync) -> Tensor<F>
     where
         T: Send + Sync,
@@ -41,6 +62,7 @@ impl<T> TensorSlice<'_, T> {
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -50,6 +72,15 @@ impl<T> TensorSlice<'_, T> {
     /// let indexed = slice.enumerated_map_refs(|(index, value)| value + index[1] as i32);
     /// assert_eq!(indexed.elements(), &[3, 5]);
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// let out = s.enumerated_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut((Vec<usize>, &T)) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.enumerated_iter().map(f).collect::<Tensor<_>>();
@@ -58,6 +89,17 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.enumerated_par_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_par_map_refs<F: Send>(
         &self,
         f: impl Fn((Vec<usize>, &T)) -> F + Send + Sync,
@@ -73,6 +115,7 @@ impl<T> TensorSlice<'_, T> {
 
     /// Returns an iterator that is enumerated with tensor indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -81,6 +124,15 @@ impl<T> TensorSlice<'_, T> {
     /// let indices: Vec<_> = tensor.slice(&[1..2, 0..2]).unwrap()
     ///     .enumerated_iter().map(|(index, value)| (index, *value)).collect();
     /// assert_eq!(indices, vec![(vec![0, 0], 3), (vec![0, 1], 4)]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// let iter = s.enumerated_iter();
+    /// assert_eq!(iter.count(), 4);
     /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = (Vec<usize>, &T)> {
         let shape = self.shape();
@@ -92,6 +144,17 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns a parallel iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let iter = s.enumerated_par_iter();
+    /// assert_eq!(iter.count(), 4);
+    /// ```
     pub fn enumerated_par_iter(&self) -> impl ParallelIterator<Item = (Vec<usize>, &T)> + '_
     where
         T: Send + Sync,
@@ -107,6 +170,7 @@ impl<T> TensorSlice<'_, T> {
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -116,6 +180,14 @@ impl<T> TensorSlice<'_, T> {
     /// let inner = outer.reslice(&[1, 1], &[-1, -1]).unwrap();
     /// assert_eq!(inner.iter().copied().collect::<Vec<_>>(), vec![5]);
     /// assert!(outer.reslice(&[-1, 0], &[0, 0]).is_err());
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.slice(&[0..2, 0..2]).unwrap();
+    /// assert_eq!(s.reslice(&[0, 0], &[0, 0]).unwrap().shape(), shape![2, 2]);
     /// ```
     pub fn reslice(
         &self,

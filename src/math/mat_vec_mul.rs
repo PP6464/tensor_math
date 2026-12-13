@@ -51,6 +51,7 @@ impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -86,6 +87,7 @@ impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -129,6 +131,7 @@ impl<T> Matrix<T> {
     /// Computes the product of a vector with this matrix.
     /// This fails if the length of the vector does not match `self.rows`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -163,6 +166,15 @@ impl<T> Matrix<T> {
 
     /// Computes the product of a vector with this matrix.
     /// This fails if the length of the vector does not match `self.rows`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// assert_eq!(matrix.vec_mat_mul_mt(&[5.0, 6.0]).unwrap(), vec![23.0, 34.0]);
+    /// ```
     pub fn vec_mat_mul_mt(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -203,6 +215,7 @@ impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector, and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols` or if the length of `out.len() != self.rows`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -235,6 +248,17 @@ impl<T> Matrix<T> {
 
     /// Computes the product of this matrix with a vector and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols` or if `out.len() != self.rows`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let mut out = [0.0, 0.0];
+    /// matrix.mat_vec_mul_mt_into_slice(&[5.0, 6.0], &mut out).unwrap();
+    /// assert_eq!(out, [17.0, 39.0]);
+    /// ```
     pub fn mat_vec_mul_mt_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -261,6 +285,17 @@ impl<T> Matrix<T> {
 
     /// Computes the product of a vector with this matrix and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.rows` or if `out.len() != self.cols`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut out = [0, 0];
+    /// matrix.vec_mat_mul_into_slice(&[5, 6], &mut out).unwrap();
+    /// assert_eq!(out, [23, 34]);
+    /// ```
     pub fn vec_mat_mul_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -285,6 +320,17 @@ impl<T> Matrix<T> {
 
     /// Computes the product of a vector with this matrix and stores it into `out`.
     /// This fails if the length of the vector does not match `self.rows` or if `out.len() != self.cols`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let mut out = [0.0, 0.0];
+    /// matrix.vec_mat_mul_mt_into_slice(&[5.0, 6.0], &mut out).unwrap();
+    /// assert_eq!(out, [23.0, 34.0]);
+    /// ```
     pub fn vec_mat_mul_mt_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -317,6 +363,16 @@ impl<T> Matrix<T> {
 impl<T> MatrixSlice<'_, T> {
     /// Computes the product of this matrix slice with a vector.
     /// This fails if the length of the vector does not match `self.cols()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// assert_eq!(slice.mat_vec_mul(&[5, 6]).unwrap(), vec![17, 39]);
+    /// ```
     pub fn mat_vec_mul(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -344,6 +400,16 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of this matrix slice with a vector.
     /// This fails if the length of the vector does not match `self.cols()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// assert_eq!(slice.mat_vec_mul_mt(&[5.0, 6.0]).unwrap(), vec![17.0, 39.0]);
+    /// ```
     pub fn mat_vec_mul_mt(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -380,6 +446,16 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of a vector with this matrix slice.
     /// This fails if the length of the vector does not match `self.rows()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// assert_eq!(slice.vec_mat_mul(&[5, 6]).unwrap(), vec![23, 34]);
+    /// ```
     pub fn vec_mat_mul(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -409,6 +485,16 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of a vector with this matrix slice.
     /// This fails if the length of the vector does not match `self.rows()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// assert_eq!(slice.vec_mat_mul_mt(&[5.0, 6.0]).unwrap(), vec![23.0, 34.0]);
+    /// ```
     pub fn vec_mat_mul_mt(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -449,6 +535,18 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of this matrix slice with a vector, and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols()` or if the length of `out.len() != self.rows()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// let mut out = [0, 0];
+    /// slice.mat_vec_mul_into_slice(&[5, 6], &mut out).unwrap();
+    /// assert_eq!(out, [17, 39]);
+    /// ```
     pub fn mat_vec_mul_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -473,6 +571,18 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of this matrix slice with a vector and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols()` or if `out.len() != self.rows()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// let mut out = [0.0, 0.0];
+    /// slice.mat_vec_mul_mt_into_slice(&[5.0, 6.0], &mut out).unwrap();
+    /// assert_eq!(out, [17.0, 39.0]);
+    /// ```
     pub fn mat_vec_mul_mt_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -499,6 +609,18 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of a vector with this matrix slice and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.rows()` or if `out.len() != self.cols()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// let mut out = [0, 0];
+    /// slice.vec_mat_mul_into_slice(&[5, 6], &mut out).unwrap();
+    /// assert_eq!(out, [23, 34]);
+    /// ```
     pub fn vec_mat_mul_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
@@ -523,6 +645,18 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Computes the product of a vector with this matrix slice and stores it into `out`.
     /// This fails if the length of the vector does not match `self.rows()` or if `out.len() != self.cols()`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let slice = matrix.slice(0..2, 0..2).unwrap();
+    /// let mut out = [0.0, 0.0];
+    /// slice.vec_mat_mul_mt_into_slice(&[5.0, 6.0], &mut out).unwrap();
+    /// assert_eq!(out, [23.0, 34.0]);
+    /// ```
     pub fn vec_mat_mul_mt_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
@@ -640,38 +774,54 @@ mod tests {
         assert!(matrix.clone().vec_mat_mul(&[1]).is_err());
         assert!(matrix.clone().vec_mat_mul_mt(&[1]).is_err());
 
-        assert!(matrix
-            .clone()
-            .mat_vec_mul_into_slice(&[1, 2], &mut [0, 0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .mat_vec_mul_into_slice(&[1, 2, 3], &mut [0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .vec_mat_mul_into_slice(&[1], &mut [0, 0, 0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .vec_mat_mul_into_slice(&[1, 2], &mut [0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .vec_mat_mul_mt_into_slice(&[1, 2], &mut [0])
-            .is_err());
+        assert!(
+            matrix
+                .clone()
+                .mat_vec_mul_into_slice(&[1, 2], &mut [0, 0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .mat_vec_mul_into_slice(&[1, 2, 3], &mut [0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .vec_mat_mul_into_slice(&[1], &mut [0, 0, 0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .vec_mat_mul_into_slice(&[1, 2], &mut [0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
+                .is_err()
+        );
+        assert!(
+            matrix
+                .clone()
+                .vec_mat_mul_mt_into_slice(&[1, 2], &mut [0])
+                .is_err()
+        );
 
         let slice = matrix.slice(0..2, 0..3).unwrap();
         assert!(slice.mat_vec_mul(&[1, 2]).is_err());
@@ -680,17 +830,23 @@ mod tests {
         assert!(slice.vec_mat_mul_mt(&[1]).is_err());
         assert!(slice.mat_vec_mul_into_slice(&[1, 2], &mut [0, 0]).is_err());
         assert!(slice.mat_vec_mul_into_slice(&[1, 2, 3], &mut [0]).is_err());
-        assert!(slice
-            .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
-            .is_err());
-        assert!(slice
-            .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
-            .is_err());
+        assert!(
+            slice
+                .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
+                .is_err()
+        );
+        assert!(
+            slice
+                .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
+                .is_err()
+        );
         assert!(slice.vec_mat_mul_into_slice(&[1], &mut [0, 0, 0]).is_err());
         assert!(slice.vec_mat_mul_into_slice(&[1, 2], &mut [0]).is_err());
-        assert!(slice
-            .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
-            .is_err());
+        assert!(
+            slice
+                .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
+                .is_err()
+        );
         assert!(slice.vec_mat_mul_mt_into_slice(&[1, 2], &mut [0]).is_err());
     }
 

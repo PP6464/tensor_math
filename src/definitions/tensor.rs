@@ -16,6 +16,15 @@ use std::vec::IntoIter;
 */
 
 #[derive(Clone, Eq, PartialEq, Hash)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::tensor::Tensor;
+/// use tensor_math::shape;
+/// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+/// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+/// assert_eq!(t.elements(), &[1, 2]);
+/// ```
 pub struct Tensor<T> {
     pub(crate) shape: Shape,
     pub(crate) strides: Strides,
@@ -109,6 +118,7 @@ impl<T> Tensor<T> {
     /// Returns a new tensor with the specified shape and elements.
     /// This fails if the number of elements does not match `shape.element_count()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///
@@ -131,27 +141,61 @@ impl<T> Tensor<T> {
     }
 
     /// Returns the elements of the tensor.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(t.elements(), &[1, 2, 3, 4]);
+    /// ```
     pub fn elements(&self) -> &[T] {
         &self.elements
     }
 
     /// Returns a mutable reference to the elements of the tensor.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// t.elements_mut()[0] = 9;
+    /// assert_eq!(t.elements()[0], 9);
+    /// ```
     pub fn elements_mut(&mut self) -> &mut [T] {
         &mut self.elements
     }
 
     /// Returns the shape of the tensor.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(t.shape(), shape![2, 2]);
+    /// ```
     pub fn shape(&self) -> Shape {
         self.shape.clone()
     }
 
     /// Returns the rank of the tensor.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(t.rank(), 2);
+    /// ```
     pub fn rank(&self) -> usize {
         self.shape.rank()
     }
 
     /// Gets the element at the specified indices, returning `None` if the indices are out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///
@@ -183,6 +227,7 @@ impl<T> Tensor<T> {
 
     /// Gets a mutable reference to the element at the specified indices, returning `None` if the indices are out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///
@@ -213,6 +258,15 @@ impl<T> Tensor<T> {
     }
 
     /// Consumes the tensor and returns a parallel iterator over its elements.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// assert_eq!(t.into_par_iter().count(), 4);
+    /// ```
     pub fn into_par_iter(self) -> impl ParallelIterator<Item = T>
     where
         T: Send + Sync,
@@ -222,6 +276,7 @@ impl<T> Tensor<T> {
 
     /// Swaps the elements at the indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///

@@ -38,6 +38,14 @@ macro_rules! transpose {
 /// Implement an operation element-wise for tensors and matrices.
 /// Also allows you to implement operations with a tensor/matrix and a single value
 /// By applying the operation between it and each element of the tensor/matrix in turn.
+/// # Examples
+///
+/// ```
+/// use std::ops::Add;
+/// // The item-context invocation is `impl_bin_op!(Add, add);`.
+/// let add: fn(i32, i32) -> i32 = <i32 as Add>::add;
+/// assert_eq!(add(2, 3), 5);
+/// ```
 macro_rules! impl_bin_op {
     ($op:ident, $op_fn:ident) => {
         impl<T: $op<Output = T>> $op<Tensor<T>> for Tensor<T> {
@@ -347,6 +355,15 @@ macro_rules! impl_bin_op {
 }
 #[macro_export]
 /// Implement an assignment operation element-wise for tensors and matrices.
+/// # Examples
+///
+/// ```
+/// use std::ops::AddAssign;
+/// // The item-context invocation is `impl_assign_op!(AddAssign, add_assign);`.
+/// let mut value = 2;
+/// value.add_assign(3);
+/// assert_eq!(value, 5);
+/// ```
 macro_rules! impl_assign_op {
     ($op:ident, $op_fn:ident) => {
         impl<T: $op> $op<Tensor<T>> for Tensor<T> {
@@ -390,6 +407,11 @@ macro_rules! impl_assign_op {
 
 pub(crate) mod internal_macros {
     #[macro_export]
+    /// # Examples
+    ///
+    /// ```
+    /// assert_eq!(tensor_math::mat_addr!((1, 2), 4), 6);
+    /// ```
     macro_rules! mat_addr {
         ($indices:expr, $cols:expr) => {
             $indices.0 * $cols + $indices.1

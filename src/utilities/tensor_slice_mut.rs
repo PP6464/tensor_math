@@ -14,6 +14,7 @@ use rayon::iter::ParallelIterator;
 impl<T> TensorSliceMut<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -23,6 +24,15 @@ impl<T> TensorSliceMut<'_, T> {
     /// assert_eq!(mapped.shape(), shape![2, 1]);
     /// assert_eq!(mapped.elements(), &[10, 30]);
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// let out = s.map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.iter().map(f).collect::<Tensor<_>>();
@@ -31,6 +41,17 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.par_map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn par_map_refs<F: Send>(&self, f: impl Fn(&T) -> F + Send + Sync) -> Tensor<F>
     where
         T: Send + Sync,
@@ -42,6 +63,16 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// let out = s.enumerated_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut((Vec<usize>, &T)) -> F) -> Tensor<F> {
         let shape = self.shape();
         let mapped = self.enumerated_iter().map(f).collect::<Tensor<_>>();
@@ -50,6 +81,17 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference, enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.enumerated_par_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_par_map_refs<F: Send>(
         &self,
         f: impl Fn((Vec<usize>, &T)) -> F + Send + Sync,
@@ -64,6 +106,16 @@ impl<T> TensorSliceMut<'_, T> {
     }
 
     /// Returns an iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// let iter = s.enumerated_iter();
+    /// assert_eq!(iter.count(), 4);
+    /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = (Vec<usize>, &T)> {
         let shape = self.shape();
         self.iter().enumerate().map(move |(index, elem)| {
@@ -78,6 +130,7 @@ impl<'a, T> TensorSliceMut<'a, T> {
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -87,6 +140,14 @@ impl<'a, T> TensorSliceMut<'a, T> {
     ///     .reslice_mut(&[1, 1], &[-1, -1]).unwrap()
     ///     .iter_mut().for_each(|value| *value = 0);
     /// assert_eq!(tensor.get(&[1, 1]), Some(&0));
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// assert_eq!(s.reslice_mut(&[0, 0], &[0, 0]).unwrap().shape(), shape![2, 2]);
     /// ```
     pub fn reslice_mut(
         self,
@@ -138,6 +199,17 @@ impl<'a, T> TensorSliceMut<'a, T> {
     }
 
     /// Returns a parallel iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let iter = s.enumerated_par_iter();
+    /// assert_eq!(iter.count(), 4);
+    /// ```
     pub fn enumerated_par_iter(&self) -> impl ParallelIterator<Item = (Vec<usize>, &T)> + '_
     where
         T: Send + Sync,
@@ -151,6 +223,17 @@ impl<'a, T> TensorSliceMut<'a, T> {
     }
 
     /// Returns a mutable iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// let iter = s.enumerated_iter_mut();
+    /// iter.for_each(|(_, x)| *x = 7);
+    /// assert_eq!(s.get(&[0, 0]), Some(&7));
+    /// ```
     pub fn enumerated_iter_mut(&mut self) -> impl Iterator<Item = (Vec<usize>, &mut T)> + '_ {
         let shape = self.shape();
         self.iter_mut().enumerate().map(move |(index, elem)| {
@@ -161,6 +244,18 @@ impl<'a, T> TensorSliceMut<'a, T> {
     }
 
     /// Returns a parallel mutable iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let iter = s.enumerated_par_iter_mut();
+    /// iter.for_each(|(_, x)| *x = 7);
+    /// assert_eq!(s.get(&[0, 0]), Some(&7));
+    /// ```
     pub fn enumerated_par_iter_mut(
         &mut self,
     ) -> impl ParallelIterator<Item = (Vec<usize>, &mut T)> + '_
@@ -178,6 +273,7 @@ impl<'a, T> TensorSliceMut<'a, T> {
     /// Sets all the values in the tensor slice to the given values.
     /// This fails if the shape of the values does not match the tensor slice's shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -186,6 +282,16 @@ impl<'a, T> TensorSliceMut<'a, T> {
     /// tensor.slice_mut(&[0..1, 0..2]).unwrap()
     ///     .set_all(&Tensor::new(shape![1, 2], vec![8, 9]).unwrap()).unwrap();
     /// assert_eq!(tensor.elements(), &[8, 9, 3, 4]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// let v = Tensor::new(shape![2, 2], vec![5, 6, 7, 8]).unwrap();
+    /// s.set_all(&v).unwrap();
+    /// assert_eq!(s.get(&[0, 0]), Some(&5));
     /// ```
     pub fn set_all(&mut self, values: &Tensor<T>) -> Result<(), TensorErrors>
     where
@@ -209,6 +315,17 @@ impl<'a, T> TensorSliceMut<'a, T> {
 
     /// Sets all the values in the tensor slice to the given values.
     /// This fails if the shape of the values does not match the tensor slice's shape.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = t.slice_mut(&[0..2, 0..2]).unwrap();
+    /// let v = Tensor::new(shape![2, 2], vec![5, 6, 7, 8]).unwrap();
+    /// s.set_all_from_slice(&v.as_tensor_slice()).unwrap();
+    /// assert_eq!(s.get(&[0, 0]), Some(&5));
+    /// ```
     pub fn set_all_from_slice(&mut self, values: &TensorSlice<T>) -> Result<(), TensorErrors>
     where
         T: Clone,

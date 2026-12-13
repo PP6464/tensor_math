@@ -15,6 +15,7 @@ impl<T> Tensor<T> {
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result.
     /// This fails if the tensors do not have the same shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -53,6 +54,7 @@ impl<T> Tensor<T> {
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result.
     /// This fails if the tensors do not have the same shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -98,6 +100,7 @@ impl<T> Matrix<T> {
     /// Computes the dot product of the two matrices, i.e. the elementwise product, then the sum of the result.
     /// This fails if the matrices do not have the same shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -135,6 +138,7 @@ impl<T> Matrix<T> {
     /// Computes the dot product of two matrices, i.e. the element-wise product, then the sum of the result.
     /// This fails if the matrices do not have the same shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///

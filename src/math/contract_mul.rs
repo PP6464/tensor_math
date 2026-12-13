@@ -25,6 +25,7 @@ impl<T> Tensor<T> {
     /// result[&[i, j, k, l, m\]\] = sum(x=0, x=c) { first[&[i, j, x\]\] * second[&[x, k, l, m\]\] }.
     /// This fails if the tensors have shapes that are not compatible.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -126,6 +127,7 @@ impl<T> Tensor<T> {
     /// result[&[i, j, k, l, m\]\] = sum(x=0, x=c) { first[&[i, j, x\]\] * second[&[x, k, l, m\]\] }.
     /// This fails if the tensors have shapes that are not compatible.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -229,6 +231,7 @@ impl<T> Matrix<T> {
     /// Does matrix multiplication with another matrix.
     /// This fails if the matrices are not multiplicatively compatible.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -278,6 +281,7 @@ impl<T> Matrix<T> {
     /// Does matrix multiplication on multiple threads.
     /// This fails if the matrices are not multiplicatively compatible.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///

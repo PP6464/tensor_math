@@ -11,6 +11,16 @@ use std::ops::Index;
 */
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::tensor::Tensor;
+/// use tensor_math::shape;
+/// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+/// let s = t.as_tensor_slice();
+/// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+/// assert_eq!(t.as_tensor_slice().get(&[1]), Some(&2));
+/// ```
 pub struct TensorSlice<'a, T> {
     pub(crate) orig: &'a Tensor<T>,
     pub(crate) start: Vec<usize>,
@@ -19,16 +29,43 @@ pub struct TensorSlice<'a, T> {
 
 impl<T> TensorSlice<'_, T> {
     /// Returns the start position of the tensor slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.as_tensor_slice();
+    /// assert_eq!(s.start(), &[0, 0]);
+    /// ```
     pub fn start(&self) -> &[usize] {
         &self.start
     }
 
     /// Returns the end position of the tensor slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.as_tensor_slice();
+    /// assert_eq!(s.end(), &[2, 2]);
+    /// ```
     pub fn end(&self) -> &[usize] {
         &self.end
     }
 
     /// Returns the shape of the tensor slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.as_tensor_slice();
+    /// assert_eq!(s.shape(), shape![2, 2]);
+    /// ```
     pub fn shape(&self) -> Shape {
         Shape::new(
             self.end
@@ -40,12 +77,22 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns the rank of the tensor slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.as_tensor_slice();
+    /// assert_eq!(s.rank(), 2);
+    /// ```
     pub fn rank(&self) -> usize {
         self.end.len()
     }
 
     /// Gets a reference to the element at the specified indices in the tensor slice, returning `None` if the indices are out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///
@@ -90,6 +137,7 @@ impl<T> TensorSlice<'_, T> {
 
     /// Returns an iterator over the elements of the tensor slice.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///
@@ -108,6 +156,16 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns a parallel iterator over the elements of the tensor slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.as_tensor_slice();
+    /// use rayon::iter::ParallelIterator;
+    /// assert_eq!(s.par_iter().count(), 4);
+    /// ```
     pub fn par_iter(&self) -> impl IndexedParallelIterator<Item = &T>
     where
         T: Send + Sync,
@@ -124,6 +182,7 @@ impl<T> TensorSlice<'_, T> {
 
     /// Returns an iterator over chunks of elements.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///
@@ -142,6 +201,16 @@ impl<T> TensorSlice<'_, T> {
     }
 
     /// Returns a parallel iterator over chunks of elements.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let s = t.as_tensor_slice();
+    /// use rayon::iter::ParallelIterator;
+    /// assert_eq!(s.par_chunks(3).count(), 2);
+    /// ```
     pub fn par_chunks(&self, n: usize) -> impl IndexedParallelIterator<Item = Vec<&T>>
     where
         T: Send + Sync,
@@ -190,6 +259,7 @@ impl<T> Index<&[usize]> for TensorSlice<'_, T> {
 impl<T: Clone> TensorSlice<'_, T> {
     /// Clones the slice into a new tensor.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, tensor::Tensor};
     ///

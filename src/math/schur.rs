@@ -14,6 +14,7 @@ impl Matrix<Complex64> {
     /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
     /// This fails if the input matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -112,6 +113,7 @@ impl Matrix<f64> {
     /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
     /// This fails if the input matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -138,19 +140,21 @@ mod schur_decompose_test {
 
         assert_eq!(z.shape(), input.shape());
         assert_eq!(t.shape(), input.shape());
-        assert!(z
-            .clone()
-            .conj_transpose()
-            .mat_mul(z.clone())
-            .unwrap()
-            .approx_eq(eye(input.rows()), margin));
-        assert!(z
-            .clone()
-            .mat_mul(t.clone())
-            .unwrap()
-            .mat_mul(z.conj_transpose())
-            .unwrap()
-            .approx_eq(input, margin));
+        assert!(
+            z.clone()
+                .conj_transpose()
+                .mat_mul(z.clone())
+                .unwrap()
+                .approx_eq(eye(input.rows()), margin)
+        );
+        assert!(
+            z.clone()
+                .mat_mul(t.clone())
+                .unwrap()
+                .mat_mul(z.conj_transpose())
+                .unwrap()
+                .approx_eq(input, margin)
+        );
 
         for row in 0..t.rows() {
             for col in 0..row {

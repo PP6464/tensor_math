@@ -8,6 +8,7 @@ use num::complex::{Complex64, ComplexFloat};
 /// Returns a matrix where the columns are the orthogonal vectors.
 /// This fails if the input is not square or if the vectors are linearly dependent.
 ///
+/// # Examples
 /// ```
 /// use num::complex::Complex64;
 /// use tensor_math::definitions::matrix::Matrix;
@@ -75,6 +76,7 @@ pub fn gram_schmidt_c64(vectors: Matrix<Complex64>) -> Result<Matrix<Complex64>,
 /// Returns a matrix where the columns are the orthogonal vectors.
 /// This fails if the input is not square or if the vectors are linearly dependent.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
 /// use tensor_math::math::gram_schmidt::gram_schmidt_f64;

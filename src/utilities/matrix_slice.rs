@@ -12,6 +12,7 @@ use tensor_math::definitions::errors::TensorErrors;
 impl<T> MatrixSlice<'_, T> {
     /// Applies the given function over the entire matrix elementwise by reference.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -19,6 +20,15 @@ impl<T> MatrixSlice<'_, T> {
     /// let mapped = matrix.slice(0..2, 1..3).unwrap().map_refs(|x| x * 10);
     /// assert_eq!((mapped.rows(), mapped.cols()), (2, 2));
     /// assert_eq!(mapped.elements(), &[20, 30, 50, 60]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let out = s.map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
     /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Matrix<F> {
         let rows = self.rows();
@@ -29,6 +39,17 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Applies the given function over the entire matrix elementwise by reference.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.par_map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn par_map_refs<F: Send>(&self, f: impl Fn(&T) -> F + Send + Sync) -> Matrix<F>
     where
         T: Send + Sync,
@@ -42,6 +63,7 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Applies the given function over the entire matrix elementwise by reference, enumerated with matrix indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -49,6 +71,15 @@ impl<T> MatrixSlice<'_, T> {
     /// let indexed = matrix.slice(1..2, 0..2).unwrap()
     ///     .enumerated_map_refs(|((row, col), value)| value + (row + col) as i32);
     /// assert_eq!(indexed.elements(), &[3, 5]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let out = s.enumerated_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
     /// ```
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut(((usize, usize), &T)) -> F) -> Matrix<F> {
         let rows = self.rows();
@@ -59,6 +90,17 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Applies the given function over the entire matrix elementwise by reference, enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.enumerated_par_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_par_map_refs<F: Send>(
         &self,
         f: impl Fn(((usize, usize), &T)) -> F + Send + Sync,
@@ -75,6 +117,7 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Returns an iterator that is enumerated with matrix indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -82,6 +125,15 @@ impl<T> MatrixSlice<'_, T> {
     /// let entries: Vec<_> = matrix.slice(1..2, 0..2).unwrap().enumerated_iter()
     ///     .map(|(index, value)| (index, *value)).collect();
     /// assert_eq!(entries, vec![((0, 0), 3), ((0, 1), 4)]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let iter = s.enumerated_iter();
+    /// assert_eq!(iter.count(), 4);
     /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = ((usize, usize), &T)> {
         let cols = self.cols();
@@ -91,6 +143,17 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns a parallel iterator that is enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let iter = s.enumerated_par_iter();
+    /// assert_eq!(iter.count(), 4);
+    /// ```
     pub fn enumerated_par_iter(&self) -> impl ParallelIterator<Item = ((usize, usize), &T)>
     where
         T: Send + Sync,
@@ -104,6 +167,7 @@ impl<T> MatrixSlice<'_, T> {
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -113,6 +177,14 @@ impl<T> MatrixSlice<'_, T> {
     /// assert_eq!(inner.get((0, 0)), Some(&5));
     /// assert!(matrix.slice(0..3, 0..3).unwrap()
     ///     .reslice((-1, 0), (0, 0)).is_err());
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// assert_eq!(s.reslice((0, 0), (0, 0)).unwrap().shape(), shape![2, 2]);
     /// ```
     pub fn reslice(
         &self,

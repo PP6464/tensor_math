@@ -19,6 +19,7 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
     /// For tensors of differing ranks it pads the lower rank shape
     /// backwards with ones so that the ranks match.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -94,6 +95,7 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
     /// For tensors of differing ranks it pads the lower rank shape
     /// backwards with ones so that the ranks match.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -207,6 +209,7 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
 impl<T: Clone + Mul<Output = T>> Matrix<T> {
     /// Computes the Kronecker product of the matrices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -257,6 +260,7 @@ impl<T: Clone + Mul<Output = T>> Matrix<T> {
 
     /// Computes the Kronecker product of the matrices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///

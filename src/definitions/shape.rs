@@ -11,11 +11,19 @@ use std::ops::{Index, IndexMut};
 */
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::shape::Shape;
+/// let s = Shape::new(vec![2, 3]);
+/// assert_eq!(s.element_count(), 6);
+/// ```
 pub struct Shape(pub(crate) Vec<usize>);
 
 impl Shape {
     /// Constructs a new shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::shape::Shape;
     ///
@@ -28,16 +36,34 @@ impl Shape {
     }
 
     /// This returns the number of dimensions of the shape.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    /// assert_eq!(Shape::new(vec![2, 3]).rank(), 2);
+    /// ```
     pub fn rank(&self) -> usize {
         self.0.len()
     }
 
     /// The number of elements a tensor of this shape should have.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    /// assert_eq!(Shape::new(vec![2, 3]).element_count(), 6);
+    /// ```
     pub fn element_count(&self) -> usize {
         self.0.iter().product()
     }
 
     /// This gives a list of all indices that are valid for a tensor with this shape.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    /// assert_eq!(Shape::new(vec![2]).indices(), vec![vec![0], vec![1]]);
+    /// ```
     pub fn indices(&self) -> Vec<Vec<usize>> {
         (0..self.element_count())
             .map(|i| self.tensor_index(i).unwrap())
@@ -46,6 +72,15 @@ impl Shape {
 
     /// Sets the value at a given axis.
     /// This fails if the axis is out of bounds.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    /// let mut s = Shape::new(vec![2]);
+    /// s.set(0, 3).unwrap();
+    /// assert_eq!(s.get(0), Some(3));
+    /// assert!(s.set(1, 4).is_err());
+    /// ```
     pub fn set(&mut self, axis: usize, value: usize) -> Result<(), TensorErrors> {
         if axis >= self.rank() {
             return Err(TensorErrors::AxisOutOfBounds {
@@ -60,6 +95,14 @@ impl Shape {
     }
 
     /// Gets the length at a specified axis, if it exists, otherwise returns None.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::shape::Shape;
+    /// let s = Shape::new(vec![2]);
+    /// assert_eq!(s.get(0), Some(2));
+    /// assert_eq!(s.get(1), None);
+    /// ```
     pub fn get(&self, axis: usize) -> Option<usize> {
         self.0.get(axis).copied()
     }
@@ -67,6 +110,7 @@ impl Shape {
     /// This gives the address for a corresponding shape index.
     /// This fails if the index is out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::shape::Shape;
     ///
@@ -106,6 +150,7 @@ impl Shape {
     /// Computes the tensor index for a given address.
     /// This fails if the address is out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::shape::Shape;
     ///

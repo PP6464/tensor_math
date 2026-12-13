@@ -34,6 +34,7 @@ fn validate_rank1_update_shape(
 
 /// Computes the outer product of two vectors.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
 /// use tensor_math::math::outer_product::outer_product;
@@ -60,6 +61,7 @@ pub fn outer_product<T: Mul<Output = T> + Clone>(v1: &[T], v2: &[T]) -> Matrix<T
 
 /// Computes the outer product of two vectors.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
 /// use tensor_math::math::outer_product::outer_product_mt;
@@ -110,6 +112,7 @@ impl<T> Matrix<T> {
     /// Does a rank 1 addition update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -148,6 +151,7 @@ impl<T> Matrix<T> {
     /// Does a rank 1 addition update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -187,6 +191,7 @@ impl<T> Matrix<T> {
     /// Does a rank 1 subtraction update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -224,6 +229,7 @@ impl<T> Matrix<T> {
     /// Does a rank 1 subtraction update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -270,6 +276,17 @@ impl<T> Matrix<T> {
 impl<T> MatrixSliceMut<'_, T> {
     /// Does a rank 1 addition update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::zeros(2, 2);
+    /// matrix.slice_mut(0..2, 0..2).unwrap()
+    ///     .rank1_update_add(&[1, 2], &[3, 4]).unwrap();
+    /// assert_eq!(matrix[(1, 1)], 8);
+    /// ```
     pub fn rank1_update_add(&mut self, v1: &[T], v2: &[T]) -> Result<(), TensorErrors>
     where
         T: Mul<Output = T> + Clone + AddAssign,
@@ -299,6 +316,17 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Does a rank 1 addition update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::zeros(2, 2);
+    /// matrix.slice_mut(0..2, 0..2).unwrap()
+    ///     .rank1_update_add_mt(&[1.0, 2.0], &[3.0, 4.0]).unwrap();
+    /// assert_eq!(matrix[(1, 1)], 8.0);
+    /// ```
     pub fn rank1_update_add_mt(&mut self, v1: &[T], v2: &[T]) -> Result<(), TensorErrors>
     where
         T: Mul<Output = T> + Clone + AddAssign + Send + Sync,
@@ -330,6 +358,17 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Does a rank 1 subtraction update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![3, 4, 6, 8]).unwrap();
+    /// matrix.slice_mut(0..2, 0..2).unwrap()
+    ///     .rank1_update_sub(&[1, 2], &[3, 4]).unwrap();
+    /// assert_eq!(matrix[(0, 0)], 0);
+    /// ```
     pub fn rank1_update_sub(&mut self, v1: &[T], v2: &[T]) -> Result<(), TensorErrors>
     where
         T: Mul<Output = T> + Clone + SubAssign,
@@ -359,6 +398,17 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Does a rank 1 subtraction update with the outer product of v1 and v2.
     /// This fails if the outer product of v1 and v2 would not match the shape of `self`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut matrix = Matrix::new(2, 2, vec![3.0, 4.0, 6.0, 8.0]).unwrap();
+    /// matrix.slice_mut(0..2, 0..2).unwrap()
+    ///     .rank1_update_sub_mt(&[1.0, 2.0], &[3.0, 4.0]).unwrap();
+    /// assert_eq!(matrix[(0, 0)], 0.0);
+    /// ```
     pub fn rank1_update_sub_mt(&mut self, v1: &[T], v2: &[T]) -> Result<(), TensorErrors>
     where
         T: Mul<Output = T> + Clone + SubAssign + Send + Sync,

@@ -2,6 +2,13 @@ use crate::definitions::errors::TensorErrors;
 use crate::definitions::shape::Shape;
 
 #[derive(Debug, Eq, PartialEq, Clone)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+/// let t = Transpose::new(&[1, 0]).unwrap();
+/// assert_eq!(t.permutation(), &vec![1, 0]);
+/// ```
 pub struct Transpose {
     pub(crate) permutation: Vec<usize>,
     pub(crate) two_cycles: Vec<(usize, usize)>,
@@ -56,6 +63,7 @@ impl Transpose {
     /// Constructs a new transpose.
     /// This will fail if the permutation is not a rearrangement of `(0..n)`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
     ///
@@ -81,16 +89,34 @@ impl Transpose {
     }
 
     /// Returns the permutation vector of this transpose.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    /// assert_eq!(Transpose::new(&[1, 0]).unwrap().permutation(), &vec![1, 0]);
+    /// ```
     pub fn permutation(&self) -> &Vec<usize> {
         &self.permutation
     }
 
     /// Returns the two-cycles of this transpose.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    /// assert_eq!(Transpose::new(&[1, 0]).unwrap().two_cycles(), &vec![(0, 1)]);
+    /// ```
     pub fn two_cycles(&self) -> &Vec<(usize, usize)> {
         &self.two_cycles
     }
 
     /// Returns the identity transpose for rank `n` tensors.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    /// assert_eq!(Transpose::identity(2).permutation(), &vec![0, 1]);
+    /// ```
     pub fn identity(n: usize) -> Self {
         Transpose::new(&(0..n).collect::<Vec<_>>()).unwrap()
     }
@@ -98,6 +124,7 @@ impl Transpose {
     /// Swaps two axes.
     /// This fails if either axis is out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::transpose::Transpose;
     ///
@@ -135,6 +162,7 @@ impl Transpose {
     /// Returns this transpose applied to `old_shape`.
     /// This fails if `old_shape.rank() != self.permutation().len()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
     ///
@@ -165,6 +193,12 @@ impl Transpose {
 
     /// Returns the old shape that would have been transformed into `new_shape` by this transpose.
     /// This fails if `new_shape.rank() != self.permutation().len()`.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    /// assert_eq!(Transpose::new(&[1, 0]).unwrap().old_shape(Shape::new(vec![3, 2])).unwrap(), Shape::new(vec![2, 3]));
+    /// ```
     pub fn old_shape(&self, new_shape: Shape) -> Result<Shape, TensorErrors> {
         validate_rank(new_shape.rank(), self.permutation.len())?;
 
@@ -192,6 +226,7 @@ impl Transpose {
     /// Returns this transpose applied to `old_index`.
     /// This fails if `old_index.len() != self.permutation().len()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::transpose::Transpose;
     ///
@@ -219,6 +254,12 @@ impl Transpose {
 
     /// Returns the old index that would have been transformed into `new_index` by this transpose.
     /// This fails if `new_index.len() != self.permutation().len()`.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::{shape::Shape, transpose::Transpose};
+    /// assert_eq!(Transpose::new(&[1, 0]).unwrap().old_index(&[2, 0]).unwrap(), vec![0, 2]);
+    /// ```
     pub fn old_index(&self, new_index: &[usize]) -> Result<Vec<usize>, TensorErrors> {
         validate_rank(new_index.len(), self.permutation.len())?;
 
@@ -245,6 +286,7 @@ impl Transpose {
 
     /// Returns the inverse transpose.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::transpose::Transpose;
     ///

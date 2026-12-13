@@ -41,6 +41,7 @@ fn sum_slice_mt<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync>(sli
 impl<T: AddAssign + Add<Output = T> + Clone + Zero> Tensor<T> {
     /// Compute the sum of a tensor
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -56,6 +57,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Tensor<T> {
 impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Tensor<T> {
     /// Compute the sum of a tensor
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
     /// use tensor_math::shape;
@@ -71,6 +73,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Tensor<T> {
 impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
     /// Compute the sum of a matrix
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -83,6 +86,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
 
     /// Computes the trace of a matrix
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     /// use tensor_math::definitions::errors::TensorErrors;
@@ -106,6 +110,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
 impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Matrix<T> {
     /// Compute the sum of a matrix
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -118,6 +123,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Matrix<T> {
 
     /// Computes the trace of a matrix
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///

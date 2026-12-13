@@ -22,6 +22,7 @@ impl Matrix<Complex64> {
     /// columns to repeat an earlier eigenvector for that eigenvalue.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -49,6 +50,7 @@ impl Matrix<Complex64> {
     /// Returns the eigenvalues for a matrix.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -68,7 +70,6 @@ impl Matrix<Complex64> {
             return Ok(self.elements.clone());
         }
 
-        let ord = self.rows;
         let (mut h, _) = self.upper_hessenberg_h()?;
         let mut m = ord;
         let mut iters_since_deflation = 0;
@@ -248,6 +249,7 @@ impl Matrix<f64> {
     /// of both will be `Complex64`.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -264,6 +266,7 @@ impl Matrix<f64> {
     /// Returns the eigenvalues for a matrix.
     /// This fails if the matrix is not square or if the process could not converge on eigenvalues.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///

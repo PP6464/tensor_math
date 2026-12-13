@@ -4,7 +4,7 @@
 //! Most fallible operations return [`TensorErrors`](crate::definitions::errors::TensorErrors)
 //! when shapes are incompatible or a matrix does not meet the operation's requirements.
 //!
-//! # Example
+//! # Examples
 //!
 //! ```
 //! use tensor_math::definitions::tensor::Tensor;

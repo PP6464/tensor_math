@@ -4,6 +4,7 @@ use num::complex::Complex64;
 impl Matrix<f64> {
     /// Gives the rank of the transformation represented by this matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -18,6 +19,7 @@ impl Matrix<f64> {
 impl Matrix<Complex64> {
     /// Gives the rank of the transformation represented by this matrix.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;

@@ -14,6 +14,13 @@ use thiserror::Error;
 /// assert!(matches!(result, Err(TensorErrors::ShapeSizeDoesNotMatch)));
 /// ```
 #[derive(Debug, Error, PartialEq)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::errors::TensorErrors;
+/// let error = TensorErrors::ShapeContainsZero;
+/// assert!(error.to_string().contains("Shape contains zero"));
+/// ```
 pub enum TensorErrors {
     #[error("Shape vector indicates a size different to that of the elements provided")]
     ShapeSizeDoesNotMatch,

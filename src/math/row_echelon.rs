@@ -11,6 +11,7 @@ use num::complex::{Complex64, ComplexFloat};
 impl Matrix<f64> {
     /// Gives whether the matrix is in row echelon form or not.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -53,6 +54,7 @@ impl Matrix<f64> {
 
     /// Gives whether the matrix is in reduced row echelon form or not.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -212,6 +214,7 @@ impl Matrix<f64> {
     /// Computes the row echelon form of a matrix.
     /// As this is REF the leading entries will not be normalised.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -224,6 +227,7 @@ impl Matrix<f64> {
 
     /// Computes the reduced row echelon form of a matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -285,6 +289,7 @@ impl Matrix<f64> {
 impl Matrix<Complex64> {
     /// Gives whether the matrix is in row echelon form or not.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -330,6 +335,7 @@ impl Matrix<Complex64> {
 
     /// Gives whether the matrix is in reduced row echelon form or not.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -506,6 +512,7 @@ impl Matrix<Complex64> {
     /// Computes the row echelon form of a matrix.
     /// As this is REF the leading entries will not be normalised.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -520,6 +527,7 @@ impl Matrix<Complex64> {
 
     /// Computes the reduced row echelon form of a matrix
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;

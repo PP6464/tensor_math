@@ -5,6 +5,7 @@ use num::complex::{Complex64, ComplexFloat};
 /// Solves a quadratic. The coefficients are entered as a `&[Complex64; 3]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3\] would be 1 + 2x + 3x².
 ///
+/// # Examples
 /// ```
 /// use num::complex::Complex64;
 /// use tensor_math::definitions::errors::TensorErrors;
@@ -41,6 +42,7 @@ pub fn solve_quadratic(coefficients: &[Complex64; 3]) -> Result<Vec<Complex64>, 
 /// Solves a cubic. The coefficients are entered as a `&[Complex64; 4]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3, 4\] would be 1 + 2x + 3x² + 4x³.
 ///
+/// # Examples
 /// ```
 /// use num::complex::Complex64;
 /// use tensor_math::math::polynomials::solve_cubic;
@@ -96,6 +98,7 @@ const QUARTIC_BRANCH_MATCH_TOLERANCE: f64 = 2e-10;
 /// Solves a quartic. The coefficients are entered as a `&[Complex64; 5]` where the index of the
 /// coefficient corresponds to the power of x, e.g. [1, 2, 3, 4, 5\] would be 1 + 2x + 3x² + 4x³ + 5x⁴.
 ///
+/// # Examples
 /// ```
 /// use num::complex::Complex64;
 /// use tensor_math::math::polynomials::solve_quartic;

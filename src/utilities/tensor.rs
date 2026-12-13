@@ -55,6 +55,7 @@ fn validate_axes(axes: &HashSet<usize>, rank: usize) -> Result<(), TensorErrors>
 impl<T> Tensor<T> {
     /// Creates a tensor from a single value with specified shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -76,6 +77,7 @@ impl<T> Tensor<T> {
 
     /// Generate a tensor of the specified shape filled with random values.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -110,6 +112,7 @@ impl<T> Tensor<T> {
 
     /// Constructs a tensor of the specified shape filled with `T::default()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -132,6 +135,7 @@ impl<T> Tensor<T> {
 
     /// Returns a matrix of the specified shape filled with `T::zero()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -168,6 +172,7 @@ impl<T> Tensor<T> {
     /// Reshapes the tensor.
     /// This fails if `new_shape.element_count() != self.shape().element_count()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -200,6 +205,7 @@ impl<T> Tensor<T> {
     /// This fails if the shape of the tensor at the given axis is not 1,
     /// or if the axis is out-of-bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -231,6 +237,7 @@ impl<T> Tensor<T> {
 
     /// Applies the given function over the entire tensor elementwise by consuming the elements.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -247,6 +254,7 @@ impl<T> Tensor<T> {
 
     /// Applies the given function over the entire tensor elementwise by consuming the elements
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -266,6 +274,7 @@ impl<T> Tensor<T> {
 
     /// Applies the given function over the entire tensor elementwise by reference.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -282,6 +291,16 @@ impl<T> Tensor<T> {
     }
 
     /// Applies the given function over the entire tensor elementwise by reference.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let mapped = t.par_map_refs(|x| *x + 1);
+    /// assert_eq!(mapped.elements(), &[2, 3]);
+    /// ```
     pub fn par_map_refs<O: Send>(&self, closure: impl Fn(&T) -> O + Sync + Send) -> Tensor<O>
     where
         T: Send + Sync,
@@ -294,6 +313,7 @@ impl<T> Tensor<T> {
 
     /// Returns an iterator that is enumerated with tensor indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -314,6 +334,15 @@ impl<T> Tensor<T> {
     }
 
     /// Returns a parallel iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// assert_eq!(t.enumerated_par_iter().count(), 2);
+    /// ```
     pub fn enumerated_par_iter(&self) -> impl ParallelIterator<Item = (Vec<usize>, &T)> + '_
     where
         T: Send + Sync,
@@ -327,6 +356,15 @@ impl<T> Tensor<T> {
     }
 
     /// Returns a mutable iterator that is enumerated with tensor indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// t.enumerated_iter_mut().for_each(|(_, value)| *value += 1);
+    /// assert_eq!(t.elements(), &[2, 3]);
+    /// ```
     pub fn enumerated_iter_mut(&mut self) -> impl Iterator<Item = (Vec<usize>, &mut T)> + '_ {
         let shape = self.shape();
         self.iter_mut().enumerate().map(move |(index, elem)| {
@@ -337,6 +375,20 @@ impl<T> Tensor<T> {
     }
 
     /// Returns a parallel mutable iterator that is enumerated with tensor indices.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rayon::iter::ParallelIterator;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let mut tensor = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// tensor
+    ///     .enumerated_par_iter_mut()
+    ///     .for_each(|(_, value)| *value += 1);
+    /// assert_eq!(tensor.elements(), &[2, 3]);
+    /// ```
     pub fn enumerated_par_iter_mut(
         &mut self,
     ) -> impl ParallelIterator<Item = (Vec<usize>, &mut T)> + '_
@@ -354,6 +406,7 @@ impl<T> Tensor<T> {
     /// Sets all the values in the tensor to the given values.
     /// This fails if the shape of the values does not match the tensor's shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -383,6 +436,7 @@ impl<T> Tensor<T> {
     /// Sets all the values in the tensor to the given values.
     /// This fails if the shape of the values does not match the tensor's shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -425,6 +479,7 @@ impl<T> Tensor<T> {
     /// This fails if `range.start > range.end` for any index range,
     /// or if the region includes an out-of-bounds index.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -474,6 +529,14 @@ impl<T> Tensor<T> {
     }
 
     /// Returns a slice covering the entire tensor.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// assert_eq!(t.as_tensor_slice().get(&[1]), Some(&2));
+    /// ```
     pub fn as_tensor_slice(&self) -> TensorSlice<'_, T> {
         TensorSlice {
             orig: self,
@@ -486,6 +549,7 @@ impl<T> Tensor<T> {
     /// This fails if `range.start > range.end` for any index range,
     /// or if the region includes an out-of-bounds index.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -541,6 +605,15 @@ impl<T> Tensor<T> {
     }
 
     /// Returns a mutable slice covering the entire tensor.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let mut t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// t.as_tensor_slice_mut().get_mut(&[0]).map(|value| *value = 3);
+    /// assert_eq!(t.get(&[0]), Some(&3));
+    /// ```
     pub fn as_tensor_slice_mut(&mut self) -> TensorSliceMut<'_, T> {
         TensorSliceMut {
             start: vec![0; self.rank()],
@@ -558,6 +631,7 @@ impl<T> Tensor<T> {
     /// Flips the tensor along a single axis.
     /// This fails if the axis is out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -609,6 +683,16 @@ impl<T> Tensor<T> {
 
     /// Flips the tensor along a single axis.
     /// This fails if the axis is out of bounds.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let flipped = t.flip_axis_mt(0).unwrap();
+    /// assert_eq!(flipped.elements(), &[3, 4, 1, 2]);
+    /// ```
     pub fn flip_axis_mt(self, axis: usize) -> Result<Tensor<T>, TensorErrors>
     where
         T: Send + Sync,
@@ -652,6 +736,16 @@ impl<T> Tensor<T> {
 
     /// Flips the tensor along the specified axes.
     /// This fails if any of the axes are out of bounds.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let axes = std::collections::HashSet::from([0]);
+    /// assert_eq!(t.flip_axes(&axes).unwrap().elements(), &[3, 4, 1, 2]);
+    /// ```
     pub fn flip_axes(self, axes: &HashSet<usize>) -> Result<Tensor<T>, TensorErrors> {
         let rank = self.rank();
         validate_axes(axes, rank)?;
@@ -676,6 +770,16 @@ impl<T> Tensor<T> {
 
     /// Flips the tensor along the specified axes.
     /// This fails if any of the axes are out of bounds.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let axes = std::collections::HashSet::from([0]);
+    /// assert_eq!(t.flip_axes_mt(&axes).unwrap().elements(), &[3, 4, 1, 2]);
+    /// ```
     pub fn flip_axes_mt(self, axes: &HashSet<usize>) -> Result<Tensor<T>, TensorErrors>
     where
         T: Send + Sync,
@@ -705,6 +809,14 @@ impl<T> Tensor<T> {
     }
 
     /// Flips the tensor along all axes.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(t.flip().elements(), &[4, 3, 2, 1]);
+    /// ```
     pub fn flip(self) -> Tensor<T> {
         let rank = self.rank();
 
@@ -713,6 +825,15 @@ impl<T> Tensor<T> {
     }
 
     /// Flips the tensor along all axes.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(t.flip_mt().elements(), &[4, 3, 2, 1]);
+    /// ```
     pub fn flip_mt(self) -> Tensor<T>
     where
         T: Send + Sync,
@@ -732,6 +853,7 @@ impl<T> Tensor<T> {
     /// Transposes a tensor and returns the result.
     /// This fails if `self.rank() != transpose.permutation().len()`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::{tensor::Tensor, transpose::Transpose};
@@ -792,6 +914,16 @@ impl<T> Tensor<T> {
 
     /// Transposes a tensor and returns the result.
     /// This fails if `self.rank() != transpose.permutation().len()`.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2, 2], vec![1, 2, 3, 4]).unwrap();
+    /// let transpose = tensor_math::definitions::transpose::Transpose::new(&[1, 0]).unwrap();
+    /// assert_eq!(t.transpose_mt(&transpose).unwrap().elements(), &[1, 3, 2, 4]);
+    /// ```
     pub fn transpose_mt(self, transpose: &Transpose) -> Result<Tensor<T>, TensorErrors>
     where
         T: Send + Sync,
@@ -877,6 +1009,7 @@ impl<T> Tensor<T> {
     /// This fails if `self.shape()[i] != other.shape()[i]` for all `i` that is not `axis`,
     /// or if the ranks do not match.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -966,6 +1099,7 @@ impl<T> Tensor<T> {
 
     /// Bounds the values between `min` and `max`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -989,6 +1123,15 @@ impl<T> Tensor<T> {
     }
 
     /// Bounds the values between `min` and `max`
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2], vec![1, 4]).unwrap();
+    /// assert_eq!(t.par_clip(2, 3).elements(), &[2, 3]);
+    /// ```
     pub fn par_clip(self, min: T, max: T) -> Tensor<T>
     where
         T: Clone + Send + Sync + PartialOrd,
@@ -1019,6 +1162,7 @@ impl<T> Tensor<T> {
     /// This fails if the kernel shape or stride shape contains 0, or if either of their ranks
     /// do not match the rank of the input tensor, or if the tensor is empty or has rank 0.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::shape;
     /// use tensor_math::definitions::tensor::Tensor;
@@ -1121,6 +1265,16 @@ impl<T> Tensor<T> {
     /// then only the bit of the tensor that fits is included.
     /// This fails if the kernel shape or stride shape contains 0, or if either of their ranks
     /// do not match the rank of the input tensor, or if the tensor is empty or has rank 0.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let pooled = t.pool_indexed(|index, window| index[0] as i32 + window.iter().copied().sum::<i32>(), &shape![2], &shape![2]).unwrap();
+    /// assert_eq!(pooled.elements(), &[3]);
+    /// ```
     pub fn pool_indexed<O: Clone>(
         &self,
         pool_fn: impl Fn(Vec<usize>, TensorSlice<T>) -> O,
@@ -1211,6 +1365,17 @@ impl<T> Tensor<T> {
     /// As this is multithreaded, a reference to the pooling function is expected.
     /// This fails if the kernel shape or stride shape contains 0, or if either of their ranks
     /// do not match the rank of the input tensor, or if the tensor is empty or has rank 0.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let pool = |window: tensor_math::definitions::tensor_slice::TensorSlice<i32>| window.iter().copied().sum::<i32>();
+    /// let pooled = t.pool_mt(&pool, &shape![2], &shape![2]).unwrap();
+    /// assert_eq!(pooled.elements(), &[3]);
+    /// ```
     pub fn pool_mt<O: Send + Sync>(
         &self,
         pool_fn: &(impl Fn(TensorSlice<T>) -> O + Sync),
@@ -1299,6 +1464,17 @@ impl<T> Tensor<T> {
     /// As this is multithreaded, a reference to the pooling function is expected.
     /// This fails if the kernel shape or stride shape contains 0, or if either of their ranks
     /// do not match the rank of the input tensor, or if the tensor is empty or has rank 0.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let t = Tensor::new(shape![2], vec![1, 2]).unwrap();
+    /// let pool = |index: Vec<usize>, window: tensor_math::definitions::tensor_slice::TensorSlice<i32>| index[0] as i32 + window.iter().copied().sum::<i32>();
+    /// let pooled = t.pool_indexed_mt(&pool, &shape![2], &shape![2]).unwrap();
+    /// assert_eq!(pooled.elements(), &[3]);
+    /// ```
     pub fn pool_indexed_mt<O: Send + Sync>(
         &self,
         pool_fn: &(impl Fn(Vec<usize>, TensorSlice<T>) -> O + Sync),
@@ -1384,6 +1560,7 @@ impl<T> Tensor<T> {
 /// Default pooling function to sum the values.
 /// Sums all values in a tensor pooling window, returning `None` for an empty window.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::shape;
 /// use tensor_math::definitions::tensor::Tensor;
@@ -1400,6 +1577,7 @@ pub fn pool_sum<T: Add<Output = T> + Clone>(t: TensorSlice<T>) -> Option<T> {
 /// Default pooling function to find the maximum value.
 /// Returns the maximum value in a tensor pooling window, or `None` if it is empty.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::shape;
 /// use tensor_math::definitions::tensor::Tensor;
@@ -1415,6 +1593,7 @@ pub fn pool_max<T: PartialOrd + Clone>(t: TensorSlice<T>) -> Option<T> {
 /// Default pooling function to find the minimum value.
 /// Returns the minimum value in a tensor pooling window, or `None` if it is empty.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::shape;
 /// use tensor_math::definitions::tensor::Tensor;
@@ -1432,6 +1611,7 @@ pub fn pool_min<T: PartialOrd + Clone>(t: TensorSlice<T>) -> Option<T> {
 /// vary if the kernel is hanging over the edge of the tensor.
 /// Averages values in a tensor pooling window, returning `None` for an empty window.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::shape;
 /// use tensor_math::definitions::tensor::Tensor;

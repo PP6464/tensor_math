@@ -14,12 +14,22 @@ use rayon::iter::ParallelIterator;
 impl<T> MatrixSliceMut<'_, T> {
     /// Applies the given function over the entire matrix elementwise by reference.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
     /// let mut matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
     /// let copy = matrix.slice_mut(0..2, 0..1).unwrap().map_refs(|x| x * 10);
     /// assert_eq!(copy.elements(), &[10, 30]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// let out = s.map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
     /// ```
     pub fn map_refs<F>(&self, f: impl FnMut(&T) -> F) -> Matrix<F> {
         let rows = self.rows();
@@ -30,6 +40,17 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Applies the given function over the entire matrix elementwise by reference.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.par_map_refs(|x| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn par_map_refs<F: Send>(&self, f: impl Fn(&T) -> F + Send + Sync) -> Matrix<F>
     where
         T: Send + Sync,
@@ -42,6 +63,16 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Applies the given function over the entire matrix elementwise by reference, enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// let out = s.enumerated_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_map_refs<F>(&self, f: impl FnMut(((usize, usize), &T)) -> F) -> Matrix<F> {
         let rows = self.rows();
         let cols = self.cols();
@@ -51,6 +82,17 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Applies the given function over the entire matrix elementwise by reference, enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let out = s.enumerated_par_map_refs(|(_, x)| *x + 1);
+    /// assert_eq!(out.elements(), &[2, 3, 4, 5]);
+    /// ```
     pub fn enumerated_par_map_refs<F: Send>(
         &self,
         f: impl Fn(((usize, usize), &T)) -> F + Send + Sync,
@@ -66,6 +108,16 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns an iterator that is enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// let iter = s.enumerated_iter();
+    /// assert_eq!(iter.count(), 4);
+    /// ```
     pub fn enumerated_iter(&self) -> impl Iterator<Item = ((usize, usize), &T)> {
         let cols = self.cols();
         self.iter()
@@ -74,6 +126,17 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns a parallel iterator that is enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let iter = s.enumerated_par_iter();
+    /// assert_eq!(iter.count(), 4);
+    /// ```
     pub fn enumerated_par_iter(&self) -> impl ParallelIterator<Item = ((usize, usize), &T)>
     where
         T: Send + Sync,
@@ -85,6 +148,17 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns a mutable iterator that is enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// let iter = s.enumerated_iter_mut();
+    /// iter.for_each(|(_, x)| *x = 7);
+    /// assert_eq!(s.get((0, 0)), Some(&7));
+    /// ```
     pub fn enumerated_iter_mut(&mut self) -> impl Iterator<Item = ((usize, usize), &mut T)>
     where
         T: std::fmt::Debug,
@@ -96,6 +170,18 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 
     /// Returns a parallel mutable iterator that is enumerated with matrix indices.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// use rayon::iter::ParallelIterator;
+    /// let iter = s.enumerated_par_iter_mut();
+    /// iter.for_each(|(_, x)| *x = 7);
+    /// assert_eq!(s.get((0, 0)), Some(&7));
+    /// ```
     pub fn enumerated_par_iter_mut(
         &mut self,
     ) -> impl ParallelIterator<Item = ((usize, usize), &mut T)>
@@ -111,6 +197,7 @@ impl<T> MatrixSliceMut<'_, T> {
     /// Sets all the values in the mutable matrix slice to the given values.
     /// This fails if the shape of the values does not match the matrix slice's shape.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -118,6 +205,16 @@ impl<T> MatrixSliceMut<'_, T> {
     /// matrix.slice_mut(0..1, 0..2).unwrap()
     ///     .set_all(&Matrix::new(1, 2, vec![8, 9]).unwrap()).unwrap();
     /// assert_eq!(matrix.elements(), &[8, 9, 3, 4]);
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// let v = Matrix::new(2, 2, vec![5, 6, 7, 8]).unwrap();
+    /// s.set_all(&v).unwrap();
+    /// assert_eq!(s.get((0, 0)), Some(&5));
     /// ```
     pub fn set_all(&mut self, values: &Matrix<T>) -> Result<(), TensorErrors>
     where
@@ -141,6 +238,17 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Sets all the values in the mutable matrix slice to the given values.
     /// This fails if the shape of the values does not match the matrix slice's shape.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// let v = Matrix::new(2, 2, vec![5, 6, 7, 8]).unwrap();
+    /// s.set_all_from_slice(&v.as_matrix_slice()).unwrap();
+    /// assert_eq!(s.get((0, 0)), Some(&5));
+    /// ```
     pub fn set_all_from_slice(&mut self, values: &MatrixSlice<T>) -> Result<(), TensorErrors>
     where
         T: Clone,
@@ -166,6 +274,7 @@ impl<'a, T> MatrixSliceMut<'a, T> {
     /// Converts into another mutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -174,6 +283,14 @@ impl<'a, T> MatrixSliceMut<'a, T> {
     ///     .reslice_mut((1, 1), (-1, -1)).unwrap()
     ///     .iter_mut().for_each(|value| *value = 0);
     /// assert_eq!(matrix.get((1, 1)), Some(&0));
+    /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let mut s = m.slice_mut(0..2, 0..2).unwrap();
+    /// assert_eq!(s.reslice_mut((0, 0), (0, 0)).unwrap().shape(), shape![2, 2]);
     /// ```
     pub fn reslice_mut(
         self,

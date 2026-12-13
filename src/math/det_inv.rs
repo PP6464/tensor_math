@@ -16,6 +16,7 @@ impl Matrix<f64> {
     /// Computes the determinant of the matrix.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -40,6 +41,7 @@ impl Matrix<f64> {
     /// Computes the inverse of a matrix.
     /// This fails if the matrix is not square or if the determinant is 0.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     /// use tensor_math::definitions::errors::TensorErrors;
@@ -86,6 +88,7 @@ impl Matrix<Complex64> {
     /// Computes the determinant of a matrix.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -112,6 +115,7 @@ impl Matrix<Complex64> {
     /// Computes the inverse of a matrix.
     /// This fails if the matrix is not square or if the determinant is 0.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -151,6 +155,7 @@ impl Matrix<Complex64> {
 /// useful for matrices of types that aren't f64 or Complex64.
 /// This fails if the matrix is not square.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
 /// use tensor_math::math::det_inv::det_slow;
@@ -233,6 +238,7 @@ pub fn det_slow<T: Add<Output = T> + Mul<Output = T> + Sub<Output = T> + Clone +
 /// implemented for them.
 /// This fails if the matrix is not square or has determinant 0.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
 /// use tensor_math::math::det_inv::inv_slow;
@@ -351,8 +357,8 @@ where
 #[cfg(test)]
 mod det_inv_tests {
     use float_cmp::approx_eq;
-    use num::complex::Complex64;
     use num::FromPrimitive;
+    use num::complex::Complex64;
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::traits::IntoMatrix;
@@ -455,11 +461,12 @@ mod det_inv_tests {
             epsilon = 1e-15
         ));
         assert!(approx_eq!(Matrix<f64>, fast_inverse, ans, epsilon = 1e-15));
-        assert!(m1
-            .mat_mul(inverse.clone())
-            .unwrap()
-            .enumerated_iter()
-            .all(|(i, x)| { approx_eq!(f64, *x, eye::<f64>(3)[i], epsilon = 1e-15) }));
+        assert!(
+            m1.mat_mul(inverse.clone())
+                .unwrap()
+                .enumerated_iter()
+                .all(|(i, x)| { approx_eq!(f64, *x, eye::<f64>(3)[i], epsilon = 1e-15) })
+        );
 
         let m2 = Matrix::new(
             2,
@@ -505,14 +512,15 @@ mod det_inv_tests {
             ans,
             epsilon = 1e-15
         ));
-        assert!(m2
-            .mat_mul(slow_res.clone())
-            .unwrap()
-            .enumerated_iter()
-            .all(|(i, x)| {
-                approx_eq!(f64, x.re, eye(3)[i], epsilon = 1e-15);
-                approx_eq!(f64, x.im, 0.0, epsilon = 1e-15)
-            }));
+        assert!(
+            m2.mat_mul(slow_res.clone())
+                .unwrap()
+                .enumerated_iter()
+                .all(|(i, x)| {
+                    approx_eq!(f64, x.re, eye(3)[i], epsilon = 1e-15);
+                    approx_eq!(f64, x.im, 0.0, epsilon = 1e-15)
+                })
+        );
     }
 
     #[test]

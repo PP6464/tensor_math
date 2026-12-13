@@ -55,6 +55,16 @@ unsafe fn reflect_right_c64(
 --------------------------------------------
 */
 
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+/// let (_, reflectors) = matrix.householder_r();
+/// let q = reflectors.accumulate_q();
+/// assert_eq!((q.rows(), q.cols()), (2, 2));
+/// ```
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct HouseholderReflectors<T> {
     /// One reflector vector per step, stored at the row offset it applies from.
@@ -66,6 +76,7 @@ pub struct HouseholderReflectors<T> {
 impl HouseholderReflectors<f64> {
     /// Accumulate the reflectors into a matrix Q
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -96,6 +107,7 @@ impl HouseholderReflectors<f64> {
 impl HouseholderReflectors<Complex64> {
     /// Accumulate the reflectors into a matrix Q
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -187,6 +199,7 @@ impl Matrix<f64> {
     /// Returns (Q, R), where Q is a unitary matrix of shape (rows, rows)
     /// and R is an upper triangle matrix of shape (rows, cols) such that `Q.mat_mul(R) == t`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -205,6 +218,7 @@ impl Matrix<f64> {
     /// reflectors is something that can be accumulated to construct Q (with the provided method),
     /// where Q is a unitary matrix of shape (rows, rows) such that `Q.mat_mul(R) == t`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -263,6 +277,7 @@ impl Matrix<Complex64> {
     /// Returns (Q, R), where Q is a unitary matrix of shape (rows, rows)
     /// and R is an upper triangle matrix of shape (rows, cols) such that `Q.mat_mul(R) == t`.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -284,6 +299,19 @@ impl Matrix<Complex64> {
     /// Returns (R, reflectors) where R is an upper triangle matrix of shape (rows, cols) and
     /// reflectors is something that can be accumulated to construct Q (with the provided method),
     /// where Q is a unitary matrix of shape (rows, rows) such that `Q.mat_mul(R) == t`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
+    /// let (r, reflectors) = matrix.householder_r();
+    /// assert_eq!((r.rows(), r.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn householder_r(mut self) -> (Matrix<Complex64>, HouseholderReflectors<Complex64>) {
         let (rows, cols) = (self.rows, self.cols);
         let mut vectors = Vec::with_capacity(min(rows, cols));
@@ -356,17 +384,19 @@ mod householder_tests {
         assert_eq!(r.shape(), input.shape());
         assert_eq!(r, r_from_householder);
         assert!(q_from_householder.approx_eq(q.clone(), margin));
-        assert!(q
-            .clone()
-            .mat_mul(r.clone())
-            .unwrap()
-            .approx_eq(input, margin));
-        assert!(q
-            .clone()
-            .transpose()
-            .mat_mul(q.clone())
-            .unwrap()
-            .approx_eq(eye(q.rows()), margin));
+        assert!(
+            q.clone()
+                .mat_mul(r.clone())
+                .unwrap()
+                .approx_eq(input, margin)
+        );
+        assert!(
+            q.clone()
+                .transpose()
+                .mat_mul(q.clone())
+                .unwrap()
+                .approx_eq(eye(q.rows()), margin)
+        );
         for row in 0..r.rows() {
             for col in 0..row.min(r.cols()) {
                 assert!(approx_eq!(f64, r[(row, col)], 0.0, epsilon = 1e-10));
@@ -384,17 +414,19 @@ mod householder_tests {
         assert_eq!(r.shape(), input.shape());
         assert_eq!(r, r_from_householder);
         assert!(q_from_householder.approx_eq(q.clone(), margin));
-        assert!(q
-            .clone()
-            .mat_mul(r.clone())
-            .unwrap()
-            .approx_eq(input, margin));
-        assert!(q
-            .clone()
-            .conj_transpose()
-            .mat_mul(q.clone())
-            .unwrap()
-            .approx_eq(eye(q.rows()), margin));
+        assert!(
+            q.clone()
+                .mat_mul(r.clone())
+                .unwrap()
+                .approx_eq(input, margin)
+        );
+        assert!(
+            q.clone()
+                .conj_transpose()
+                .mat_mul(q.clone())
+                .unwrap()
+                .approx_eq(eye(q.rows()), margin)
+        );
         for row in 0..r.rows() {
             for col in 0..row.min(r.cols()) {
                 assert!(r[(row, col)].abs() <= 1e-10);
@@ -413,16 +445,18 @@ mod householder_tests {
                 continue;
             }
 
-            assert!(r1
-                .slice(i + 1..r1.shape()[0], i..i + 1)
-                .unwrap()
-                .iter()
-                .all(|x| { x.abs() <= 1e-10 }));
+            assert!(
+                r1.slice(i + 1..r1.shape()[0], i..i + 1)
+                    .unwrap()
+                    .iter()
+                    .all(|x| { x.abs() <= 1e-10 })
+            );
         }
-        assert!(q1
-            .mat_mul(r1.clone())
-            .unwrap()
-            .approx_eq(m1.clone(), F64Margin::default().epsilon(1e-10)));
+        assert!(
+            q1.mat_mul(r1.clone())
+                .unwrap()
+                .approx_eq(m1.clone(), F64Margin::default().epsilon(1e-10))
+        );
 
         let m2: Matrix<Complex64> = Tensor::<Complex64>::new(
             shape![3, 2],
@@ -445,16 +479,18 @@ mod householder_tests {
                 continue;
             }
 
-            assert!(r2
-                .slice(i + 1..r2.shape()[0], i..i + 1)
-                .unwrap()
-                .iter()
-                .all(|x| x.abs() <= 1e-10));
+            assert!(
+                r2.slice(i + 1..r2.shape()[0], i..i + 1)
+                    .unwrap()
+                    .iter()
+                    .all(|x| x.abs() <= 1e-10)
+            );
         }
-        assert!(q2
-            .mat_mul(r2.clone())
-            .unwrap()
-            .approx_eq(m2, F64Margin::default().epsilon(1e-10)));
+        assert!(
+            q2.mat_mul(r2.clone())
+                .unwrap()
+                .approx_eq(m2, F64Margin::default().epsilon(1e-10))
+        );
 
         let m3: Matrix<Complex64> = Tensor::<Complex64>::new(
             shape![2, 3],
@@ -476,16 +512,18 @@ mod householder_tests {
             if i >= r3.shape()[1] - 1 {
                 continue;
             }
-            assert!(r3
-                .slice(i + 1..r3.shape()[0], i..i + 1)
-                .unwrap()
-                .iter()
-                .all(|x| x.abs() <= 1e-10));
+            assert!(
+                r3.slice(i + 1..r3.shape()[0], i..i + 1)
+                    .unwrap()
+                    .iter()
+                    .all(|x| x.abs() <= 1e-10)
+            );
         }
-        assert!(q3
-            .mat_mul(r3.clone())
-            .unwrap()
-            .approx_eq(m3, F64Margin::default().epsilon(1e-10)));
+        assert!(
+            q3.mat_mul(r3.clone())
+                .unwrap()
+                .approx_eq(m3, F64Margin::default().epsilon(1e-10))
+        );
     }
 
     #[test]
@@ -511,16 +549,18 @@ mod householder_tests {
             if i >= r1.cols() - 1 {
                 continue;
             }
-            assert!(r1
-                .slice(i + 1..r1.rows(), i..i + 1)
-                .unwrap()
-                .iter()
-                .all(|x| { x.abs() <= 1e-10 }));
+            assert!(
+                r1.slice(i + 1..r1.rows(), i..i + 1)
+                    .unwrap()
+                    .iter()
+                    .all(|x| { x.abs() <= 1e-10 })
+            );
         }
-        assert!(q1
-            .mat_mul(r1.clone())
-            .unwrap()
-            .approx_eq(m1, F64Margin::default().epsilon(1e-10)));
+        assert!(
+            q1.mat_mul(r1.clone())
+                .unwrap()
+                .approx_eq(m1, F64Margin::default().epsilon(1e-10))
+        );
 
         let m2 = Matrix::<Complex64>::new(
             4,
@@ -547,16 +587,18 @@ mod householder_tests {
             if i >= r2.shape()[1] - 1 {
                 continue;
             }
-            assert!(r2
-                .slice(i + 1..r2.shape()[0], i..i + 1)
-                .unwrap()
-                .iter()
-                .all(|x| x.abs() <= 1e-10));
+            assert!(
+                r2.slice(i + 1..r2.shape()[0], i..i + 1)
+                    .unwrap()
+                    .iter()
+                    .all(|x| x.abs() <= 1e-10)
+            );
         }
-        assert!(q2
-            .mat_mul(r2.clone())
-            .unwrap()
-            .approx_eq(m2, F64Margin::default().epsilon(1e-10)));
+        assert!(
+            q2.mat_mul(r2.clone())
+                .unwrap()
+                .approx_eq(m2, F64Margin::default().epsilon(1e-10))
+        );
     }
 
     #[test]

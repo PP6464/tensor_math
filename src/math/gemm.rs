@@ -19,6 +19,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -70,6 +71,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -127,6 +129,19 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// Computes the product of the matrices and subtracts it from this matrix.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut accumulator = Matrix::new(1, 1, vec![10]).unwrap();
+    /// accumulator.gemm_sub(
+    ///     Matrix::new(1, 2, vec![1, 2]).unwrap(),
+    ///     Matrix::new(2, 1, vec![3, 4]).unwrap(),
+    /// ).unwrap();
+    /// assert_eq!(accumulator[(0, 0)], -1);
+    /// ```
     pub fn gemm_sub(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors>
     where
         T: SubAssign,
@@ -175,6 +190,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> Matrix<T> 
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -235,6 +251,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -285,6 +302,19 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
     /// Computes the product of the matrices and adds it to this matrix slice.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut backing = Matrix::zeros(1, 1);
+    /// backing.slice_mut(0..1, 0..1).unwrap().gemm_add_mt(
+    ///     Matrix::new(1, 1, vec![2.0]).unwrap(),
+    ///     Matrix::new(1, 1, vec![3.0]).unwrap(),
+    /// ).unwrap();
+    /// assert_eq!(backing[(0, 0)], 6.0);
+    /// ```
     pub fn gemm_add_mt(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors>
     where
         T: Send + Sync,
@@ -332,6 +362,19 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
     /// Computes the product of the matrices and subtracts it from this matrix slice.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut backing = Matrix::new(1, 1, vec![10]).unwrap();
+    /// backing.slice_mut(0..1, 0..1).unwrap().gemm_sub(
+    ///     Matrix::new(1, 1, vec![2]).unwrap(),
+    ///     Matrix::new(1, 1, vec![3]).unwrap(),
+    /// ).unwrap();
+    /// assert_eq!(backing[(0, 0)], 4);
+    /// ```
     pub fn gemm_sub(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors>
     where
         T: SubAssign,
@@ -379,6 +422,19 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + Clone> MatrixSlic
     /// Computes the product of the matrices and subtracts it from this matrix slice.
     /// This fails if the matrices are not multiplicatively compatible or if the result
     /// does not have the same shape as this matrix.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let mut backing = Matrix::new(1, 1, vec![10.0]).unwrap();
+    /// backing.slice_mut(0..1, 0..1).unwrap().gemm_sub_mt(
+    ///     Matrix::new(1, 1, vec![2.0]).unwrap(),
+    ///     Matrix::new(1, 1, vec![3.0]).unwrap(),
+    /// ).unwrap();
+    /// assert_eq!(backing[(0, 0)], 4.0);
+    /// ```
     pub fn gemm_sub_mt(&mut self, m1: Matrix<T>, m2: Matrix<T>) -> Result<(), TensorErrors>
     where
         T: Send + Sync + SubAssign,

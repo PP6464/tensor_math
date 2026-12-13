@@ -10,6 +10,15 @@ use std::ops::Index;
 */
 
 #[derive(Debug, Eq, PartialEq, Hash, Clone)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::shape;
+/// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+/// let slice = m.slice(0..1, 0..2).unwrap();
+/// assert_eq!(slice.get((0, 1)), Some(&2));
+/// ```
 pub struct MatrixSlice<'a, T> {
     pub(crate) orig: &'a Matrix<T>,
     pub(crate) start: (usize, usize),
@@ -18,37 +27,98 @@ pub struct MatrixSlice<'a, T> {
 
 impl<T> MatrixSlice<'_, T> {
     /// Returns the start position of the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.start();
+    /// assert_eq!(value, (0, 0));
+    /// ```
     pub fn start(&self) -> (usize, usize) {
         self.start
     }
 
     /// Returns the end position of the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.end();
+    /// assert_eq!(value, (2, 2));
+    /// ```
     pub fn end(&self) -> (usize, usize) {
         self.end
     }
 
     /// Returns the shape of the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.shape();
+    /// assert_eq!(value, shape![2, 2]);
+    /// ```
     pub fn shape(&self) -> Shape {
         shape![self.rows(), self.cols()]
     }
 
     /// Returns the number of rows in the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.rows();
+    /// assert_eq!(value, 2);
+    /// ```
     pub fn rows(&self) -> usize {
         self.end.0 - self.start.0
     }
 
     /// Returns the number of columns in the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.cols();
+    /// assert_eq!(value, 2);
+    /// ```
     pub fn cols(&self) -> usize {
         self.end.1 - self.start.1
     }
 
     /// Checks if the matrix slice is square.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.is_square();
+    /// assert!(value);
+    /// ```
     pub fn is_square(&self) -> bool {
         self.rows() == self.cols()
     }
 
     /// Gets the element at the specified indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -74,6 +144,7 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Returns an iterator over the elements of the matrix slice.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -88,6 +159,17 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns a parallel iterator over the elements of the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let values = s.par_iter().copied().collect::<Vec<_>>();
+    /// assert!(!values.is_empty());
+    /// ```
     pub fn par_iter(&self) -> impl IndexedParallelIterator<Item = &T>
     where
         T: Send + Sync,
@@ -99,6 +181,16 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns an iterator over chunks of the elements of the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let value = s.chunks(3).map(|c| c.into_iter().copied().collect::<Vec<_>>()).collect::<Vec<_>>();
+    /// assert_eq!(value, vec![vec![1, 2, 3], vec![4]]);
+    /// ```
     pub fn chunks(&self, n: usize) -> impl Iterator<Item = Vec<&T>> {
         let mut it = self.iter();
         std::iter::from_fn(move || {
@@ -108,6 +200,17 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns a parallel iterator over chunks of the elements of the matrix slice.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let values = s.par_chunks(2).map(|c| c.into_iter().copied().collect::<Vec<_>>()).collect::<Vec<_>>();
+    /// assert!(!values.is_empty());
+    /// ```
     pub fn par_chunks(&self, n: usize) -> impl IndexedParallelIterator<Item = Vec<&T>>
     where
         T: Send + Sync,
@@ -117,6 +220,7 @@ impl<T> MatrixSlice<'_, T> {
 
     /// Returns an iterator over the rows.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -140,6 +244,17 @@ impl<T> MatrixSlice<'_, T> {
     }
 
     /// Returns a parallel iterator over the rows.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let s = m.slice(0..2, 0..2).unwrap();
+    /// let values = s.par_iter_rows().map(|r| r.to_vec()).collect::<Vec<_>>();
+    /// assert!(!values.is_empty());
+    /// ```
     pub fn par_iter_rows(&self) -> impl IndexedParallelIterator<Item = &[T]>
     where
         T: Send + Sync,
@@ -203,6 +318,7 @@ impl<T> Index<&[usize; 2]> for MatrixSlice<'_, T> {
 impl<T: Clone> MatrixSlice<'_, T> {
     /// Converts the matrix slice into a new matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///

@@ -17,6 +17,14 @@ use std::vec::IntoIter;
 
 /// This struct represents a matrix, i.e. a rank 2 tensor.
 #[derive(Clone, Eq, PartialEq, Hash)]
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::shape;
+/// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+/// assert_eq!(m.rows(), 2);
+/// ```
 pub struct Matrix<T> {
     pub(crate) elements: Vec<T>,
     pub(crate) rows: usize,
@@ -81,6 +89,7 @@ impl<T> Matrix<T> {
     /// Returns a new matrix with the given rows and columns and specified elements.
     /// This fails if `elements.len() != rows * cols`.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -100,37 +109,92 @@ impl<T> Matrix<T> {
     }
 
     /// Returns the number of rows in the matrix.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let value = m.rows();
+    /// assert_eq!(value, 2);
+    /// ```
     pub fn rows(&self) -> usize {
         self.rows
     }
 
     /// Returns the number of columns in the matrix.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let value = m.cols();
+    /// assert_eq!(value, 2);
+    /// ```
     pub fn cols(&self) -> usize {
         self.cols
     }
 
     /// Gives the shape of the matrix.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let value = m.shape();
+    /// assert_eq!(value, shape![2, 2]);
+    /// ```
     pub fn shape(&self) -> Shape {
         shape![self.rows, self.cols]
     }
 
     /// Checks if the matrix is square.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let value = m.is_square();
+    /// assert!(value);
+    /// ```
     pub fn is_square(&self) -> bool {
         self.cols == self.rows
     }
 
     /// Returns the underlying elements.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let value = m.elements();
+    /// assert_eq!(value, &[1, 2, 3, 4]);
+    /// ```
     pub fn elements(&self) -> &[T] {
         &self.elements
     }
 
     /// Returns a mutable reference to the underlying elements.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// m.elements_mut()[0] = 9;
+    /// assert_eq!(m.elements()[0], 9);
+    /// ```
     pub fn elements_mut(&mut self) -> &mut [T] {
         &mut self.elements
     }
 
     /// Gets the element at the specified indices, returning `None` if the indices are out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -156,6 +220,7 @@ impl<T> Matrix<T> {
 
     /// Gets a mutable reference to the element at the specified indices, returning `None` if the indices are out of bounds.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -182,6 +247,15 @@ impl<T> Matrix<T> {
     }
 
     /// Consumes the matrix and returns a parallel iterator over its elements.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let values = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap().into_par_iter().collect::<Vec<_>>();
+    /// assert_eq!(values.len(), 4);
+    /// ```
     pub fn into_par_iter(self) -> impl ParallelIterator<Item = T>
     where
         T: Send + Sync,
@@ -191,6 +265,7 @@ impl<T> Matrix<T> {
 
     /// Swaps two rows in the matrix.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -226,6 +301,7 @@ impl<T> Matrix<T> {
 
     /// Swap the values at the indices.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -279,6 +355,7 @@ impl<T> Matrix<T> {
 
     /// Returns an iterator over the rows.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -296,6 +373,16 @@ impl<T> Matrix<T> {
     }
 
     /// Returns a parallel iterator over the rows.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// let values = m.par_iter_rows().map(|r| r.to_vec()).collect::<Vec<_>>();
+    /// assert!(!values.is_empty());
+    /// ```
     pub fn par_iter_rows(&self) -> impl IndexedParallelIterator<Item = &[T]>
     where
         T: Send + Sync,
@@ -309,6 +396,15 @@ impl<T> Matrix<T> {
     }
 
     /// Returns a mutable iterator over the rows.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// m.iter_rows_mut().for_each(|row| row[0] = 5);
+    /// assert_eq!(m.elements()[0], 5);
+    /// ```
     pub fn iter_rows_mut(
         &mut self,
     ) -> impl ExactSizeIterator<Item = &mut [T]> + DoubleEndedIterator + '_ {
@@ -324,6 +420,16 @@ impl<T> Matrix<T> {
     }
 
     /// Returns a parallel mutable iterator over the rows.
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::shape;
+    /// use rayon::iter::ParallelIterator;
+    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// m.par_iter_rows_mut().for_each(|row| row[0] = 5);
+    /// assert_eq!(m.elements()[0], 5);
+    /// ```
     pub fn par_iter_rows_mut(&mut self) -> impl IndexedParallelIterator<Item = &mut [T]>
     where
         T: Send + Sync,

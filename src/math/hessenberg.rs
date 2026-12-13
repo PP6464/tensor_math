@@ -62,6 +62,16 @@ unsafe fn reflect_right_c64(
 --------------------------------------------
 */
 
+/// # Examples
+///
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+/// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
+/// let q = reflectors.accumulate_q();
+/// assert_eq!((q.rows(), q.cols()), (2, 2));
+/// ```
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct HessenbergReflectors<T> {
     /// One reflector vector per step, stored at the row offset it applies from.
@@ -73,6 +83,7 @@ pub struct HessenbergReflectors<T> {
 impl HessenbergReflectors<f64> {
     /// Accumulate the reflectors into a matrix Q
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -102,6 +113,7 @@ impl HessenbergReflectors<f64> {
 impl HessenbergReflectors<Complex64> {
     /// Accumulate the reflectors into a matrix Q
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -143,6 +155,7 @@ impl Matrix<f64> {
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -161,6 +174,17 @@ impl Matrix<f64> {
     /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
     /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (h, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn upper_hessenberg_h(
         self,
     ) -> Result<(Matrix<f64>, HessenbergReflectors<f64>), TensorErrors> {
@@ -226,6 +250,7 @@ impl Matrix<f64> {
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -244,6 +269,17 @@ impl Matrix<f64> {
     /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
     /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (h, reflectors) = matrix.lower_hessenberg_h().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn lower_hessenberg_h(
         self,
     ) -> Result<(Matrix<f64>, HessenbergReflectors<f64>), TensorErrors> {
@@ -259,6 +295,7 @@ impl Matrix<Complex64> {
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -281,6 +318,19 @@ impl Matrix<Complex64> {
     /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
     /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
+    /// let (h, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn upper_hessenberg_h(
         self,
     ) -> Result<(Matrix<Complex64>, HessenbergReflectors<Complex64>), TensorErrors> {
@@ -356,6 +406,7 @@ impl Matrix<Complex64> {
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
+    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -376,6 +427,19 @@ impl Matrix<Complex64> {
     /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
     /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
+    /// let (h, reflectors) = matrix.lower_hessenberg_h().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     pub fn lower_hessenberg_h(
         self,
     ) -> Result<(Matrix<Complex64>, HessenbergReflectors<Complex64>), TensorErrors> {

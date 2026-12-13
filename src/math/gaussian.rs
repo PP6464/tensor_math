@@ -3,10 +3,10 @@ use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::tensor::Tensor;
 use float_cmp::approx_eq;
-use num::complex::Complex64;
 use num::ToPrimitive;
-use rand::distr::weighted::WeightedIndex;
+use num::complex::Complex64;
 use rand::distr::Distribution;
+use rand::distr::weighted::WeightedIndex;
 use std::f64::consts::PI;
 use std::ops::Add;
 
@@ -24,6 +24,7 @@ const GAUSSIAN_SAMPLE_INTERVALS: usize = 1000;
 /// is treated as being in between the two.
 /// This fails if the standard deviation is not positive.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::errors::TensorErrors;
 /// use tensor_math::math::gaussian::gaussian_pdf_single_sigma;
@@ -74,6 +75,7 @@ pub fn gaussian_pdf_single_sigma(sigma: f64, shape: Shape) -> Result<Tensor<f64>
 /// is treated as being in between the two.
 /// This fails if any of the standard deviations are not positive.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::errors::TensorErrors;
 /// use tensor_math::math::gaussian::gaussian_pdf_multi_sigma;
@@ -137,6 +139,7 @@ pub fn gaussian_pdf_multi_sigma(
 /// The possible outputs will be 1001 different outputs spaced evenly across the interval [min, max\].
 /// This fails if the standard deviation is not positive or if `max <= min`.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::errors::TensorErrors;
 /// use tensor_math::math::gaussian::gaussian_sample;
@@ -204,6 +207,7 @@ pub fn gaussian_sample(
 /// is treated as being in between the two.
 /// This fails if the standard deviation matrix is not positive definite.
 ///
+/// # Examples
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
 /// use tensor_math::math::gaussian::gaussian_pdf_cov_mat;
