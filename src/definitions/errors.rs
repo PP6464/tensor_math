@@ -87,4 +87,6 @@ pub enum TensorErrors {
     RowOutOfBounds { row: usize, op: &'static str },
     #[error("Negative value in reslicing new {0:?}: {1:?}")]
     ReslicingNegativePosition(&'static str, Vec<isize>),
+    #[error("Non positive-definite matrix")]
+    NonPositiveDefiniteMatrix,
 }

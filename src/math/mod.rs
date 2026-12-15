@@ -15,6 +15,7 @@
 //! assert_eq!(a.dot(&b).unwrap(), 11.0);
 //! ```
 
+pub mod cholesky;
 pub mod contract_mul;
 pub mod corr_conv;
 pub mod det_inv;
