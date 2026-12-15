@@ -2,9 +2,7 @@ use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::tensor::Tensor;
-use float_cmp::approx_eq;
 use num::ToPrimitive;
-use num::complex::Complex64;
 use rand::distr::Distribution;
 use rand::distr::weighted::WeightedIndex;
 use std::f64::consts::PI;
@@ -224,15 +222,7 @@ pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f
         return Err(TensorErrors::RanksDoNotMatch(ord, shape.rank()));
     }
 
-    let vals = sigma
-        .clone()
-        .map(|x| Complex64::new(x, 0.0))
-        .eigenvalues()?;
-
-    if !vals
-        .iter()
-        .all(|x| x.re > 0.0 && approx_eq!(f64, x.im, 0.0, epsilon = 1e-15))
-    {
+    if let Err(TensorErrors::NonPositiveDefiniteMatrix) = sigma.clone().cholesky() {
         return Err(TensorErrors::CovMatNotPositiveDefinite);
     }
 
