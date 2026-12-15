@@ -126,7 +126,7 @@ impl Matrix<f64> {
 }
 
 #[cfg(test)]
-mod schur_decompose_test {
+mod schur_decompose_tests {
     use float_cmp::{ApproxEq, F64Margin, FloatMargin};
     use num::complex::{Complex64, ComplexFloat};
 
