@@ -28,7 +28,7 @@ pub(crate) fn dot_vectors<T: AddAssign + Mul<Output = T> + Zero + Clone>(
 
     let mut total = acc[0].clone();
     for accumulator in &acc[1..] {
-        total = total + accumulator.clone();
+        total += accumulator.clone();
     }
     for i in (chunks * DOT_PRODUCT_UNROLL_FACTOR)..vec1.len() {
         total += vec1[i].clone() * vec2[i].clone();
