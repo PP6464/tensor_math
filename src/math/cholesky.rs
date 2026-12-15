@@ -2,6 +2,73 @@ use num::complex::Complex64;
 
 use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 
+const CHOLESKY_TILE_SIZE: usize = 32;
+
+/// Does a Cholesky decomposition on a tile of a real matrix, in place.
+/// The tile is defined by the range `[tile_start, tile_end)`.
+fn cholesky_real_tile(
+    matrix: &mut Matrix<f64>,
+    tile_start: usize,
+    tile_end: usize,
+) -> Result<(), TensorErrors> {
+    for m in tile_start..tile_end {
+        // Factor diagonal entry m, then scale the entries below it in this tile.
+        if matrix[(m, m)].is_nan() || matrix[(m, m)] <= 0.0 {
+            return Err(TensorErrors::NonPositiveDefiniteMatrix);
+        }
+        matrix[(m, m)] = matrix[(m, m)].sqrt();
+        let pivot = matrix[(m, m)];
+
+        for r in m + 1..tile_end {
+            matrix[(r, m)] /= pivot;
+        }
+
+        // Update the lower-trailing submatrix of this diagonal tile:
+        // A[r,c] -= L[r,m] * L[c,m].
+        for r in m + 1..tile_end {
+            let column = matrix[(r, m)];
+            for c in m + 1..=r {
+                matrix[(r, c)] -= column * matrix[(c, m)];
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Does a Cholesky decomposition on a tile of a complex matrix, in place.
+/// The tile is defined by the range `[tile_start, tile_end)`.
+fn cholesky_complex_tile(
+    matrix: &mut Matrix<Complex64>,
+    tile_start: usize,
+    tile_end: usize,
+) -> Result<(), TensorErrors> {
+    for m in tile_start..tile_end {
+        // Factor diagonal entry m, then scale the entries below it in this tile.
+        if matrix[(m, m)].is_nan() || matrix[(m, m)].re <= 0.0 {
+            return Err(TensorErrors::NonPositiveDefiniteMatrix);
+        }
+        matrix[(m, m)] = matrix[(m, m)].sqrt();
+        let pivot = matrix[(m, m)];
+
+        for r in m + 1..tile_end {
+            matrix[(r, m)] /= pivot;
+        }
+
+        // Update the lower-trailing submatrix of this diagonal tile:
+        // A[r,c] -= L[r,m] * conj(L[c,m]).
+        for r in m + 1..tile_end {
+            let column = matrix[(r, m)];
+            for c in m + 1..=r {
+                let value = matrix[(r, c)] - column * matrix[(c, m)].conj();
+                matrix[(r, c)] = value;
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /*
 --------------------------------------------
 * Matrix<f64> Cholesky decomposition
@@ -37,45 +104,70 @@ impl Matrix<f64> {
             return Ok(self);
         }
 
-        for m in 0..ord {
-            // Considering the square [m..ord, m..ord]
+        let mut tile_start = 0;
+        while tile_start < ord {
+            let tile_end = (tile_start + CHOLESKY_TILE_SIZE).min(ord);
 
-            if self[(m, m)].is_nan() || self[(m, m)] <= 0.0 {
-                return Err(TensorErrors::NonPositiveDefiniteMatrix);
-            } else {
-                self[(m, m)] = self[(m, m)].sqrt();
+            // Phase 1: factor this diagonal tile A[t,t] into L[t,t].
+            // This is the same scalar right-looking Cholesky algorithm,
+            // restricted to the entries inside [tile_start, tile_end).
+            cholesky_real_tile(&mut self, tile_start, tile_end)?;
+
+            // Phase 2: solve the block column below the diagonal tile.
+            // Each row tile i computes L[i,t] from A[i,t] and the already
+            // factored columns in the current tile:
+            // L[r,c] = (A[r,c] - sum(p < c, L[r,p] * L[c,p])) / L[c,c].
+            for row_tile_start in (tile_end..ord).step_by(CHOLESKY_TILE_SIZE) {
+                let row_tile_end = (row_tile_start + CHOLESKY_TILE_SIZE).min(ord);
+
+                for r in row_tile_start..row_tile_end {
+                    for c in tile_start..tile_end {
+                        let mut value = self[(r, c)];
+                        for p in tile_start..c {
+                            value -= self[(r, p)] * self[(c, p)];
+                        }
+                        value /= self[(c, c)];
+                        self[(r, c)] = value;
+                    }
+                }
             }
 
-            let pivot = self[(m, m)];
+            // Phase 3: trailing update for every lower block pair (i,j).
+            // Subtract L[i,t] * L[j,t]^T from the Schur complement
+            // A[i,j] -= L[i,t] * L[j,t]^T. This is tiled so that only
+            // lower-triangular blocks are read and written.
+            for row_tile_start in (tile_end..ord).step_by(CHOLESKY_TILE_SIZE) {
+                let row_tile_end = (row_tile_start + CHOLESKY_TILE_SIZE).min(ord);
 
-            // Update the column below this entry by dividing by the pivot value,
+                // col_tile_start <= row_tile_start keeps this to lower blocks.
+                for col_tile_start in (tile_end..=row_tile_start).step_by(CHOLESKY_TILE_SIZE) {
+                    let col_tile_end = (col_tile_start + CHOLESKY_TILE_SIZE).min(ord);
 
-            // SAFETY: `m` < `ord` and `ord` >= 1 so this slice is in bounds
-            let l = unsafe { self.slice_unchecked_mut(m + 1..ord, m..m + 1) }
-                .iter_mut()
-                .map(|x| {
-                    *x /= pivot;
-                    *x
-                })
-                .collect::<Vec<_>>();
+                    for r in row_tile_start..row_tile_end {
+                        let lower_end = if row_tile_start == col_tile_start {
+                            r + 1
+                        } else {
+                            col_tile_end
+                        };
 
-            // Update the lower triangle only for self[m+1..ord, m+1..ord]
-
-            // SAFETY: `m` < ord.
-            unsafe { self.slice_unchecked_mut(m + 1..ord, m + 1..ord) }
-                .iter_rows_mut()
-                .enumerate()
-                .for_each(|(r, row)| {
-                    for c in 0..=r {
-                        row[c] -= l[r] * l[c];
+                        for c in col_tile_start..lower_end.min(col_tile_end) {
+                            let mut sum = 0.0;
+                            for p in tile_start..tile_end {
+                                sum += self[(r, p)] * self[(c, p)];
+                            }
+                            self[(r, c)] -= sum;
+                        }
                     }
-                });
+                }
+            }
 
-            // Zero out the rest of the row to the right of (m, m) so the result is lower triangular
-            // SAFETY: `m` < `ord` and `ord` >= 1 so this slice is in bounds
-            unsafe { self.slice_unchecked_mut(m..m + 1, m + 1..ord) }
-                .iter_mut()
-                .for_each(|x| *x = 0.0);
+            tile_start = tile_end;
+        }
+
+        for r in 0..ord {
+            for c in r + 1..ord {
+                self[(r, c)] = 0.0;
+            }
         }
 
         Ok(self)
@@ -118,45 +210,70 @@ impl Matrix<Complex64> {
             return Ok(self);
         }
 
-        for m in 0..ord {
-            // Considering the square [m..ord, m..ord]
+        let mut tile_start = 0;
+        while tile_start < ord {
+            let tile_end = (tile_start + CHOLESKY_TILE_SIZE).min(ord);
 
-            if self[(m, m)].is_nan() || self[(m, m)].re <= 0.0 {
-                return Err(TensorErrors::NonPositiveDefiniteMatrix);
-            } else {
-                self[(m, m)] = self[(m, m)].sqrt();
+            // Phase 1: factor this diagonal tile A[t,t] into L[t,t].
+            // This is the same scalar right-looking Cholesky algorithm,
+            // restricted to the entries inside [tile_start, tile_end).
+            cholesky_complex_tile(&mut self, tile_start, tile_end)?;
+
+            // Phase 2: solve the block column below the diagonal tile.
+            // Each row tile i computes L[i,t] from A[i,t] and the already
+            // factored columns in the current tile:
+            // L[r,c] = (A[r,c] - sum(p < c, L[r,p] * conj(L[c,p]))) / conj(L[c,c]).
+            for row_tile_start in (tile_end..ord).step_by(CHOLESKY_TILE_SIZE) {
+                let row_tile_end = (row_tile_start + CHOLESKY_TILE_SIZE).min(ord);
+
+                for r in row_tile_start..row_tile_end {
+                    for c in tile_start..tile_end {
+                        let mut value = self[(r, c)];
+                        for p in tile_start..c {
+                            value -= self[(r, p)] * self[(c, p)].conj();
+                        }
+                        value /= self[(c, c)].conj();
+                        self[(r, c)] = value;
+                    }
+                }
             }
 
-            let pivot = self[(m, m)];
+            // Phase 3: trailing update for every lower block pair (i,j).
+            // Subtract L[i,t] * conj(L[j,t])^T from the Schur complement
+            // A[i,j] -= L[i,t] * conj(L[j,t])^T. This is tiled so that only
+            // lower-triangular blocks are read and written.
+            for row_tile_start in (tile_end..ord).step_by(CHOLESKY_TILE_SIZE) {
+                let row_tile_end = (row_tile_start + CHOLESKY_TILE_SIZE).min(ord);
 
-            // Update the column below this entry by dividing by the pivot value,
+                // col_tile_start <= row_tile_start keeps this to lower blocks.
+                for col_tile_start in (tile_end..=row_tile_start).step_by(CHOLESKY_TILE_SIZE) {
+                    let col_tile_end = (col_tile_start + CHOLESKY_TILE_SIZE).min(ord);
 
-            // SAFETY: `m` < `ord` and `ord` >= 1 so this slice is in bounds
-            let l = unsafe { self.slice_unchecked_mut(m + 1..ord, m..m + 1) }
-                .iter_mut()
-                .map(|x| {
-                    *x /= pivot;
-                    *x
-                })
-                .collect::<Vec<_>>();
+                    for r in row_tile_start..row_tile_end {
+                        let lower_end = if row_tile_start == col_tile_start {
+                            r + 1
+                        } else {
+                            col_tile_end
+                        };
 
-            // Update the lower triangle only for self[m+1..ord, m+1..ord]
-
-            // SAFETY: `m` < ord.
-            unsafe { self.slice_unchecked_mut(m + 1..ord, m + 1..ord) }
-                .iter_rows_mut()
-                .enumerate()
-                .for_each(|(r, row)| {
-                    for c in 0..=r {
-                        row[c] -= l[r] * l[c].conj();
+                        for c in col_tile_start..lower_end.min(col_tile_end) {
+                            let mut sum = Complex64::ZERO;
+                            for p in tile_start..tile_end {
+                                sum += self[(r, p)] * self[(c, p)].conj();
+                            }
+                            self[(r, c)] -= sum;
+                        }
                     }
-                });
+                }
+            }
 
-            // Zero out the rest of the row to the right of (m, m) so the result is lower triangular
-            // SAFETY: `m` < `ord` and `ord` >= 1 so this slice is in bounds
-            unsafe { self.slice_unchecked_mut(m..m + 1, m + 1..ord) }
-                .iter_mut()
-                .for_each(|x| *x = Complex64::ZERO);
+            tile_start = tile_end;
+        }
+
+        for r in 0..ord {
+            for c in r + 1..ord {
+                self[(r, c)] = Complex64::ZERO;
+            }
         }
 
         Ok(self)
@@ -274,6 +391,31 @@ mod cholesky_tests {
     }
 
     #[test]
+    fn reconstructs_real_matrix_across_tile_boundaries() {
+        let ord = 33;
+        let mut lower = vec![0.0; ord * ord];
+        for r in 0..ord {
+            for c in 0..=r {
+                lower[r * ord + c] = if r == c {
+                    2.0
+                } else {
+                    ((r + c) % 5) as f64 / 10.0
+                };
+            }
+        }
+
+        let mut elements = vec![0.0; ord * ord];
+        for r in 0..ord {
+            for c in 0..ord {
+                elements[r * ord + c] = (0..=r.min(c))
+                    .fold(0.0, |sum, k| sum + lower[r * ord + k] * lower[c * ord + k]);
+            }
+        }
+
+        assert_real_cholesky_reconstructs(Matrix::new(ord, ord, elements).unwrap());
+    }
+
+    #[test]
     fn reconstructs_complex_positive_definite_matrices() {
         for matrix in [
             Matrix::new(1, 1, vec![Complex64::new(4.0, 0.0)]).unwrap(),
@@ -291,6 +433,32 @@ mod cholesky_tests {
         ] {
             assert_complex_cholesky_reconstructs(matrix);
         }
+    }
+
+    #[test]
+    fn reconstructs_complex_matrix_across_tile_boundaries() {
+        let ord = 33;
+        let mut lower = vec![Complex64::ZERO; ord * ord];
+        for r in 0..ord {
+            for c in 0..=r {
+                lower[r * ord + c] = if r == c {
+                    Complex64::new(2.0, 0.0)
+                } else {
+                    Complex64::new(((r + c) % 5) as f64 / 10.0, ((r * 3 + c) % 3) as f64 / 20.0)
+                };
+            }
+        }
+
+        let mut elements = vec![Complex64::ZERO; ord * ord];
+        for r in 0..ord {
+            for c in 0..ord {
+                elements[r * ord + c] = (0..=r.min(c)).fold(Complex64::ZERO, |sum, k| {
+                    sum + lower[r * ord + k] * lower[c * ord + k].conj()
+                });
+            }
+        }
+
+        assert_complex_cholesky_reconstructs(Matrix::new(ord, ord, elements).unwrap());
     }
 
     #[test]
