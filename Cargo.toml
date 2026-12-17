@@ -90,6 +90,11 @@ path = "benches/math/sum.rs"
 harness = false
 
 [[bench]]
+name = "svd"
+path = "benches/math/svd.rs"
+harness = false
+
+[[bench]]
 name = "transformation_rank"
 path = "benches/math/transformation_rank.rs"
 harness = false

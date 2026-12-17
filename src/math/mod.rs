@@ -38,4 +38,5 @@ pub mod polynomials;
 pub mod row_echelon;
 pub mod schur;
 pub mod sum;
+pub mod svd;
 pub mod transformation_rank;

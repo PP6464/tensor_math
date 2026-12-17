@@ -1,0 +1,120 @@
+//! Benchmarks for `Matrix::<f64/Complex64>::svd_full` and `svd_form_s`.
+
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use num::complex::Complex64;
+use std::hint::black_box;
+use tensor_math::definitions::matrix::Matrix;
+use tensor_math::math::svd::svd_form_s;
+
+const SQUARE_SIZES: [usize; 5] = [16, 32, 64, 128, 256];
+/// (rows, cols) pairs covering tall and wide matrices.
+const RECT_SIZES: [(usize, usize); 4] = [(128, 32), (32, 128), (256, 64), (64, 256)];
+
+fn random_c64(rows: usize, cols: usize) -> Matrix<Complex64> {
+    let a = Matrix::<f64>::rand(rows, cols).into_complex();
+    let b = Matrix::<f64>::rand(rows, cols).into_complex();
+    a + b * Complex64::I
+}
+
+fn bench_f64_svd_square(c: &mut Criterion) {
+    let mut group = c.benchmark_group("svd_full/square");
+    for ord in SQUARE_SIZES {
+        let a = Matrix::<f64>::rand(ord, ord);
+        group.throughput(Throughput::Elements((ord * ord) as u64));
+
+        let label = format!("{ord}x{ord}");
+
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
+            bench.iter(|| {
+                let r = a.clone().svd_full();
+                black_box(r);
+            });
+        });
+    }
+    group.finish();
+}
+
+fn bench_c64_svd_square(c: &mut Criterion) {
+    let mut group = c.benchmark_group("svd_full/square");
+    for ord in SQUARE_SIZES {
+        let a = random_c64(ord, ord);
+        group.throughput(Throughput::Elements((ord * ord) as u64));
+
+        let label = format!("{ord}x{ord}");
+
+        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+            bench.iter(|| {
+                let r = a.clone().svd_full();
+                black_box(r);
+            });
+        });
+    }
+    group.finish();
+}
+
+fn bench_f64_svd_rect(c: &mut Criterion) {
+    let mut group = c.benchmark_group("svd_full/rect");
+    for (rows, cols) in RECT_SIZES {
+        let a = Matrix::<f64>::rand(rows, cols);
+        group.throughput(Throughput::Elements((rows * cols) as u64));
+
+        let label = format!("{rows}x{cols}");
+
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
+            bench.iter(|| {
+                let r = a.clone().svd_full();
+                black_box(r);
+            });
+        });
+    }
+    group.finish();
+}
+
+fn bench_c64_svd_rect(c: &mut Criterion) {
+    let mut group = c.benchmark_group("svd_full/rect");
+    for (rows, cols) in RECT_SIZES {
+        let a = random_c64(rows, cols);
+        group.throughput(Throughput::Elements((rows * cols) as u64));
+
+        let label = format!("{rows}x{cols}");
+
+        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+            bench.iter(|| {
+                let r = a.clone().svd_full();
+                black_box(r);
+            });
+        });
+    }
+    group.finish();
+}
+
+fn bench_svd_form_s(c: &mut Criterion) {
+    let mut group = c.benchmark_group("svd_form_s");
+    for ord in SQUARE_SIZES {
+        let singular_values: Vec<f64> = (0..ord).rev().map(|i| i as f64 + 1.0).collect();
+        group.throughput(Throughput::Elements((ord * ord) as u64));
+
+        let label = format!("{ord}x{ord}");
+
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
+            bench.iter(|| {
+                let r = svd_form_s(black_box(&singular_values), ord, ord);
+                black_box(r);
+            });
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(
+    name = svd_benches;
+    config = Criterion::default().sample_size(10);
+    targets =
+        bench_f64_svd_square,
+        bench_c64_svd_square,
+        bench_f64_svd_rect,
+        bench_c64_svd_rect,
+        bench_svd_form_s,
+);
+
+criterion_main!(svd_benches);
