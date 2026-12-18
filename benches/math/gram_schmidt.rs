@@ -30,12 +30,14 @@ fn bench_c64_gram_schmidt(c: &mut Criterion) {
         let re = Matrix::<f64>::rand(ord, ord);
         let im = Matrix::<f64>::rand(ord, ord);
         let mat = Matrix::<Complex64>::new(
-            ord, ord,
+            ord,
+            ord,
             re.into_iter()
                 .zip(im.into_iter())
                 .map(|(r, i)| Complex64::new(r, i))
                 .collect(),
-        ).unwrap();
+        )
+        .unwrap();
         group.throughput(criterion::Throughput::Elements((ord * ord) as u64));
         let label = format!("{ord}x{ord}");
         group.bench_with_input(

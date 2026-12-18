@@ -2525,7 +2525,10 @@ mod tensor_utils_tests {
         assert_eq!(scalar.shape(), shape![]);
         assert_eq!(scalar.elements(), &[7]);
         assert_eq!(Tensor::<i32>::from_shape(shape![]).elements(), &[0]);
-        assert_eq!(Tensor::<i32>::zeros(shape![0, 3]).elements(), &Vec::<i32>::new());
+        assert_eq!(
+            Tensor::<i32>::zeros(shape![0, 3]).elements(),
+            &Vec::<i32>::new()
+        );
         assert_eq!(Tensor::<i32>::default().shape(), shape![1]);
 
         assert_eq!(

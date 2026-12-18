@@ -23,7 +23,10 @@ fn bench_transpose_1d(c: &mut Criterion) {
         });
         group.bench_with_input(BenchmarkId::new("mt", n), &n, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().transpose_mt(&perm).expect("transpose must succeed");
+                let r = a
+                    .clone()
+                    .transpose_mt(&perm)
+                    .expect("transpose must succeed");
                 black_box(r);
             });
         });
@@ -55,7 +58,10 @@ fn bench_transpose_2d(c: &mut Criterion) {
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().transpose_mt(&perm).expect("transpose must succeed");
+                let r = a
+                    .clone()
+                    .transpose_mt(&perm)
+                    .expect("transpose must succeed");
                 black_box(r);
             });
         });
@@ -86,7 +92,10 @@ fn bench_transpose_3d(c: &mut Criterion) {
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().transpose_mt(&perm).expect("transpose must succeed");
+                let r = a
+                    .clone()
+                    .transpose_mt(&perm)
+                    .expect("transpose must succeed");
                 black_box(r);
             });
         });

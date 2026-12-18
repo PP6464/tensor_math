@@ -135,7 +135,11 @@ impl Matrix<Complex64> {
         let left = a_i_rref.slice(0..ord, 0..ord)?;
         let right = a_i_rref.slice(0..ord, ord..2 * ord)?;
 
-        if !approx_eq!(Matrix<Complex64>, left.clone_into_matrix(), Matrix::identity(ord)) {
+        if !approx_eq!(
+            Matrix<Complex64>,
+            left.clone_into_matrix(),
+            Matrix::identity(ord)
+        ) {
             return Err(TensorErrors::DeterminantZero);
         }
 
@@ -356,13 +360,12 @@ where
 #[cfg(test)]
 mod det_inv_tests {
     use float_cmp::approx_eq;
-    use num::FromPrimitive;
     use num::complex::Complex64;
+    use num::FromPrimitive;
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::traits::IntoMatrix;
     use tensor_math::math::det_inv::{det_slow, inv_slow};
-
 
     #[test]
     fn invalid_inversion_square_matrix_only() {
@@ -460,12 +463,11 @@ mod det_inv_tests {
             epsilon = 1e-15
         ));
         assert!(approx_eq!(Matrix<f64>, fast_inverse, ans, epsilon = 1e-15));
-        assert!(
-            m1.mat_mul(inverse.clone())
-                .unwrap()
-                .enumerated_iter()
-                .all(|(i, x)| { approx_eq!(f64, *x, Matrix::eye(3)[i], epsilon = 1e-15) })
-        );
+        assert!(m1
+            .mat_mul(inverse.clone())
+            .unwrap()
+            .enumerated_iter()
+            .all(|(i, x)| { approx_eq!(f64, *x, Matrix::eye(3)[i], epsilon = 1e-15) }));
 
         let m2 = Matrix::new(
             2,
@@ -511,15 +513,14 @@ mod det_inv_tests {
             ans,
             epsilon = 1e-15
         ));
-        assert!(
-            m2.mat_mul(slow_res.clone())
-                .unwrap()
-                .enumerated_iter()
-                .all(|(i, x)| {
-                    approx_eq!(f64, x.re, Matrix::eye(3)[i], epsilon = 1e-15);
-                    approx_eq!(f64, x.im, 0.0, epsilon = 1e-15)
-                })
-        );
+        assert!(m2
+            .mat_mul(slow_res.clone())
+            .unwrap()
+            .enumerated_iter()
+            .all(|(i, x)| {
+                approx_eq!(f64, x.re, Matrix::eye(3)[i], epsilon = 1e-15);
+                approx_eq!(f64, x.im, 0.0, epsilon = 1e-15)
+            }));
     }
 
     #[test]

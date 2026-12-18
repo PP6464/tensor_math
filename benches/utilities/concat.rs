@@ -116,13 +116,19 @@ fn bench_concat_cols(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("st", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().concat_along_cols(b.clone()).expect("concat must succeed");
+                let r = a
+                    .clone()
+                    .concat_along_cols(b.clone())
+                    .expect("concat must succeed");
                 black_box(r);
             });
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().concat_along_cols(b.clone()).expect("concat must succeed");
+                let r = a
+                    .clone()
+                    .concat_along_cols(b.clone())
+                    .expect("concat must succeed");
                 black_box(r);
             });
         });
@@ -147,13 +153,19 @@ fn bench_concat_rows(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("st", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().concat_along_rows(b.clone()).expect("concat must succeed");
+                let r = a
+                    .clone()
+                    .concat_along_rows(b.clone())
+                    .expect("concat must succeed");
                 black_box(r);
             });
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().concat_along_rows(b.clone()).expect("concat must succeed");
+                let r = a
+                    .clone()
+                    .concat_along_rows(b.clone())
+                    .expect("concat must succeed");
                 black_box(r);
             });
         });

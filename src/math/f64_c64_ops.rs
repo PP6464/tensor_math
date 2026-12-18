@@ -3676,11 +3676,9 @@ mod f64_c64_ops_tests {
         assert!(m_zero_f.norm_l2().elements().iter().all(|x| x.is_nan()));
 
         let m_zero_c = Matrix::new(2, 2, vec![Complex64::ZERO; 4]).unwrap();
-        assert!(
-            m_zero_c
-                .norm_l1()
-                .iter()
-                .all(|x| x.re.is_nan() && x.im.is_nan())
-        );
+        assert!(m_zero_c
+            .norm_l1()
+            .iter()
+            .all(|x| x.re.is_nan() && x.im.is_nan()));
     }
 }

@@ -128,8 +128,9 @@ fn bench_pool_indexed_matrix(c: &mut Criterion) {
             });
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
-            let pool_fn =
-                |(r, _c): (usize, usize), m: MatrixSlice<'_, f64>| pool_sum_mat::<f64>(m.into()).unwrap_or(0.0) + r as f64;
+            let pool_fn = |(r, _c): (usize, usize), m: MatrixSlice<'_, f64>| {
+                pool_sum_mat::<f64>(m.into()).unwrap_or(0.0) + r as f64
+            };
             bench.iter(|| {
                 let r = a
                     .pool_indexed_mt(&pool_fn, kernel, stride)

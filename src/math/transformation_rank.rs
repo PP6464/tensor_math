@@ -40,7 +40,6 @@ mod transformation_rank_tests {
     use num::complex::Complex64;
     use tensor_math::definitions::matrix::Matrix;
 
-
     #[test]
     fn transformation_rank() {
         let m1: Matrix<f64> = Matrix::identity(3);

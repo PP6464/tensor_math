@@ -455,7 +455,6 @@ mod hessenberg_tests {
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
 
-
     fn assert_f64_hessenberg_surfaces(input: Matrix<f64>) {
         let (upper, upper_q) = input.clone().upper_hessenberg().unwrap();
         let (upper_from_reflectors, upper_reflectors) = input.clone().upper_hessenberg_h().unwrap();

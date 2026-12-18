@@ -66,7 +66,10 @@ fn bench_flip_axes_tensor(c: &mut Criterion) {
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().flip_axes_mt(&axes).expect("flip_axes_mt must succeed");
+                let r = a
+                    .clone()
+                    .flip_axes_mt(&axes)
+                    .expect("flip_axes_mt must succeed");
                 black_box(r);
             });
         });

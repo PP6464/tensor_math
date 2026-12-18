@@ -372,7 +372,6 @@ mod householder_tests {
     use tensor_math::definitions::traits::TryIntoMatrix;
     use tensor_math::shape;
 
-
     fn assert_f64_qr(input: Matrix<f64>) {
         let (r, reflectors) = input.clone().householder_r();
         let q = reflectors.accumulate_q();
@@ -383,19 +382,17 @@ mod householder_tests {
         assert_eq!(r.shape(), input.shape());
         assert_eq!(r, r_from_householder);
         assert!(q_from_householder.approx_eq(q.clone(), margin));
-        assert!(
-            q.clone()
-                .mat_mul(r.clone())
-                .unwrap()
-                .approx_eq(input, margin)
-        );
-        assert!(
-            q.clone()
-                .transpose()
-                .mat_mul(q.clone())
-                .unwrap()
-                .approx_eq(Matrix::eye(q.rows()), margin)
-        );
+        assert!(q
+            .clone()
+            .mat_mul(r.clone())
+            .unwrap()
+            .approx_eq(input, margin));
+        assert!(q
+            .clone()
+            .transpose()
+            .mat_mul(q.clone())
+            .unwrap()
+            .approx_eq(Matrix::eye(q.rows()), margin));
         for row in 0..r.rows() {
             for col in 0..row.min(r.cols()) {
                 assert!(approx_eq!(f64, r[(row, col)], 0.0, epsilon = 1e-10));
@@ -413,19 +410,17 @@ mod householder_tests {
         assert_eq!(r.shape(), input.shape());
         assert_eq!(r, r_from_householder);
         assert!(q_from_householder.approx_eq(q.clone(), margin));
-        assert!(
-            q.clone()
-                .mat_mul(r.clone())
-                .unwrap()
-                .approx_eq(input, margin)
-        );
-        assert!(
-            q.clone()
-                .conj_transpose()
-                .mat_mul(q.clone())
-                .unwrap()
-                .approx_eq(Matrix::eye(q.rows()), margin)
-        );
+        assert!(q
+            .clone()
+            .mat_mul(r.clone())
+            .unwrap()
+            .approx_eq(input, margin));
+        assert!(q
+            .clone()
+            .conj_transpose()
+            .mat_mul(q.clone())
+            .unwrap()
+            .approx_eq(Matrix::eye(q.rows()), margin));
         for row in 0..r.rows() {
             for col in 0..row.min(r.cols()) {
                 assert!(r[(row, col)].abs() <= 1e-10);
@@ -444,18 +439,16 @@ mod householder_tests {
                 continue;
             }
 
-            assert!(
-                r1.slice(i + 1..r1.shape()[0], i..i + 1)
-                    .unwrap()
-                    .iter()
-                    .all(|x| { x.abs() <= 1e-10 })
-            );
-        }
-        assert!(
-            q1.mat_mul(r1.clone())
+            assert!(r1
+                .slice(i + 1..r1.shape()[0], i..i + 1)
                 .unwrap()
-                .approx_eq(m1.clone(), F64Margin::default().epsilon(1e-10))
-        );
+                .iter()
+                .all(|x| { x.abs() <= 1e-10 }));
+        }
+        assert!(q1
+            .mat_mul(r1.clone())
+            .unwrap()
+            .approx_eq(m1.clone(), F64Margin::default().epsilon(1e-10)));
 
         let m2: Matrix<Complex64> = Tensor::<Complex64>::new(
             shape![3, 2],
@@ -478,18 +471,16 @@ mod householder_tests {
                 continue;
             }
 
-            assert!(
-                r2.slice(i + 1..r2.shape()[0], i..i + 1)
-                    .unwrap()
-                    .iter()
-                    .all(|x| x.abs() <= 1e-10)
-            );
-        }
-        assert!(
-            q2.mat_mul(r2.clone())
+            assert!(r2
+                .slice(i + 1..r2.shape()[0], i..i + 1)
                 .unwrap()
-                .approx_eq(m2, F64Margin::default().epsilon(1e-10))
-        );
+                .iter()
+                .all(|x| x.abs() <= 1e-10));
+        }
+        assert!(q2
+            .mat_mul(r2.clone())
+            .unwrap()
+            .approx_eq(m2, F64Margin::default().epsilon(1e-10)));
 
         let m3: Matrix<Complex64> = Tensor::<Complex64>::new(
             shape![2, 3],
@@ -511,18 +502,16 @@ mod householder_tests {
             if i >= r3.shape()[1] - 1 {
                 continue;
             }
-            assert!(
-                r3.slice(i + 1..r3.shape()[0], i..i + 1)
-                    .unwrap()
-                    .iter()
-                    .all(|x| x.abs() <= 1e-10)
-            );
-        }
-        assert!(
-            q3.mat_mul(r3.clone())
+            assert!(r3
+                .slice(i + 1..r3.shape()[0], i..i + 1)
                 .unwrap()
-                .approx_eq(m3, F64Margin::default().epsilon(1e-10))
-        );
+                .iter()
+                .all(|x| x.abs() <= 1e-10));
+        }
+        assert!(q3
+            .mat_mul(r3.clone())
+            .unwrap()
+            .approx_eq(m3, F64Margin::default().epsilon(1e-10)));
     }
 
     #[test]
@@ -548,18 +537,16 @@ mod householder_tests {
             if i >= r1.cols() - 1 {
                 continue;
             }
-            assert!(
-                r1.slice(i + 1..r1.rows(), i..i + 1)
-                    .unwrap()
-                    .iter()
-                    .all(|x| { x.abs() <= 1e-10 })
-            );
-        }
-        assert!(
-            q1.mat_mul(r1.clone())
+            assert!(r1
+                .slice(i + 1..r1.rows(), i..i + 1)
                 .unwrap()
-                .approx_eq(m1, F64Margin::default().epsilon(1e-10))
-        );
+                .iter()
+                .all(|x| { x.abs() <= 1e-10 }));
+        }
+        assert!(q1
+            .mat_mul(r1.clone())
+            .unwrap()
+            .approx_eq(m1, F64Margin::default().epsilon(1e-10)));
 
         let m2 = Matrix::<Complex64>::new(
             4,
@@ -586,18 +573,16 @@ mod householder_tests {
             if i >= r2.shape()[1] - 1 {
                 continue;
             }
-            assert!(
-                r2.slice(i + 1..r2.shape()[0], i..i + 1)
-                    .unwrap()
-                    .iter()
-                    .all(|x| x.abs() <= 1e-10)
-            );
-        }
-        assert!(
-            q2.mat_mul(r2.clone())
+            assert!(r2
+                .slice(i + 1..r2.shape()[0], i..i + 1)
                 .unwrap()
-                .approx_eq(m2, F64Margin::default().epsilon(1e-10))
-        );
+                .iter()
+                .all(|x| x.abs() <= 1e-10));
+        }
+        assert!(q2
+            .mat_mul(r2.clone())
+            .unwrap()
+            .approx_eq(m2, F64Margin::default().epsilon(1e-10)));
     }
 
     #[test]

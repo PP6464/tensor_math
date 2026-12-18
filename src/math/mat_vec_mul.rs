@@ -774,54 +774,38 @@ mod tests {
         assert!(matrix.clone().vec_mat_mul(&[1]).is_err());
         assert!(matrix.clone().vec_mat_mul_mt(&[1]).is_err());
 
-        assert!(
-            matrix
-                .clone()
-                .mat_vec_mul_into_slice(&[1, 2], &mut [0, 0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .mat_vec_mul_into_slice(&[1, 2, 3], &mut [0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .vec_mat_mul_into_slice(&[1], &mut [0, 0, 0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .vec_mat_mul_into_slice(&[1, 2], &mut [0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
-                .is_err()
-        );
-        assert!(
-            matrix
-                .clone()
-                .vec_mat_mul_mt_into_slice(&[1, 2], &mut [0])
-                .is_err()
-        );
+        assert!(matrix
+            .clone()
+            .mat_vec_mul_into_slice(&[1, 2], &mut [0, 0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .mat_vec_mul_into_slice(&[1, 2, 3], &mut [0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .vec_mat_mul_into_slice(&[1], &mut [0, 0, 0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .vec_mat_mul_into_slice(&[1, 2], &mut [0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
+            .is_err());
+        assert!(matrix
+            .clone()
+            .vec_mat_mul_mt_into_slice(&[1, 2], &mut [0])
+            .is_err());
 
         let slice = matrix.slice(0..2, 0..3).unwrap();
         assert!(slice.mat_vec_mul(&[1, 2]).is_err());
@@ -830,23 +814,17 @@ mod tests {
         assert!(slice.vec_mat_mul_mt(&[1]).is_err());
         assert!(slice.mat_vec_mul_into_slice(&[1, 2], &mut [0, 0]).is_err());
         assert!(slice.mat_vec_mul_into_slice(&[1, 2, 3], &mut [0]).is_err());
-        assert!(
-            slice
-                .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
-                .is_err()
-        );
-        assert!(
-            slice
-                .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
-                .is_err()
-        );
+        assert!(slice
+            .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
+            .is_err());
+        assert!(slice
+            .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
+            .is_err());
         assert!(slice.vec_mat_mul_into_slice(&[1], &mut [0, 0, 0]).is_err());
         assert!(slice.vec_mat_mul_into_slice(&[1, 2], &mut [0]).is_err());
-        assert!(
-            slice
-                .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
-                .is_err()
-        );
+        assert!(slice
+            .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
+            .is_err());
         assert!(slice.vec_mat_mul_mt_into_slice(&[1, 2], &mut [0]).is_err());
     }
 

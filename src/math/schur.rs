@@ -138,21 +138,19 @@ mod schur_decompose_tests {
 
         assert_eq!(z.shape(), input.shape());
         assert_eq!(t.shape(), input.shape());
-        assert!(
-            z.clone()
-                .conj_transpose()
-                .mat_mul(z.clone())
-                .unwrap()
-                .approx_eq(Matrix::eye(input.rows()), margin)
-        );
-        assert!(
-            z.clone()
-                .mat_mul(t.clone())
-                .unwrap()
-                .mat_mul(z.conj_transpose())
-                .unwrap()
-                .approx_eq(input, margin)
-        );
+        assert!(z
+            .clone()
+            .conj_transpose()
+            .mat_mul(z.clone())
+            .unwrap()
+            .approx_eq(Matrix::eye(input.rows()), margin));
+        assert!(z
+            .clone()
+            .mat_mul(t.clone())
+            .unwrap()
+            .mat_mul(z.conj_transpose())
+            .unwrap()
+            .approx_eq(input, margin));
 
         for row in 0..t.rows() {
             for col in 0..row {

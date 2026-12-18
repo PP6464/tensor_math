@@ -139,7 +139,7 @@ mod gram_schmidt_tests {
     use crate::definitions::errors::TensorErrors;
     use crate::definitions::matrix::Matrix;
     use crate::math::gram_schmidt::{gram_schmidt_c64, gram_schmidt_f64};
-        use float_cmp::approx_eq;
+    use float_cmp::approx_eq;
     use num::complex::Complex64;
 
     #[test]

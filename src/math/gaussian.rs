@@ -3,8 +3,8 @@ use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::tensor::Tensor;
 use num::ToPrimitive;
-use rand::distr::Distribution;
 use rand::distr::weighted::WeightedIndex;
+use rand::distr::Distribution;
 use std::f64::consts::PI;
 use std::ops::Add;
 
@@ -276,7 +276,6 @@ mod gaussian_distribution_tests {
         gaussian_pdf_cov_mat, gaussian_pdf_multi_sigma, gaussian_pdf_single_sigma, gaussian_sample,
     };
     use tensor_math::shape;
-
 
     #[test]
     fn rand_gaussian_sample() {

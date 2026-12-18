@@ -971,8 +971,8 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
 #[cfg(test)]
 mod corr_conv_tests {
     use float_cmp::approx_eq;
-    use num::ToPrimitive;
     use num::complex::Complex64;
+    use num::ToPrimitive;
     use std::collections::HashSet;
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;

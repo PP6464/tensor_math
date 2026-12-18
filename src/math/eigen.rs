@@ -292,7 +292,6 @@ mod eigen_tests {
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
 
-
     fn assert_eigenvalues_match(mut actual: Vec<Complex64>, expected: &[Complex64]) {
         assert_eq!(actual.len(), expected.len());
 

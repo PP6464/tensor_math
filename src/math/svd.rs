@@ -470,7 +470,12 @@ mod svd_tests {
 
     /// Minimal scalar abstraction so the helpers below work for both `f64` and `Complex64`.
     trait Scalar:
-        Copy + Debug + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Mul<f64, Output = Self>
+        Copy
+        + Debug
+        + Add<Output = Self>
+        + Sub<Output = Self>
+        + Mul<Output = Self>
+        + Mul<f64, Output = Self>
     {
         const ZERO: Self;
         const ONE: Self;
@@ -564,14 +569,7 @@ mod svd_tests {
     }
 
     /// The one check every SVD must pass. `a` is m x n; `u` m x m; `v` n x n (all row-major).
-    fn assert_valid_svd<T: Scalar>(
-        a: &[T],
-        m: usize,
-        n: usize,
-        u: &[T],
-        sigma: &[f64],
-        v: &[T],
-    ) {
+    fn assert_valid_svd<T: Scalar>(a: &[T], m: usize, n: usize, u: &[T], sigma: &[f64], v: &[T]) {
         let p = m.min(n);
         assert_eq!(u.len(), m * m, "U must be m x m");
         assert_eq!(v.len(), n * n, "V must be n x n");

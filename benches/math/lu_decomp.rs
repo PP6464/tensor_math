@@ -7,13 +7,7 @@ use tensor_math::definitions::matrix::Matrix;
 
 fn bench_f64_lu_decomp(c: &mut Criterion) {
     let mut group = c.benchmark_group("lu_decomp");
-    for &(rows, cols) in &[
-        (32, 32),
-        (128, 128),
-        (512, 512),
-        (1024, 1024),
-        (2048, 2048),
-    ] {
+    for &(rows, cols) in &[(32, 32), (128, 128), (512, 512), (1024, 1024), (2048, 2048)] {
         let a = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
 
@@ -22,7 +16,10 @@ fn bench_f64_lu_decomp(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new(name, &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().lu_decomp().expect("LU decomposition must succeed");
+                let r = a
+                    .clone()
+                    .lu_decomp()
+                    .expect("LU decomposition must succeed");
                 black_box(r);
             });
         });
@@ -32,13 +29,7 @@ fn bench_f64_lu_decomp(c: &mut Criterion) {
 
 fn bench_c64_lu_decomp(c: &mut Criterion) {
     let mut group = c.benchmark_group("lu_decomp");
-    for &(rows, cols) in &[
-        (32, 32),
-        (128, 128),
-        (512, 512),
-        (1024, 1024),
-        (2048, 2048),
-    ] {
+    for &(rows, cols) in &[(32, 32), (128, 128), (512, 512), (1024, 1024), (2048, 2048)] {
         let a = Matrix::<f64>::rand(rows, cols);
         let b = Matrix::<f64>::rand(rows, cols);
         let c = a.into_complex() + b.into_complex().par_map(|v| v * Complex64::I);
@@ -49,7 +40,10 @@ fn bench_c64_lu_decomp(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new(name, &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = c.clone().lu_decomp().expect("LU decomposition must succeed");
+                let r = c
+                    .clone()
+                    .lu_decomp()
+                    .expect("LU decomposition must succeed");
                 black_box(r);
             });
         });

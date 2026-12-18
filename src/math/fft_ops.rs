@@ -4,8 +4,8 @@ use crate::definitions::shape::Shape;
 use crate::definitions::tensor::Tensor;
 use crate::definitions::transpose::Transpose;
 use crate::math::fft_internals::FFTPlan;
-use num::Zero;
 use num::complex::Complex64;
+use num::Zero;
 use rayon::iter::ParallelIterator;
 use rayon::prelude::ParallelSliceMut;
 use std::collections::HashSet;
@@ -2112,16 +2112,12 @@ mod fft_ops_tests {
             Err(TensorErrors::AxisOutOfBounds { .. })
         ));
         let mismatched_non_convolution_axis = Tensor::new(shape![3, 2], vec![1.0; 6]).unwrap();
-        assert!(
-            values
-                .fft_conv_axes(&mismatched_non_convolution_axis, &HashSet::from([1]))
-                .is_err()
-        );
-        assert!(
-            values
-                .fft_corr_axes(&mismatched_non_convolution_axis, &HashSet::from([1]))
-                .is_err()
-        );
+        assert!(values
+            .fft_conv_axes(&mismatched_non_convolution_axis, &HashSet::from([1]))
+            .is_err());
+        assert!(values
+            .fft_corr_axes(&mismatched_non_convolution_axis, &HashSet::from([1]))
+            .is_err());
     }
 
     #[test]
@@ -2229,25 +2225,17 @@ mod fft_ops_tests {
     fn f64_matrix_fft_convolution_variants_reject_incompatible_shapes() {
         let values = Matrix::new(2, 3, vec![1.0; 6]).unwrap();
 
-        assert!(
-            values
-                .fft_conv_cols(&Matrix::new(2, 2, vec![1.0; 4]).unwrap())
-                .is_err()
-        );
-        assert!(
-            values
-                .fft_corr_cols(&Matrix::new(2, 2, vec![1.0; 4]).unwrap())
-                .is_err()
-        );
-        assert!(
-            values
-                .fft_conv_rows(&Matrix::new(1, 3, vec![1.0; 3]).unwrap())
-                .is_err()
-        );
-        assert!(
-            values
-                .fft_corr_rows(&Matrix::new(1, 3, vec![1.0; 3]).unwrap())
-                .is_err()
-        );
+        assert!(values
+            .fft_conv_cols(&Matrix::new(2, 2, vec![1.0; 4]).unwrap())
+            .is_err());
+        assert!(values
+            .fft_corr_cols(&Matrix::new(2, 2, vec![1.0; 4]).unwrap())
+            .is_err());
+        assert!(values
+            .fft_conv_rows(&Matrix::new(1, 3, vec![1.0; 3]).unwrap())
+            .is_err());
+        assert!(values
+            .fft_corr_rows(&Matrix::new(1, 3, vec![1.0; 3]).unwrap())
+            .is_err());
     }
 }

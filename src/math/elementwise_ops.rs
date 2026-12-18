@@ -63,7 +63,6 @@ mod elementwise_ops_tests {
     use tensor_math::definitions::traits::IntoMatrix;
     use tensor_math::shape;
 
-
     #[test]
     fn add_tensors() {
         let t1 = Tensor::<i32>::new(shape![2, 3], vec![0, 0, 0, 2, 3, -1]).unwrap();

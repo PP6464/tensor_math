@@ -64,9 +64,6 @@ impl ApproxEq for Matrix<Complex64> {
         self.elements
             .into_iter()
             .zip(other.elements)
-            .all(|(x, y)| {
-                approx_eq!(f64, x.re(), y.re(), m)
-                    && approx_eq!(f64, x.im(), y.im(), m)
-            })
+            .all(|(x, y)| approx_eq!(f64, x.re(), y.re(), m) && approx_eq!(f64, x.im(), y.im(), m))
     }
 }

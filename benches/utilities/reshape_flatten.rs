@@ -21,7 +21,10 @@ fn bench_reshape_tensor(c: &mut Criterion) {
         group.throughput(Throughput::Elements(n as u64));
         group.bench_with_input(BenchmarkId::new("1d_to_2d", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().reshape(new_shape.clone()).expect("reshape must succeed");
+                let r = a
+                    .clone()
+                    .reshape(new_shape.clone())
+                    .expect("reshape must succeed");
                 black_box(r);
             });
         });
@@ -36,7 +39,10 @@ fn bench_reshape_tensor(c: &mut Criterion) {
             &label2,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a2.clone().reshape(flat.clone()).expect("reshape must succeed");
+                    let r = a2
+                        .clone()
+                        .reshape(flat.clone())
+                        .expect("reshape must succeed");
                     black_box(r);
                 });
             },

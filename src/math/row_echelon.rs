@@ -594,7 +594,6 @@ mod row_echelon_tests {
     use num::complex::Complex64;
     use tensor_math::definitions::matrix::Matrix;
 
-
     #[test]
     fn empty_matrix_tests() {
         let matrices = vec![

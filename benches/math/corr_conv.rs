@@ -300,7 +300,10 @@ fn bench_f64_matrix_corr_cols(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_cols(b.clone()).expect("corr_cols must succeed");
+                    let r = a
+                        .clone()
+                        .corr_cols(b.clone())
+                        .expect("corr_cols must succeed");
                     black_box(r);
                 });
             },
@@ -326,7 +329,10 @@ fn bench_f64_matrix_corr_cols_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_cols_mt(b.clone()).expect("corr_cols_mt must succeed");
+                    let r = a
+                        .clone()
+                        .corr_cols_mt(b.clone())
+                        .expect("corr_cols_mt must succeed");
                     black_box(r);
                 });
             },
@@ -352,7 +358,10 @@ fn bench_c64_matrix_corr_cols(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_cols(b.clone()).expect("corr_cols must succeed");
+                    let r = a
+                        .clone()
+                        .corr_cols(b.clone())
+                        .expect("corr_cols must succeed");
                     black_box(r);
                 });
             },
@@ -378,7 +387,10 @@ fn bench_c64_matrix_corr_cols_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_cols_mt(b.clone()).expect("corr_cols_mt must succeed");
+                    let r = a
+                        .clone()
+                        .corr_cols_mt(b.clone())
+                        .expect("corr_cols_mt must succeed");
                     black_box(r);
                 });
             },
@@ -404,7 +416,10 @@ fn bench_f64_matrix_corr_rows(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_rows(b.clone()).expect("corr_rows must succeed");
+                    let r = a
+                        .clone()
+                        .corr_rows(b.clone())
+                        .expect("corr_rows must succeed");
                     black_box(r);
                 });
             },
@@ -430,7 +445,10 @@ fn bench_f64_matrix_corr_rows_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_rows_mt(b.clone()).expect("corr_rows_mt must succeed");
+                    let r = a
+                        .clone()
+                        .corr_rows_mt(b.clone())
+                        .expect("corr_rows_mt must succeed");
                     black_box(r);
                 });
             },
@@ -456,7 +474,10 @@ fn bench_c64_matrix_corr_rows(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_rows(b.clone()).expect("corr_rows must succeed");
+                    let r = a
+                        .clone()
+                        .corr_rows(b.clone())
+                        .expect("corr_rows must succeed");
                     black_box(r);
                 });
             },
@@ -482,7 +503,10 @@ fn bench_c64_matrix_corr_rows_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_rows_mt(b.clone()).expect("corr_rows_mt must succeed");
+                    let r = a
+                        .clone()
+                        .corr_rows_mt(b.clone())
+                        .expect("corr_rows_mt must succeed");
                     black_box(r);
                 });
             },
@@ -802,7 +826,10 @@ fn bench_f64_tensor_corr_axes(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_axes(b.clone(), &axes).expect("corr_axes must succeed");
+                    let r = a
+                        .clone()
+                        .corr_axes(b.clone(), &axes)
+                        .expect("corr_axes must succeed");
                     black_box(r);
                 });
             },
@@ -843,7 +870,8 @@ fn bench_f64_tensor_corr_axes_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone()
+                    let r = a
+                        .clone()
                         .corr_axes_mt(b.clone(), &axes)
                         .expect("corr_axes_mt must succeed");
                     black_box(r);
@@ -886,7 +914,10 @@ fn bench_c64_tensor_corr_axes(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().corr_axes(b.clone(), &axes).expect("corr_axes must succeed");
+                    let r = a
+                        .clone()
+                        .corr_axes(b.clone(), &axes)
+                        .expect("corr_axes must succeed");
                     black_box(r);
                 });
             },
@@ -927,7 +958,8 @@ fn bench_c64_tensor_corr_axes_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone()
+                    let r = a
+                        .clone()
                         .corr_axes_mt(b.clone(), &axes)
                         .expect("corr_axes_mt must succeed");
                     black_box(r);

@@ -1358,9 +1358,7 @@ mod matrix_utils_tests {
     use rayon::iter::ParallelIterator;
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
-    use tensor_math::utilities::matrix::{
-        pool_avg_mat, pool_max_mat, pool_min_mat, pool_sum_mat,
-    };
+    use tensor_math::utilities::matrix::{pool_avg_mat, pool_max_mat, pool_min_mat, pool_sum_mat};
 
     #[test]
     fn concat() {
