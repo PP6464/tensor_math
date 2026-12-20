@@ -1,10 +1,94 @@
 use crate::definitions::traits::{RealField, Scalar};
-use num::Zero;
+use num::{One, Zero};
 use rayon::iter::IndexedParallelIterator;
 use rayon::iter::ParallelIterator;
 use rayon::prelude::ParallelSliceMut;
 use rayon::slice::ParallelSlice;
 use std::ops::{AddAssign, Mul};
+
+/// How the existing entries of an output are scaled by `beta` in a BLAS-style update
+/// `out ← (update) + beta·out`.
+///
+/// Sorting `beta` once, before the loop, lets the common cases skip the multiplication. As in
+/// BLAS, `beta = 0` overwrites the output without reading it, so a NaN or infinity already in the
+/// output does not carry over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Beta {
+    /// `beta = 0`: the output is overwritten.
+    Zero,
+    /// `beta = 1`: the update is added to the output.
+    One,
+    /// Any other `beta`: the output is scaled by `beta` and then the update is added.
+    Other,
+}
+
+impl Beta {
+    pub(crate) fn of<T: Zero + One + PartialEq>(beta: &T) -> Self {
+        if beta.is_zero() {
+            Beta::Zero
+        } else if beta.is_one() {
+            Beta::One
+        } else {
+            Beta::Other
+        }
+    }
+
+    /// Sets `out` to `update + beta·out`, where `self == Beta::of(beta)`.
+    #[inline(always)]
+    pub(crate) fn update<T: Mul<Output = T> + AddAssign + Clone>(
+        self,
+        out: &mut T,
+        beta: &T,
+        update: T,
+    ) {
+        match self {
+            Beta::Zero => *out = update,
+            Beta::One => *out += update,
+            Beta::Other => {
+                *out = beta.clone() * out.clone();
+                *out += update;
+            }
+        }
+    }
+
+    /// Sets each `out[j]` to `updates[j] + beta·out[j]`, where `self == Beta::of(beta)`.
+    ///
+    /// The match is outside the loop, so each case is a plain loop that the compiler can
+    /// vectorise.
+    #[inline(always)]
+    pub(crate) fn update_row<T: Mul<Output = T> + AddAssign + Clone>(
+        self,
+        out: &mut [T],
+        beta: &T,
+        updates: impl Iterator<Item = T>,
+    ) {
+        match self {
+            Beta::Zero => out
+                .iter_mut()
+                .zip(updates)
+                .for_each(|(out, update)| *out = update),
+            Beta::One => out
+                .iter_mut()
+                .zip(updates)
+                .for_each(|(out, update)| *out += update),
+            Beta::Other => out.iter_mut().zip(updates).for_each(|(out, update)| {
+                *out = beta.clone() * out.clone();
+                *out += update;
+            }),
+        }
+    }
+
+    /// Sets `out` to `beta·out`, where `self == Beta::of(beta)`. This is the whole update when
+    /// `alpha = 0`.
+    #[inline(always)]
+    pub(crate) fn scale<T: Mul<Output = T> + Zero + Clone>(self, out: &mut T, beta: &T) {
+        match self {
+            Beta::Zero => *out = T::zero(),
+            Beta::One => {}
+            Beta::Other => *out = beta.clone() * out.clone(),
+        }
+    }
+}
 
 const PARALLEL_THRESHOLD: usize = 4096;
 const DOT_PRODUCT_PAR_CHUNK_SIZE: usize = 4096;

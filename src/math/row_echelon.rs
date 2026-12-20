@@ -250,7 +250,7 @@ impl<T: Scalar> Matrix<T> {
             pivots.push(pivot);
 
             // Eliminate rows below
-            // We can do this as a rank1_update_sub.
+            // We can do this as a rank 1 update with alpha = -1.
 
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
@@ -266,7 +266,7 @@ impl<T: Scalar> Matrix<T> {
                     .collect::<Vec<_>>();
 
                 self.slice_unchecked_mut(pivot.0 + 1..self.rows, pivot.1..self.cols)
-                    .rank1_update_sub_unchecked_mt(&vec1, &vec2);
+                    .rank1_update_unchecked_mt(-T::one(), &vec1, &vec2, T::one());
             }
 
             pivot = (pivot.0 + 1, pivot.1 + 1);
@@ -369,7 +369,7 @@ impl<T: Scalar> Matrix<T> {
             unsafe {
                 ref_form
                     .slice_unchecked_mut(0..pivot.0, pivot.1..cols)
-                    .rank1_update_sub_unchecked_mt(&col, &row);
+                    .rank1_update_unchecked_mt(-T::one(), &col, &row, T::one());
             }
         }
 

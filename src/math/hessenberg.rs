@@ -26,9 +26,8 @@ unsafe fn reflect_left<T: Scalar>(
         uc.extend(u.iter().map(|x| x.conj()));
         b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uc, w); // w = u*B
     }
-    let two = real::<T::Real>(2.0);
-    w.iter_mut().for_each(|x| *x *= two);
-    b.rank1_update_sub_unchecked_mt(u, w); // B −= u·w  (no conj)
+    let minus_two = T::from_real(-real::<T::Real>(2.0));
+    b.rank1_update_unchecked_mt(minus_two, u, w, T::one()); // B −= 2u·w  (no conj)
 }
 
 /// B ← B (I − 2uu*), in place. `y` is scratch with len >= B.rows(), and `uc` is reusable
@@ -41,14 +40,13 @@ unsafe fn reflect_right<T: Scalar>(
 ) {
     let y = &mut y[..b.rows()];
     b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = B u   (no conj)
-    let two = real::<T::Real>(2.0);
-    y.iter_mut().for_each(|x| *x *= two);
+    let minus_two = T::from_real(-real::<T::Real>(2.0));
     if T::IS_REAL {
-        b.rank1_update_sub_unchecked_mt(y, u); // B −= y·uᵀ
+        b.rank1_update_unchecked_mt(minus_two, y, u, T::one()); // B −= 2y·uᵀ
     } else {
         uc.clear();
         uc.extend(u.iter().map(|x| x.conj()));
-        b.rank1_update_sub_unchecked_mt(y, uc); // B −= y·u*
+        b.rank1_update_unchecked_mt(minus_two, y, uc, T::one()); // B −= 2y·u*
     }
 }
 

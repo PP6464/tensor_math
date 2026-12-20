@@ -111,7 +111,7 @@ impl<T: Scalar> Matrix<T> {
             // SAFETY: `vec1` and `vec2` are multiplicatively compatible and (k+1..ord) within bounds for rows and cols.
             unsafe {
                 self.slice_unchecked_mut(k + 1..ord, k + 1..ord)
-                    .rank1_update_sub_unchecked_mt(&vec1, &vec2);
+                    .rank1_update_unchecked_mt(-T::one(), &vec1, &vec2, T::one());
             }
 
             // Update L with the multipliers
