@@ -14,9 +14,6 @@ rayon = "1.12.0"
 inherits = "release"
 debug = "full"
 
-[features]
-internal = []
-
 [[bench]]
 name = "contract_mul"
 path = "benches/math/contract_mul.rs"
@@ -51,12 +48,6 @@ harness = false
 name = "fft"
 path = "benches/math/fft.rs"
 harness = false
-
-[[bench]]
-name = "fft_internal"
-path = "benches/math/fft_internal.rs"
-harness = false
-required-features = ["internal"]
 
 [[bench]]
 name = "hessenberg"
