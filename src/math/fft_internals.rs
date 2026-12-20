@@ -1,18 +1,18 @@
+use crate::definitions::traits::{real, RealField};
 use crate::utilities::internal_functions::{for_each_chunk_mut, for_each_chunk_mut_pair};
-use num::complex::Complex64;
-use num::Zero;
+use num::{Complex, Zero};
 
 const FFT_CHUNK_SIZE: usize = 4096;
 
 /// Used to represent a plan for computing the FFT of a given length.
 /// The plan contains precomputed twiddle factors and,
 /// in the case of Bluestein's algorithm, the chirp filter and its FFT.
-pub(crate) struct FFTPlan {
-    n: usize,                 // Given length of the FFT
-    l: usize,                 // padded length: == n (radix-2) or pow2 >= 2n-1 (Bluestein)
-    twiddles: Vec<Complex64>, // l/2 entries: e^{-2πik/l}, each computed directly
-    chirp: Vec<Complex64>,    // n entries: w_i = e^{-iπ i²/n}   (empty => radix-2 path)
-    filter: Vec<Complex64>, // l entries: FFT of the chirp filter, bit-reversed order, scaled by 1/l
+pub(crate) struct FFTPlan<R> {
+    n: usize,                  // Given length of the FFT
+    l: usize,                  // padded length: == n (radix-2) or pow2 >= 2n-1 (Bluestein)
+    twiddles: Vec<Complex<R>>, // l/2 entries: e^{-2πik/l}, each computed directly
+    chirp: Vec<Complex<R>>,    // n entries: w_i = e^{-iπ i²/n}   (empty => radix-2 path)
+    filter: Vec<Complex<R>>, // l entries: FFT of the chirp filter, bit-reversed order, scaled by 1/l
 }
 
 /*
@@ -22,20 +22,25 @@ pub(crate) struct FFTPlan {
 */
 
 /// Computes the twiddle factors for a given length `l`.
-fn make_twiddles(l: usize) -> Vec<Complex64> {
+fn make_twiddles<R: RealField>(l: usize) -> Vec<Complex<R>> {
     (0..l / 2)
-        .map(|k| Complex64::from_polar(1.0, -2.0 * std::f64::consts::PI * k as f64 / l as f64))
+        .map(|k| {
+            Complex::from_polar(
+                R::one(),
+                -real::<R>(2.0) * R::PI() * real::<R>(k) / real::<R>(l),
+            )
+        })
         .collect()
 }
 
 /// Computes the chirp filter for Bluestein's algorithm for a given length `n`.
 /// The chirp filter is defined as w_i = e^{-iπ i²/n} for i = 0..<n.
-fn make_chirp(n: usize) -> Vec<Complex64> {
+fn make_chirp<R: RealField>(n: usize) -> Vec<Complex<R>> {
     (0..n)
         .map(|i| {
-            Complex64::from_polar(
-                1.0,
-                -std::f64::consts::PI * (i % (2 * n)).pow(2) as f64 / n as f64,
+            Complex::from_polar(
+                R::one(),
+                -R::PI() * real::<R>((i % (2 * n)).pow(2)) / real::<R>(n),
             )
         })
         .collect()
@@ -49,7 +54,7 @@ fn make_chirp(n: usize) -> Vec<Complex64> {
 
 /// Computes the Decimation-In-Frequency (DIF) FFT of the input slice `x` in place, using the twiddle factors given.
 /// The input is in the normal order, and the output is in bit-reversed order.
-fn dif_fft(x: &mut [Complex64], twiddles: &[Complex64]) {
+fn dif_fft<R: RealField>(x: &mut [Complex<R>], twiddles: &[Complex<R>]) {
     let l = x.len();
 
     let mut half = l >> 1;
@@ -85,7 +90,7 @@ fn dif_fft(x: &mut [Complex64], twiddles: &[Complex64]) {
 /// Computes the Decimation-In-Time (DIT) FFT of the input slice `x` in place, using the twiddle factors given.
 /// The input is in bit-reversed order, and the output is in normal order. Note that setting CONJ uses conjugate
 /// twiddle factors, which is equivalent to computing the inverse FFT (IFFT) up to a scaling factor of 1/n.
-fn dit_fft<const CONJ: bool>(x: &mut [Complex64], twiddles: &[Complex64]) {
+fn dit_fft<R: RealField, const CONJ: bool>(x: &mut [Complex<R>], twiddles: &[Complex<R>]) {
     let l = x.len();
     let mut half = 1;
     while half < l {
@@ -124,7 +129,7 @@ fn dit_fft<const CONJ: bool>(x: &mut [Complex64], twiddles: &[Complex64]) {
 }
 
 /// Computes the bit-reversal permutation of the input slice `a` in place.
-fn bit_reverse_permute(a: &mut [Complex64]) {
+fn bit_reverse_permute<T>(a: &mut [T]) {
     let n = a.len(); // requires n >= 2, power of two
     let shift = usize::BITS - n.trailing_zeros();
     for i in 0..n {
@@ -141,7 +146,7 @@ fn bit_reverse_permute(a: &mut [Complex64]) {
 --------------------------------------------
 */
 
-impl FFTPlan {
+impl<R: RealField> FFTPlan<R> {
     /// Creates a new FFT plan for the given length.
     pub(crate) fn new(n: usize) -> Self {
         if n <= 1 || n.is_power_of_two() {
@@ -159,7 +164,7 @@ impl FFTPlan {
         let chirp = make_chirp(n);
 
         // Symmetric filter b[i] = b[l-i] = conj(w_i), then transform it ONCE.
-        let mut filter = vec![Complex64::default(); l];
+        let mut filter = vec![Complex::zero(); l];
         filter[0] = chirp[0].conj();
         for i in 1..n {
             filter[i] = chirp[i].conj();
@@ -167,7 +172,7 @@ impl FFTPlan {
         }
 
         dif_fft(&mut filter, &twiddles); // transform it once, left bit-reversed
-        let scale = 1.0 / l as f64;
+        let scale = R::one() / real::<R>(l);
         filter.iter_mut().for_each(|f| *f *= scale); // fold the inverse's 1/l in here
 
         FFTPlan {
@@ -189,28 +194,28 @@ impl FFTPlan {
     }
 
     /// In-place forward FFT of one lane of length `n`.
-    pub(crate) fn forward(&self, lane: &mut [Complex64], scratch: &mut [Complex64]) {
+    pub(crate) fn forward(&self, lane: &mut [Complex<R>], scratch: &mut [Complex<R>]) {
         debug_assert_eq!(lane.len(), self.n);
         if self.n <= 1 {
             return;
         }
         if self.chirp.is_empty() {
             bit_reverse_permute(lane);
-            dit_fft::<false>(lane, &self.twiddles);
+            dit_fft::<R, false>(lane, &self.twiddles);
         } else {
             self.bluestein(lane, scratch);
         }
     }
 
     /// In-place inverse FFT via IFFT(x) = conj(FFT(conj(x))) / n, with no extra allocation.
-    pub(crate) fn inverse(&self, lane: &mut [Complex64], scratch: &mut [Complex64]) {
+    pub(crate) fn inverse(&self, lane: &mut [Complex<R>], scratch: &mut [Complex<R>]) {
         lane.iter_mut().for_each(|z| *z = z.conj());
         self.forward(lane, scratch);
-        let s = 1.0 / self.n as f64;
+        let s = R::one() / real::<R>(self.n);
         lane.iter_mut().for_each(|z| *z = z.conj() * s);
     }
 
-    fn bluestein(&self, lane: &mut [Complex64], scratch: &mut [Complex64]) {
+    fn bluestein(&self, lane: &mut [Complex<R>], scratch: &mut [Complex<R>]) {
         let (n, l) = (self.n, self.l);
         let s = &mut scratch[..l];
 
@@ -220,7 +225,7 @@ impl FFTPlan {
         for ((d, &x), &w) in s[..n].iter_mut().zip(lane.iter()).zip(&self.chirp) {
             *d = x * w;
         }
-        s[n..].fill(Complex64::zero());
+        s[n..].fill(Complex::zero());
 
         dif_fft(s, &self.twiddles); // natural -> bit-reversed
                                     // pointwise, same permuted order
@@ -228,7 +233,7 @@ impl FFTPlan {
             *a *= f;
         }
         // The filter includes 1/l, canceling the unnormalized inverse FFT's scale.
-        dit_fft::<true>(s, &self.twiddles); // bit-reversed -> natural, conj twiddles
+        dit_fft::<R, true>(s, &self.twiddles); // bit-reversed -> natural, conj twiddles
 
         // The first n convolution values are the requested DFT bins; the final chirp
         // multiplication completes the chirp identity.
@@ -285,7 +290,7 @@ mod fft_plan_tests {
         use super::make_twiddles;
         use num::complex::Complex64;
 
-        let twiddles = make_twiddles(8);
+        let twiddles = make_twiddles::<f64>(8);
         let expected = vec![
             Complex64::new(1.0, 0.0),
             Complex64::new(FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
@@ -303,7 +308,7 @@ mod fft_plan_tests {
         use super::make_chirp;
         use num::complex::Complex64;
 
-        let chirp = make_chirp(4);
+        let chirp = make_chirp::<f64>(4);
         let expected = vec![
             Complex64::new(1.0, 0.0),
             Complex64::new(FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
@@ -328,7 +333,7 @@ mod fft_plan_tests {
             Complex64::new(4.0, 0.0),
         ];
         let twiddles = make_twiddles(4);
-        dit_fft::<false>(&mut x, &twiddles);
+        dit_fft::<f64, false>(&mut x, &twiddles);
         let expected = vec![
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, 2.0),
@@ -378,7 +383,7 @@ mod fft_plan_tests {
             Complex64::new(4.0, 0.0),
         ];
         let twiddles = make_twiddles(4);
-        dit_fft::<true>(&mut x, &twiddles);
+        dit_fft::<f64, true>(&mut x, &twiddles);
         let expected = vec![
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, -2.0),

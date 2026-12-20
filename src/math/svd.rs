@@ -1,17 +1,18 @@
+use crate::definitions::approx_eq::Tol;
 use crate::definitions::matrix::Matrix;
-use num::complex::{Complex64, ComplexFloat};
+use crate::definitions::traits::{real, RealField, Scalar};
+use num::{Float, One, Zero};
 use std::cmp::Ordering;
 
 pub(crate) const SVD_MAX_SWEEPS: usize = 30;
-pub(crate) const SVD_TOLERANCE: f64 = 1e-15;
 
 /*
 --------------------------------------------
-* Matrix<f64> SVD
+* SVD
 --------------------------------------------
 */
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
     /// Returns `(U, singular_values, V)` such that `self = U * S * V^T`,
     /// where `S` is formed by [`svd_form_s`] using the returned singular values.
     ///
@@ -23,7 +24,7 @@ impl Matrix<f64> {
     /// use tensor_math::definitions::matrix::Matrix;
     /// use tensor_math::math::svd::svd_form_s;
     ///
-    /// let input = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let input = Matrix::<f64>::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// let (u, singular_values, v) = input.clone().svd_full();
     /// let s = svd_form_s(&singular_values, 2, 2);
     /// let reconstructed = u
@@ -37,191 +38,7 @@ impl Matrix<f64> {
     ///     (actual - expected).abs() < 1e-10
     /// ));
     /// ```
-    pub fn svd_full(self) -> (Matrix<f64>, Vec<f64>, Matrix<f64>) {
-        let (m, n) = (self.rows, self.cols);
-
-        if m < n {
-            let (v, s, u) = self.transpose_mt().svd_full();
-            return (u, s, v);
-        }
-
-        let (reflectors, r) = self.householder();
-
-        // SAFETY: The slices are within bounds of the reflectors matrix as it is m x m.
-        let q1 = unsafe { reflectors.slice_unchecked(0..m, 0..n) };
-        let q2 = unsafe { reflectors.slice_unchecked(0..m, n..m) };
-
-        // This just takes r[0..n, 0..n] and conjugate transposes it to form V.
-        // It is done this way to avoid allocating a new matrix and copying data.
-        // SAFETY: The slice will have n * n elements so can be reshaped to (n, n).
-        let mut w = unsafe {
-            r.into_iter()
-                .take(n * n)
-                .collect::<Matrix<_>>()
-                .reshape_unchecked(n, n)
-                .transpose_mt()
-        };
-        let mut vw = Matrix::identity(n);
-
-        for _ in 0..SVD_MAX_SWEEPS {
-            let mut rotated = false;
-
-            for p in 0..n {
-                for q in (p + 1)..n {
-                    let alpha = (0..n).map(|x| w[(x, p)] * w[(x, p)]).sum::<f64>().abs();
-                    let beta = (0..n).map(|x| w[(x, q)] * w[(x, q)]).sum::<f64>().abs();
-                    let gamma = (0..n).map(|x| w[(x, q)] * w[(x, p)]).sum::<f64>();
-
-                    if gamma == 0.0 || gamma.abs() < SVD_TOLERANCE * (alpha * beta).sqrt() {
-                        continue;
-                    }
-
-                    let phase = gamma / gamma.abs();
-
-                    (0..n).for_each(|x| w[(x, q)] *= phase.conj());
-                    (0..n).for_each(|x| vw[(x, q)] *= phase.conj());
-
-                    let (c, s) = {
-                        let tau = (beta - alpha) / (2.0 * gamma.abs());
-                        let t = if tau.is_nan() {
-                            0.0
-                        } else if tau.is_infinite() {
-                            tau.signum() * 0.0
-                        } else {
-                            let denominator = tau.abs() + tau.hypot(1.0);
-                            tau.signum() / denominator
-                        };
-                        let c = 1.0 / (1.0 + t * t).sqrt();
-                        let s = -t * c;
-                        (c, s)
-                    };
-
-                    for x in 0..n {
-                        let temp = c * w[(x, p)] + s * w[(x, q)];
-                        w[(x, q)] = -s * w[(x, p)] + c * w[(x, q)];
-                        w[(x, p)] = temp;
-
-                        let temp_vw = c * vw[(x, p)] + s * vw[(x, q)];
-                        vw[(x, q)] = -s * vw[(x, p)] + c * vw[(x, q)];
-                        vw[(x, p)] = temp_vw;
-                    }
-
-                    rotated = true;
-                }
-            }
-
-            if !rotated {
-                break;
-            }
-        }
-
-        let mut sigma = (0..n)
-            .map(|i| (0..n).map(|j| w[(j, i)] * w[(j, i)]).sum::<f64>().sqrt())
-            .enumerate()
-            .collect::<Vec<_>>();
-        sigma.sort_by(|(_, v), (_, u)| u.partial_cmp(v).unwrap_or(Ordering::Equal));
-
-        // Permute the columns of `w` and `vw` according to the sorted singular values.
-        let mut w_sorted_elems = Vec::with_capacity(n * n);
-        let w_sorted_buf = w_sorted_elems.spare_capacity_mut();
-
-        let mut vw_sorted_elems = Vec::with_capacity(n * n);
-        let vw_sorted_buf = vw_sorted_elems.spare_capacity_mut();
-
-        for i in 0..n {
-            let (idx, _) = sigma[i];
-            for j in 0..n {
-                w_sorted_buf[j * n + i].write(w[(j, idx)]);
-                vw_sorted_buf[j * n + i].write(vw[(j, idx)]);
-            }
-        }
-
-        // SAFETY: Both vectors' buffers have been filled with n * n elements, so they can be safely set to length n * n.
-        unsafe {
-            w_sorted_elems.set_len(n * n);
-            vw_sorted_elems.set_len(n * n);
-        }
-
-        w.elements = w_sorted_elems;
-        vw.elements = vw_sorted_elems;
-
-        let sigma_values = sigma.iter().map(|(_, value)| *value).collect::<Vec<_>>();
-        let zero_tol =
-            sigma_values.first().copied().unwrap_or(0.0) * (m.max(n) as f64) * SVD_TOLERANCE;
-
-        let mut uw = Matrix::zeros(n, n);
-
-        // Normalize the Jacobi columns for nonzero singular values.
-        for i in 0..n {
-            if sigma_values[i] > zero_tol {
-                for j in 0..n {
-                    uw[(j, i)] = w[(j, i)] / sigma_values[i];
-                }
-            }
-        }
-
-        for i in 0..n {
-            if sigma_values[i] <= zero_tol {
-                for basis in 0..n {
-                    let mut vector = vec![0.0; n];
-                    vector[basis] = 1.0;
-
-                    // Reorthogonalized modified Gram-Schmidt: first against every
-                    // normalized nonzero Jacobi column, then against columns that
-                    // have already been completed for the null space.
-                    for _ in 0..2 {
-                        for j in 0..n {
-                            if sigma_values[j] > zero_tol || j < i {
-                                let projection =
-                                    (0..n).map(|row| uw[(row, j)] * vector[row]).sum::<f64>();
-                                for row in 0..n {
-                                    vector[row] -= uw[(row, j)] * projection;
-                                }
-                            }
-                        }
-                    }
-
-                    let norm = (0..n)
-                        .map(|row| vector[row] * vector[row])
-                        .sum::<f64>()
-                        .sqrt();
-                    if norm > SVD_TOLERANCE {
-                        for row in 0..n {
-                            uw[(row, i)] = vector[row] / norm;
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-
-        // SAFETY: `q1` is m x n, and `vw` is n x n, so their product is m x n.
-        // Concatenating `q2` (m x (m - n)) gives the full m x m unitary U.
-        let u = unsafe {
-            q1.clone_into_matrix()
-                .mat_mul_unchecked_mt(vw)
-                .concat_along_rows_unchecked(q2.clone_into_matrix())
-        };
-
-        (u, sigma_values, uw)
-    }
-}
-
-/*
---------------------------------------------
-* Matrix<Complex64> SVD
---------------------------------------------
-*/
-
-impl Matrix<Complex64> {
-    /// Returns `(U, singular_values, V)` such that `self = U * S * V^H`,
-    /// where `S` is a rectangular diagonal matrix with the returned values,
-    /// formed by calling [`svd_form_s`] on the returned `singular_values`.
     ///
-    /// If `self` is m x n, then `U` is m x m, `S` is m x n, and `V` is n x n.
-    /// Singular values are returned in descending order.
-    ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -240,7 +57,7 @@ impl Matrix<Complex64> {
     ///     (actual - expected).norm() < 1e-10
     /// ));
     /// ```
-    pub fn svd_full(self) -> (Matrix<Complex64>, Vec<f64>, Matrix<Complex64>) {
+    pub fn svd_full(self) -> (Matrix<T>, Vec<T::Real>, Matrix<T>) {
         let (m, n) = (self.rows, self.cols);
 
         if m < n {
@@ -266,6 +83,10 @@ impl Matrix<Complex64> {
                 .transpose_mt()
         };
         let mut vw = Matrix::identity(n);
+        // Following LAPACK's one-sided Jacobi SVD (`gesvj`), columns p and q are rotated only if
+        // they are not already orthogonal to working precision, i.e. unless
+        // `|<w_p, w_q>| <= sqrt(n) * eps * ||w_p|| * ||w_q||`.
+        let rotation_tol = Tol::eps((n as f64).sqrt());
 
         for _ in 0..SVD_MAX_SWEEPS {
             let mut rotated = false;
@@ -274,18 +95,16 @@ impl Matrix<Complex64> {
                 for q in (p + 1)..n {
                     let alpha = (0..n)
                         .map(|x| w[(x, p)] * w[(x, p)].conj())
-                        .sum::<Complex64>()
+                        .sum::<T>()
                         .abs();
                     let beta = (0..n)
                         .map(|x| w[(x, q)] * w[(x, q)].conj())
-                        .sum::<Complex64>()
+                        .sum::<T>()
                         .abs();
-                    let gamma = (0..n)
-                        .map(|x| w[(x, p)].conj() * w[(x, q)])
-                        .sum::<Complex64>();
+                    let gamma = (0..n).map(|x| w[(x, p)].conj() * w[(x, q)]).sum::<T>();
 
-                    if gamma == Complex64::ZERO
-                        || gamma.abs() < SVD_TOLERANCE * (alpha * beta).sqrt()
+                    if gamma == T::zero()
+                        || rotation_tol.negligible(gamma.abs(), (alpha * beta).sqrt())
                     {
                         continue;
                     }
@@ -296,27 +115,27 @@ impl Matrix<Complex64> {
                     (0..n).for_each(|x| vw[(x, q)] *= phase.conj());
 
                     let (c, s) = {
-                        let tau = (beta - alpha) / (2.0 * gamma.abs());
+                        let tau = (beta - alpha) / (real::<T::Real>(2.0) * gamma.abs());
                         let t = if tau.is_nan() {
-                            0.0
+                            T::Real::zero()
                         } else if tau.is_infinite() {
-                            tau.signum() * 0.0
+                            tau.signum() * T::Real::zero()
                         } else {
-                            let denominator = tau.abs() + tau.hypot(1.0);
+                            let denominator = tau.abs() + tau.hypot(T::Real::one());
                             tau.signum() / denominator
                         };
-                        let c = 1.0 / (1.0 + t * t).sqrt();
+                        let c = T::Real::one() / (T::Real::one() + t * t).sqrt();
                         let s = -t * c;
                         (c, s)
                     };
 
                     for x in 0..n {
-                        let temp = c * w[(x, p)] + s * w[(x, q)];
-                        w[(x, q)] = -s * w[(x, p)] + c * w[(x, q)];
+                        let temp = w[(x, p)] * c + w[(x, q)] * s;
+                        w[(x, q)] = w[(x, p)] * -s + w[(x, q)] * c;
                         w[(x, p)] = temp;
 
-                        let temp_vw = c * vw[(x, p)] + s * vw[(x, q)];
-                        vw[(x, q)] = -s * vw[(x, p)] + c * vw[(x, q)];
+                        let temp_vw = vw[(x, p)] * c + vw[(x, q)] * s;
+                        vw[(x, q)] = vw[(x, p)] * -s + vw[(x, q)] * c;
                         vw[(x, p)] = temp_vw;
                     }
 
@@ -330,7 +149,7 @@ impl Matrix<Complex64> {
         }
 
         let mut sigma = (0..n)
-            .map(|i| (0..n).map(|j| w[(j, i)].norm_sqr()).sum::<f64>().sqrt())
+            .map(|i| (0..n).map(|j| w[(j, i)].norm_sqr()).sum::<T::Real>().sqrt())
             .enumerate()
             .collect::<Vec<_>>();
         sigma.sort_by(|(_, v), (_, u)| u.partial_cmp(v).unwrap_or(Ordering::Equal));
@@ -360,34 +179,49 @@ impl Matrix<Complex64> {
         vw.elements = vw_sorted_elems;
 
         let sigma_values = sigma.iter().map(|(_, value)| *value).collect::<Vec<_>>();
-        let zero_tol =
-            sigma_values.first().copied().unwrap_or(0.0) * (m.max(n) as f64) * SVD_TOLERANCE;
+        // Following the usual rank convention (as in numpy's `matrix_rank`), a singular value is
+        // treated as zero if it is at most `max(m, n) * eps * sigma_max`.
+        let rank_tol = Tol::eps(m.max(n) as f64);
+        let sigma_max = sigma_values.first().copied().unwrap_or(T::Real::zero());
+        let is_nonzero = |sigma: T::Real| !rank_tol.negligible(sigma, sigma_max);
 
-        let mut uw: Matrix<Complex64> = Matrix::zeros(n, n);
+        let mut uw: Matrix<T> = Matrix::zeros(n, n);
 
         // Normalize the Jacobi columns for nonzero singular values.
         for i in 0..n {
-            if sigma_values[i] > zero_tol {
+            if is_nonzero(sigma_values[i]) {
                 for j in 0..n {
                     uw[(j, i)] = w[(j, i)] / sigma_values[i];
                 }
             }
         }
 
+        // Each null column is completed with the standard basis vector that has the largest
+        // component orthogonal to the columns found so far. Normalising a small residual would
+        // amplify its rounding errors (and so its loss of orthogonality), so the search stops early
+        // only once a residual of norm at least 1/sqrt(2) is found, which bounds that
+        // amplification by sqrt(2). Such a residual exists unless almost all of the space is
+        // spanned already, and some residual always has norm at least 1/sqrt(n), as the squared
+        // residual norms add up to the dimension of the remaining space.
+        let good_enough = T::Real::one() / real::<T::Real>(2.0).sqrt();
         for i in 0..n {
-            if sigma_values[i] <= zero_tol {
+            if !is_nonzero(sigma_values[i]) {
+                let mut best: Option<(Vec<T>, T::Real)> = None;
                 for basis in 0..n {
-                    let mut vector = vec![Complex64::ZERO; n];
-                    vector[basis] = Complex64::ONE;
+                    let mut vector = vec![T::zero(); n];
+                    vector[basis] = T::one();
 
-                    // Reorthogonalized modified Gram-Schmidt.  In the complex case,
-                    // the projection coefficient is <q, v>; subtract q * coefficient.
+                    // Reorthogonalized modified Gram-Schmidt: first against every
+                    // normalized nonzero Jacobi column, then against columns that
+                    // have already been completed for the null space. The projection
+                    // coefficient is <q, v> (conjugating q in the complex case); subtract
+                    // q * coefficient.
                     for _ in 0..2 {
                         for j in 0..n {
-                            if sigma_values[j] > zero_tol || j < i {
+                            if is_nonzero(sigma_values[j]) || j < i {
                                 let projection = (0..n)
                                     .map(|row| uw[(row, j)].conj() * vector[row])
-                                    .sum::<Complex64>();
+                                    .sum::<T>();
                                 for row in 0..n {
                                     vector[row] -= uw[(row, j)] * projection;
                                 }
@@ -395,13 +229,22 @@ impl Matrix<Complex64> {
                         }
                     }
 
-                    let norm = (0..n).map(|row| vector[row].norm_sqr()).sum::<f64>().sqrt();
-                    if norm > SVD_TOLERANCE {
-                        for row in 0..n {
-                            uw[(row, i)] = vector[row] / norm;
-                        }
+                    let norm = (0..n)
+                        .map(|row| vector[row].norm_sqr())
+                        .sum::<T::Real>()
+                        .sqrt();
+                    if best.as_ref().is_none_or(|(_, best_norm)| norm > *best_norm) {
+                        best = Some((vector, norm));
+                    }
+                    if norm >= good_enough {
                         break;
                     }
+                }
+
+                // `n > 0` here, so at least one basis vector was tried.
+                let (vector, norm) = best.unwrap();
+                for row in 0..n {
+                    uw[(row, i)] = vector[row] / norm;
                 }
             }
         }
@@ -425,7 +268,7 @@ impl Matrix<Complex64> {
 */
 
 /// Forms the `S` matrix from the singular values vector.
-pub fn svd_form_s(singular_values: &[f64], rows: usize, cols: usize) -> Matrix<f64> {
+pub fn svd_form_s<R: RealField>(singular_values: &[R], rows: usize, cols: usize) -> Matrix<R> {
     let mut s = Matrix::zeros(rows, cols);
     for (i, &value) in singular_values.iter().enumerate() {
         s[(i, i)] = value;
@@ -443,6 +286,7 @@ pub fn svd_form_s(singular_values: &[f64], rows: usize, cols: usize) -> Matrix<f
 #[cfg(test)]
 mod svd_tests {
     use super::*;
+    use num::complex::Complex64;
     use std::fmt::Debug;
     use std::ops::{Add, Mul, Sub};
 
@@ -994,5 +838,69 @@ mod svd_tests {
             let z: Vec<Complex64> = a.iter().map(|&x| c(x, 0.5 * x)).collect();
             check_complex(n, n, &z);
         }
+    }
+
+    #[test]
+    fn f32_and_complex32_svd_reconstructs() {
+        use crate::definitions::approx_eq::{ApproxEq, Tol};
+        use num::complex::Complex32;
+
+        let tol = Tol::absolute(1e-4);
+        let a = Matrix::<f32>::new(2, 3, vec![3.0, 2.0, 2.0, 2.0, 3.0, -2.0]).unwrap();
+        let (u, s, v) = a.clone().svd_full();
+        // The singular values of this matrix are 5 and 3.
+        assert!(s[0].approx_eq(&5.0, tol) && s[1].approx_eq(&3.0, tol));
+        assert!(u
+            .mat_mul(svd_form_s(&s, 2, 3))
+            .unwrap()
+            .mat_mul(v.transpose())
+            .unwrap()
+            .approx_eq(&a, tol));
+
+        let c = Complex32::new;
+        let ac = Matrix::new(
+            2,
+            2,
+            vec![c(1.0, 1.0), c(2.0, 0.0), c(3.0, 0.0), c(0.0, -1.0)],
+        )
+        .unwrap();
+        let (u, s, v) = ac.clone().svd_full();
+        assert!(s[0] >= s[1] && s[1] >= 0.0);
+        let s = svd_form_s(&s, 2, 2).map(|x| c(x, 0.0));
+        assert!(u
+            .mat_mul(s)
+            .unwrap()
+            .mat_mul(v.conj_transpose())
+            .unwrap()
+            .approx_eq(&ac, tol));
+    }
+
+    #[test]
+    fn f32_rank_deficient_svd_has_orthonormal_factors() {
+        use crate::definitions::approx_eq::{ApproxEq, Tol};
+
+        let tol = Tol::absolute(1e-5);
+        let a =
+            Matrix::<f32>::new(3, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 0.0, 1.0]).unwrap();
+        let (u, s, v) = a.clone().svd_full();
+        assert!(s[2].approx_eq(&0.0, Tol::absolute(1e-5)));
+        assert!(u
+            .clone()
+            .transpose()
+            .mat_mul(u.clone())
+            .unwrap()
+            .approx_eq(&Matrix::identity(3), tol));
+        assert!(v
+            .clone()
+            .transpose()
+            .mat_mul(v.clone())
+            .unwrap()
+            .approx_eq(&Matrix::identity(3), tol));
+        assert!(u
+            .mat_mul(svd_form_s(&s, 3, 3))
+            .unwrap()
+            .mat_mul(v.transpose())
+            .unwrap()
+            .approx_eq(&a, tol));
     }
 }

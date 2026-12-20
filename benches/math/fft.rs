@@ -56,7 +56,11 @@ fn bench_tensor_f64_fft_single_axis(c: &mut Criterion) {
                 &bench_label,
                 |b, _| {
                     b.iter(|| {
-                        let r = t.clone().fft_single_axis(axis).expect("fft must succeed");
+                        let r = t
+                            .clone()
+                            .into_complex()
+                            .fft_single_axis(axis)
+                            .expect("fft must succeed");
                         black_box(r);
                     });
                 },
@@ -94,7 +98,11 @@ fn bench_tensor_f64_fft_axes(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/tensor", &label), &label, |b, _| {
             b.iter(|| {
-                let r = t.clone().fft_axes(axes).expect("fft must succeed");
+                let r = t
+                    .clone()
+                    .into_complex()
+                    .fft_axes(axes)
+                    .expect("fft must succeed");
                 black_box(r);
             });
         });
@@ -119,7 +127,7 @@ fn bench_tensor_f64_fft(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/tensor", &label), &label, |b, _| {
             b.iter(|| {
-                let r = t.clone().fft().expect("fft must succeed");
+                let r = t.clone().into_complex().fft().expect("fft must succeed");
                 black_box(r);
             });
         });
@@ -150,7 +158,11 @@ fn bench_tensor_f64_ifft_single_axis(c: &mut Criterion) {
                 &bench_label,
                 |b, _| {
                     b.iter(|| {
-                        let r = t.clone().ifft_single_axis(axis).expect("ifft must succeed");
+                        let r = t
+                            .clone()
+                            .into_complex()
+                            .ifft_single_axis(axis)
+                            .expect("ifft must succeed");
                         black_box(r);
                     });
                 },
@@ -187,7 +199,11 @@ fn bench_tensor_f64_ifft_axes(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/tensor", &label), &label, |b, _| {
             b.iter(|| {
-                let r = t.clone().ifft_axes(axes).expect("ifft must succeed");
+                let r = t
+                    .clone()
+                    .into_complex()
+                    .ifft_axes(axes)
+                    .expect("ifft must succeed");
                 black_box(r);
             });
         });
@@ -212,7 +228,7 @@ fn bench_tensor_f64_ifft(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/tensor", &label), &label, |b, _| {
             b.iter(|| {
-                let r = t.clone().ifft().expect("ifft must succeed");
+                let r = t.clone().into_complex().ifft().expect("ifft must succeed");
                 black_box(r);
             });
         });
@@ -242,7 +258,8 @@ fn bench_tensor_f64_fft_corr_axes(c: &mut Criterion) {
                 bench.iter(|| {
                     let r = a
                         .clone()
-                        .fft_corr_axes(&b.clone(), &axes)
+                        .into_complex()
+                        .fft_corr_axes(b.clone().into_complex(), &axes)
                         .expect("fft_corr_axes must succeed");
                     black_box(r);
                 });
@@ -274,7 +291,8 @@ fn bench_tensor_f64_fft_conv_axes(c: &mut Criterion) {
                 bench.iter(|| {
                     let r = a
                         .clone()
-                        .fft_conv_axes(&b.clone(), &axes)
+                        .into_complex()
+                        .fft_conv_axes(b.clone().into_complex(), &axes)
                         .expect("fft_conv_axes must succeed");
                     black_box(r);
                 });
@@ -305,7 +323,8 @@ fn bench_tensor_f64_fft_corr(c: &mut Criterion) {
                 bench.iter(|| {
                     let r = a
                         .clone()
-                        .fft_corr(&b.clone())
+                        .into_complex()
+                        .fft_corr(b.clone().into_complex())
                         .expect("fft_corr must succeed");
                     black_box(r);
                 });
@@ -336,7 +355,8 @@ fn bench_tensor_f64_fft_conv(c: &mut Criterion) {
                 bench.iter(|| {
                     let r = a
                         .clone()
-                        .fft_conv(&b.clone())
+                        .into_complex()
+                        .fft_conv(b.clone().into_complex())
                         .expect("fft_conv must succeed");
                     black_box(r);
                 });
@@ -355,7 +375,7 @@ fn bench_matrix_f64_fft_rows(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().fft_rows();
+                let r = m.clone().into_complex().fft_rows();
                 black_box(r);
             });
         });
@@ -372,7 +392,7 @@ fn bench_matrix_f64_fft_cols(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().fft_cols();
+                let r = m.clone().into_complex().fft_cols();
                 black_box(r);
             });
         });
@@ -389,7 +409,7 @@ fn bench_matrix_f64_fft(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().fft();
+                let r = m.clone().into_complex().fft();
                 black_box(r);
             });
         });
@@ -406,7 +426,7 @@ fn bench_matrix_f64_ifft_rows(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().ifft_rows();
+                let r = m.clone().into_complex().ifft_rows();
                 black_box(r);
             });
         });
@@ -423,7 +443,7 @@ fn bench_matrix_f64_ifft_cols(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().ifft_cols();
+                let r = m.clone().into_complex().ifft_cols();
                 black_box(r);
             });
         });
@@ -440,7 +460,7 @@ fn bench_matrix_f64_ifft(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().ifft();
+                let r = m.clone().into_complex().ifft();
                 black_box(r);
             });
         });
@@ -460,7 +480,8 @@ fn bench_matrix_f64_fft_conv_cols(c: &mut Criterion) {
             b.iter(|| {
                 let r = m
                     .clone()
-                    .fft_conv_cols(&k.clone())
+                    .into_complex()
+                    .fft_conv_cols(k.clone().into_complex())
                     .expect("fft_conv_cols must succeed");
                 black_box(r);
             });
@@ -481,7 +502,8 @@ fn bench_matrix_f64_fft_corr_cols(c: &mut Criterion) {
             b.iter(|| {
                 let r = m
                     .clone()
-                    .fft_corr_cols(&k.clone())
+                    .into_complex()
+                    .fft_corr_cols(k.clone().into_complex())
                     .expect("fft_corr_cols must succeed");
                 black_box(r);
             });
@@ -502,7 +524,8 @@ fn bench_matrix_f64_fft_conv_rows(c: &mut Criterion) {
             b.iter(|| {
                 let r = m
                     .clone()
-                    .fft_conv_rows(&k.clone())
+                    .into_complex()
+                    .fft_conv_rows(k.clone().into_complex())
                     .expect("fft_conv_rows must succeed");
                 black_box(r);
             });
@@ -523,7 +546,8 @@ fn bench_matrix_f64_fft_corr_rows(c: &mut Criterion) {
             b.iter(|| {
                 let r = m
                     .clone()
-                    .fft_corr_rows(&k.clone())
+                    .into_complex()
+                    .fft_corr_rows(k.clone().into_complex())
                     .expect("fft_corr_rows must succeed");
                 black_box(r);
             });
@@ -542,7 +566,7 @@ fn bench_matrix_f64_fft_conv(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().fft_conv(&k.clone());
+                let r = m.clone().into_complex().fft_conv(k.clone().into_complex());
                 black_box(r);
             });
         });
@@ -560,7 +584,7 @@ fn bench_matrix_f64_fft_corr(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64/matrix", &label), &label, |b, _| {
             b.iter(|| {
-                let r = m.clone().fft_corr(&k.clone());
+                let r = m.clone().into_complex().fft_corr(k.clone().into_complex());
                 black_box(r);
             });
         });

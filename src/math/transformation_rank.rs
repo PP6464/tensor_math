@@ -1,7 +1,7 @@
 use crate::definitions::matrix::Matrix;
-use num::complex::Complex64;
+use crate::definitions::traits::Scalar;
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
     /// Gives the rank of the transformation represented by this matrix.
     ///
     /// # Examples
@@ -11,15 +11,7 @@ impl Matrix<f64> {
     /// let matrix = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0]).unwrap();
     /// assert_eq!(matrix.transformation_rank(), 1);
     /// ```
-    pub fn transformation_rank(self) -> usize {
-        self.tracked_row_echelon().2.len()
-    }
-}
-
-impl Matrix<Complex64> {
-    /// Gives the rank of the transformation represented by this matrix.
     ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -109,5 +101,43 @@ mod transformation_rank_tests {
 
         let m3 = Matrix::<f64>::zeros(3, 0);
         assert_eq!(m3.transformation_rank(), 0);
+    }
+
+    #[test]
+    fn transformation_rank_f32_and_complex32() {
+        use num::complex::Complex32;
+
+        let full = Matrix::<f32>::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+        assert_eq!(full.transformation_rank(), 2);
+        let deficient = Matrix::<f32>::new(2, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0]).unwrap();
+        assert_eq!(deficient.transformation_rank(), 1);
+
+        let c = Complex32::new;
+        let complex_deficient = Matrix::new(
+            2,
+            2,
+            vec![c(1.0, 1.0), c(2.0, 0.0), c(0.0, 2.0), c(2.0, 2.0)],
+        )
+        .unwrap();
+        assert_eq!(complex_deficient.transformation_rank(), 1);
+    }
+
+    #[test]
+    fn transformation_rank_does_not_depend_on_scale() {
+        let full =
+            Matrix::<f64>::new(3, 3, vec![4.0, 1.0, 2.0, 1.0, 5.0, 3.0, 2.0, 3.0, 6.0]).unwrap();
+        let deficient =
+            Matrix::<f64>::new(3, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 0.0, 1.0]).unwrap();
+        for scale in [1e-30, 1e-12, 1.0, 1e12, 1e30] {
+            assert_eq!((full.clone() * scale).transformation_rank(), 3);
+            assert_eq!((deficient.clone() * scale).transformation_rank(), 2);
+        }
+
+        let full_f32 = full.map(|x| x as f32);
+        let deficient_f32 = deficient.map(|x| x as f32);
+        for scale in [1e-20f32, 1.0, 1e20] {
+            assert_eq!((full_f32.clone() * scale).transformation_rank(), 3);
+            assert_eq!((deficient_f32.clone() * scale).transformation_rank(), 2);
+        }
     }
 }

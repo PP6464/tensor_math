@@ -1,15 +1,15 @@
-use float_cmp::approx_eq;
-use num::complex::{Complex64, ComplexFloat};
+use crate::definitions::traits::Scalar;
+use num::traits::float::TotalOrder;
 
 use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 
 /*
 --------------------------------------------
-* Matrix<f64> LU decomposition
+* LU decomposition
 --------------------------------------------
 */
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
     /// Returns `(P, L, U)` given a matrix `A`, where `L` is a lower
     /// triangular matrix and `U` is an upper triangular matrix
     /// such that `LU = PA`. Note that `P` is a permutation matrix used
@@ -34,95 +34,7 @@ impl Matrix<f64> {
     ///     Err(TensorErrors::NonSquareMatrix)
     /// ));
     /// ```
-    pub fn lu_decomp(mut self) -> Result<(Matrix<f64>, Matrix<f64>, Matrix<f64>), TensorErrors> {
-        let ord = self.square_order()?;
-
-        let mut k = 0;
-        let mut p = Self::identity(ord);
-        let mut l = Self::identity(ord);
-
-        while k < ord {
-            // Search for the best pivot
-
-            // SAFETY: We are slicing within the bounds of the matrix, as `k` < ord.
-            let (off, value) = unsafe { self.slice_unchecked(k..ord, k..k + 1) }
-                .iter()
-                .copied()
-                .enumerate()
-                .max_by(|(_, x), (_, y)| x.abs().total_cmp(&y.abs()))
-                .unwrap();
-
-            let pivot = k + off;
-
-            // Check for zero pivot
-            if approx_eq!(f64, 0.0, value.abs()) {
-                k += 1;
-                continue;
-            }
-
-            // Swap rows in the matrix and the permutation matrix
-            if pivot != k {
-                // SAFETY: We have already checked that `pivot` and `k` are distinct valid row indices.
-                unsafe {
-                    self.swap_rows_unchecked(k, pivot);
-                    p.swap_rows_unchecked(k, pivot);
-                }
-
-                // Update only the finished part of L
-                for j in 0..k {
-                    let temp = l[(k, j)];
-                    l[(k, j)] = l[(pivot, j)];
-                    l[(pivot, j)] = temp;
-                }
-            }
-
-            // Eliminate entries below the pivot
-            // SAFETY: We are slicing within the bounds of the matrix, as `k` < ord.
-            let vec1: Vec<f64> = unsafe { self.slice_unchecked(k + 1..ord, k..k + 1) }
-                .iter()
-                .map(|&x| x / value)
-                .collect();
-            // SAFETY: We are slicing within the bounds of the matrix, as `k` < ord.
-            let vec2: Vec<f64> = unsafe { self.slice_unchecked(k..k + 1, k + 1..ord) }
-                .iter()
-                .copied()
-                .collect();
-
-            // SAFETY: `vec1` and `vec2` are multiplicatively compatible and (k+1..ord) within bounds for rows and cols.
-            unsafe {
-                self.slice_unchecked_mut(k + 1..ord, k + 1..ord)
-                    .rank1_update_sub_unchecked_mt(&vec1, &vec2);
-            }
-
-            // Update L with the multipliers
-            for (i, &val) in vec1.iter().enumerate() {
-                l[(k + 1 + i, k)] = val;
-                self[(k + 1 + i, k)] = 0.0;
-            }
-
-            k += 1;
-        }
-
-        Ok((p, l, self))
-    }
-}
-
-/*
---------------------------------------------
-* Matrix<Complex64> LU decomposition
---------------------------------------------
-*/
-
-impl Matrix<Complex64> {
-    /// Returns `(P, L, U)` given a matrix `A`, where `L` is a lower
-    /// triangular matrix and `U` is an upper triangular matrix
-    /// such that `LU = PA`. Note that `P` is a permutation matrix used
-    /// to keep track of row swaps during the decomposition. In fact,
-    /// we also have `A = P^T LU`, where `P^T` is the transpose of `P`.
     ///
-    /// This fails if the matrix is not square.
-    ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::errors::TensorErrors;
@@ -139,9 +51,7 @@ impl Matrix<Complex64> {
     ///     Err(TensorErrors::NonSquareMatrix)
     /// ));
     /// ```
-    pub fn lu_decomp(
-        mut self,
-    ) -> Result<(Matrix<Complex64>, Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
+    pub fn lu_decomp(mut self) -> Result<(Matrix<T>, Matrix<T>, Matrix<T>), TensorErrors> {
         let ord = self.square_order()?;
 
         let mut k = 0;
@@ -161,8 +71,11 @@ impl Matrix<Complex64> {
 
             let pivot = k + off;
 
-            // Check for zero pivot
-            if approx_eq!(f64, 0.0, value.abs()) {
+            // Skip the column if it is already eliminated, i.e. its largest entry is exactly 0.
+            // As in LAPACK's `getrf`, a small but nonzero pivot is used: since it is the largest
+            // entry in its column, every multiplier still has magnitude at most 1, so the
+            // elimination remains stable.
+            if value == T::zero() {
                 k += 1;
                 continue;
             }
@@ -185,12 +98,12 @@ impl Matrix<Complex64> {
 
             // Eliminate entries below the pivot
             // SAFETY: We are slicing within the bounds of the matrix, as `k` < ord.
-            let vec1: Vec<Complex64> = unsafe { self.slice_unchecked(k + 1..ord, k..k + 1) }
+            let vec1: Vec<T> = unsafe { self.slice_unchecked(k + 1..ord, k..k + 1) }
                 .iter()
                 .map(|&x| x / value)
                 .collect();
             // SAFETY: We are slicing within the bounds of the matrix, as `k` < ord.
-            let vec2: Vec<Complex64> = unsafe { self.slice_unchecked(k..k + 1, k + 1..ord) }
+            let vec2: Vec<T> = unsafe { self.slice_unchecked(k..k + 1, k + 1..ord) }
                 .iter()
                 .copied()
                 .collect();
@@ -204,7 +117,7 @@ impl Matrix<Complex64> {
             // Update L with the multipliers
             for (i, &val) in vec1.iter().enumerate() {
                 l[(k + 1 + i, k)] = val;
-                self[(k + 1 + i, k)] = Complex64::ZERO;
+                self[(k + 1 + i, k)] = T::zero();
             }
 
             k += 1;
@@ -222,8 +135,8 @@ impl Matrix<Complex64> {
 
 #[cfg(test)]
 mod lu_decomp_tests {
-    use float_cmp::approx_eq;
     use num::complex::Complex64;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
 
     use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 
@@ -232,16 +145,16 @@ mod lu_decomp_tests {
         let pa = p.mat_mul(matrix.clone()).unwrap();
         let lu = l.clone().mat_mul(u.clone()).unwrap();
         assert!(
-            approx_eq!(Matrix<f64>, pa.clone(), lu.clone(), epsilon = 1e-10),
+            pa.clone().approx_eq(&lu.clone(), Tol::absolute(1e-10)),
             "A = {matrix:?}; P*A = {pa:?}, L*U = {lu:?}"
         );
         for row in 0..l.rows() {
             for col in 0..l.cols() {
                 if col > row {
-                    assert!(approx_eq!(f64, l[(row, col)], 0.0, epsilon = 1e-10));
+                    assert!((l[(row, col)]).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
                 if row > col {
-                    assert!(approx_eq!(f64, u[(row, col)], 0.0, epsilon = 1e-10));
+                    assert!((u[(row, col)]).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
@@ -252,20 +165,20 @@ mod lu_decomp_tests {
         let pa = p.mat_mul(matrix.clone()).unwrap();
         let lu = l.clone().mat_mul(u.clone()).unwrap();
         assert!(
-            approx_eq!(Matrix<Complex64>, pa.clone(), lu.clone(), epsilon = 1e-10),
+            pa.clone().approx_eq(&lu.clone(), Tol::absolute(1e-10)),
             "A = {matrix:?}; P*A = {pa:?}, L*U = {lu:?}"
         );
         for row in 0..l.rows() {
             for col in 0..l.cols() {
                 if col > row {
                     let value = l[(row, col)];
-                    assert!(approx_eq!(f64, value.re, 0.0, epsilon = 1e-10));
-                    assert!(approx_eq!(f64, value.im, 0.0, epsilon = 1e-10));
+                    assert!(value.re.approx_eq(&0.0, Tol::absolute(1e-10)));
+                    assert!(value.im.approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
                 if row > col {
                     let value = u[(row, col)];
-                    assert!(approx_eq!(f64, value.re, 0.0, epsilon = 1e-10));
-                    assert!(approx_eq!(f64, value.im, 0.0, epsilon = 1e-10));
+                    assert!(value.re.approx_eq(&0.0, Tol::absolute(1e-10)));
+                    assert!(value.im.approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
@@ -383,5 +296,48 @@ mod lu_decomp_tests {
         assert_eq!(p, Matrix::new(0, 0, vec![]).unwrap());
         assert_eq!(l, Matrix::new(0, 0, vec![]).unwrap());
         assert_eq!(u, Matrix::new(0, 0, vec![]).unwrap());
+    }
+
+    #[test]
+    fn f32_and_complex32_decompositions_satisfy_pa_eq_lu() {
+        use num::complex::Complex32;
+
+        let tol = Tol::absolute(1e-5);
+        let m =
+            Matrix::<f32>::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0]).unwrap();
+        let (p, l, u) = m.clone().lu_decomp().unwrap();
+        assert!(p.mat_mul(m).unwrap().approx_eq(&l.mat_mul(u).unwrap(), tol));
+
+        let c = Complex32::new;
+        let mc = Matrix::new(
+            2,
+            2,
+            vec![c(0.0, 1.0), c(2.0, 0.0), c(1.0, -1.0), c(3.0, 2.0)],
+        )
+        .unwrap();
+        let (p, l, u) = mc.clone().lu_decomp().unwrap();
+        assert!(p
+            .mat_mul(mc)
+            .unwrap()
+            .approx_eq(&l.mat_mul(u).unwrap(), tol));
+    }
+
+    #[test]
+    fn decomposition_does_not_depend_on_scale() {
+        let m =
+            Matrix::<f64>::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0]).unwrap();
+        for scale in [1e-30, 1e30] {
+            let scaled = m.clone() * scale;
+            let (p, l, u) = scaled.clone().lu_decomp().unwrap();
+            assert!(p
+                .mat_mul(scaled)
+                .unwrap()
+                .approx_eq(&l.mat_mul(u.clone()).unwrap(), Tol::absolute(1e-12 * scale)));
+            for r in 1..3 {
+                for c in 0..r {
+                    assert_eq!(u[(r, c)], 0.0);
+                }
+            }
+        }
     }
 }

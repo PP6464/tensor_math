@@ -1,51 +1,20 @@
-use num::complex::Complex64;
+use crate::definitions::traits::Scalar;
+use num::Zero;
 
 use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 
 const CHOLESKY_TILE_SIZE: usize = 32;
 
-/// Does a Cholesky decomposition on a tile of a real matrix, in place.
+/// Does a Cholesky decomposition on a tile of a matrix, in place.
 /// The tile is defined by the range `[tile_start, tile_end)`.
-fn cholesky_real_tile(
-    matrix: &mut Matrix<f64>,
+fn cholesky_tile<T: Scalar>(
+    matrix: &mut Matrix<T>,
     tile_start: usize,
     tile_end: usize,
 ) -> Result<(), TensorErrors> {
     for m in tile_start..tile_end {
         // Factor diagonal entry m, then scale the entries below it in this tile.
-        if matrix[(m, m)].is_nan() || matrix[(m, m)] <= 0.0 {
-            return Err(TensorErrors::NonPositiveDefiniteMatrix);
-        }
-        matrix[(m, m)] = matrix[(m, m)].sqrt();
-        let pivot = matrix[(m, m)];
-
-        for r in m + 1..tile_end {
-            matrix[(r, m)] /= pivot;
-        }
-
-        // Update the lower-trailing submatrix of this diagonal tile:
-        // A[r,c] -= L[r,m] * L[c,m].
-        for r in m + 1..tile_end {
-            let column = matrix[(r, m)];
-            for c in m + 1..=r {
-                matrix[(r, c)] -= column * matrix[(c, m)];
-            }
-        }
-    }
-
-    Ok(())
-}
-
-/// Does a Cholesky decomposition on a tile of a complex matrix, in place.
-/// The tile is defined by the range `[tile_start, tile_end)`.
-fn cholesky_complex_tile(
-    matrix: &mut Matrix<Complex64>,
-    tile_start: usize,
-    tile_end: usize,
-) -> Result<(), TensorErrors> {
-    for m in tile_start..tile_end {
-        // Factor diagonal entry m, then scale the entries below it in this tile.
-        if matrix[(m, m)].is_nan() || matrix[(m, m)].re <= 0.0 {
+        if matrix[(m, m)].is_nan() || matrix[(m, m)].re() <= T::Real::zero() {
             return Err(TensorErrors::NonPositiveDefiniteMatrix);
         }
         matrix[(m, m)] = matrix[(m, m)].sqrt();
@@ -71,11 +40,11 @@ fn cholesky_complex_tile(
 
 /*
 --------------------------------------------
-* Matrix<f64> Cholesky decomposition
+* Cholesky decomposition
 --------------------------------------------
 */
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
     /// For a given matrix `A`, returns a lower triangular
     /// matrix `L` such that `A = LL*`, with * denoting the
     /// conjugate transpose.
@@ -97,98 +66,7 @@ impl Matrix<f64> {
     /// let rectangular = Matrix::new(1, 2, vec![0.0; 2]).unwrap();
     /// assert!(matches!(rectangular.cholesky(), Err(TensorErrors::NonSquareMatrix)));
     /// ```
-    pub fn cholesky(mut self) -> Result<Matrix<f64>, TensorErrors> {
-        let ord = self.square_order()?;
-
-        if ord == 0 {
-            return Ok(self);
-        }
-
-        let mut tile_start = 0;
-        while tile_start < ord {
-            let tile_end = (tile_start + CHOLESKY_TILE_SIZE).min(ord);
-
-            // Phase 1: factor this diagonal tile A[t,t] into L[t,t].
-            // This is the same scalar right-looking Cholesky algorithm,
-            // restricted to the entries inside [tile_start, tile_end).
-            cholesky_real_tile(&mut self, tile_start, tile_end)?;
-
-            // Phase 2: solve the block column below the diagonal tile.
-            // Each row tile i computes L[i,t] from A[i,t] and the already
-            // factored columns in the current tile:
-            // L[r,c] = (A[r,c] - sum(p < c, L[r,p] * L[c,p])) / L[c,c].
-            for row_tile_start in (tile_end..ord).step_by(CHOLESKY_TILE_SIZE) {
-                let row_tile_end = (row_tile_start + CHOLESKY_TILE_SIZE).min(ord);
-
-                for r in row_tile_start..row_tile_end {
-                    for c in tile_start..tile_end {
-                        let mut value = self[(r, c)];
-                        for p in tile_start..c {
-                            value -= self[(r, p)] * self[(c, p)];
-                        }
-                        value /= self[(c, c)];
-                        self[(r, c)] = value;
-                    }
-                }
-            }
-
-            // Phase 3: trailing update for every lower block pair (i,j).
-            // Subtract L[i,t] * L[j,t]^T from the Schur complement
-            // A[i,j] -= L[i,t] * L[j,t]^T. This is tiled so that only
-            // lower-triangular blocks are read and written.
-            for row_tile_start in (tile_end..ord).step_by(CHOLESKY_TILE_SIZE) {
-                let row_tile_end = (row_tile_start + CHOLESKY_TILE_SIZE).min(ord);
-
-                // col_tile_start <= row_tile_start keeps this to lower blocks.
-                for col_tile_start in (tile_end..=row_tile_start).step_by(CHOLESKY_TILE_SIZE) {
-                    let col_tile_end = (col_tile_start + CHOLESKY_TILE_SIZE).min(ord);
-
-                    for r in row_tile_start..row_tile_end {
-                        let lower_end = if row_tile_start == col_tile_start {
-                            r + 1
-                        } else {
-                            col_tile_end
-                        };
-
-                        for c in col_tile_start..lower_end.min(col_tile_end) {
-                            let mut sum = 0.0;
-                            for p in tile_start..tile_end {
-                                sum += self[(r, p)] * self[(c, p)];
-                            }
-                            self[(r, c)] -= sum;
-                        }
-                    }
-                }
-            }
-
-            tile_start = tile_end;
-        }
-
-        for r in 0..ord {
-            for c in r + 1..ord {
-                self[(r, c)] = 0.0;
-            }
-        }
-
-        Ok(self)
-    }
-}
-
-/*
---------------------------------------------
-* Matrix<Complex64> Cholesky decomposition
---------------------------------------------
-*/
-
-impl Matrix<Complex64> {
-    /// For a given matrix `A`, returns a lower triangular
-    /// matrix `L` such that `A = LL*`, with * denoting the
-    /// conjugate transpose.
     ///
-    /// This fails if `A` is not square or positive definite,
-    /// and has undefined behaviour for if `A` is not Hermitian.
-    ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -203,7 +81,7 @@ impl Matrix<Complex64> {
     /// let rectangular = Matrix::new(1, 2, vec![0.0; 2]).unwrap();
     /// assert!(matches!(rectangular.cholesky(), Err(TensorErrors::NonSquareMatrix)));
     /// ```
-    pub fn cholesky(mut self) -> Result<Matrix<Complex64>, TensorErrors> {
+    pub fn cholesky(mut self) -> Result<Matrix<T>, TensorErrors> {
         let ord = self.square_order()?;
 
         if ord == 0 {
@@ -217,7 +95,7 @@ impl Matrix<Complex64> {
             // Phase 1: factor this diagonal tile A[t,t] into L[t,t].
             // This is the same scalar right-looking Cholesky algorithm,
             // restricted to the entries inside [tile_start, tile_end).
-            cholesky_complex_tile(&mut self, tile_start, tile_end)?;
+            cholesky_tile(&mut self, tile_start, tile_end)?;
 
             // Phase 2: solve the block column below the diagonal tile.
             // Each row tile i computes L[i,t] from A[i,t] and the already
@@ -257,7 +135,7 @@ impl Matrix<Complex64> {
                         };
 
                         for c in col_tile_start..lower_end.min(col_tile_end) {
-                            let mut sum = Complex64::ZERO;
+                            let mut sum = T::zero();
                             for p in tile_start..tile_end {
                                 sum += self[(r, p)] * self[(c, p)].conj();
                             }
@@ -272,7 +150,7 @@ impl Matrix<Complex64> {
 
         for r in 0..ord {
             for c in r + 1..ord {
-                self[(r, c)] = Complex64::ZERO;
+                self[(r, c)] = T::zero();
             }
         }
 
@@ -467,5 +345,37 @@ mod cholesky_tests {
         assert_eq!(empty.clone(), empty.cholesky().unwrap());
         let empty = Matrix::<Complex64>::new(0, 0, vec![]).unwrap();
         assert_eq!(empty.clone(), empty.cholesky().unwrap());
+    }
+
+    #[test]
+    fn f32_and_complex32_cholesky_reconstructs() {
+        use num::complex::Complex32;
+        use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
+
+        let tol = Tol::absolute(1e-4);
+        let a =
+            Matrix::<f32>::new(3, 3, vec![4.0, 1.0, 2.0, 1.0, 5.0, 3.0, 2.0, 3.0, 6.0]).unwrap();
+        let l = a.clone().cholesky().unwrap();
+        assert!(l.clone().mat_mul(l.transpose()).unwrap().approx_eq(&a, tol));
+
+        let c = Complex32::new;
+        let ac = Matrix::new(
+            2,
+            2,
+            vec![c(4.0, 0.0), c(2.0, -1.0), c(2.0, 1.0), c(4.0, 0.0)],
+        )
+        .unwrap();
+        let l = ac.clone().cholesky().unwrap();
+        assert!(l
+            .clone()
+            .mat_mul(l.conj_transpose())
+            .unwrap()
+            .approx_eq(&ac, tol));
+
+        let not_positive_definite = Matrix::<f32>::new(2, 2, vec![0.0, 1.0, 1.0, 0.0]).unwrap();
+        assert_eq!(
+            not_positive_definite.cholesky(),
+            Err(TensorErrors::NonPositiveDefiniteMatrix)
+        );
     }
 }

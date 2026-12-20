@@ -970,10 +970,10 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> 
 
 #[cfg(test)]
 mod corr_conv_tests {
-    use float_cmp::approx_eq;
     use num::complex::Complex64;
     use num::ToPrimitive;
     use std::collections::HashSet;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::tensor::Tensor;
@@ -1230,18 +1230,18 @@ mod corr_conv_tests {
         let in2 =
             t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
 
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            in1.clone().fft_corr_axes(in2.clone(), &axes).unwrap(),
-            in1.clone()
-                .fft_conv_axes(in2.clone().flip_axes_mt(&axes).unwrap(), &axes)
-                .unwrap()
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            in1.clone().fft_corr(in2.clone()).unwrap(),
-            in1.clone().fft_conv(in2.clone().flip_mt()).unwrap(),
-            epsilon = 1e-10
+        assert!(
+            (in1.clone().fft_corr_axes(in2.clone(), &axes).unwrap()).approx_eq(
+                &(in1
+                    .clone()
+                    .fft_conv_axes(in2.clone().flip_axes_mt(&axes).unwrap(), &axes)
+                    .unwrap()),
+                Tol::default()
+            )
+        );
+        assert!(in1.clone().fft_corr(in2.clone()).unwrap().approx_eq(
+            &in1.clone().fft_conv(in2.clone().flip_mt()).unwrap(),
+            Tol::absolute(1e-10)
         ));
     }
 
@@ -1257,12 +1257,11 @@ mod corr_conv_tests {
         let in2 =
             m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().conv(in2.clone()).unwrap(),
-            in1.clone().fft_conv(in2.clone()),
-            epsilon = 1e-10
-        ));
+        assert!(in1
+            .clone()
+            .conv(in2.clone())
+            .unwrap()
+            .approx_eq(&in1.clone().fft_conv(in2.clone()), Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1277,11 +1276,9 @@ mod corr_conv_tests {
         let in2 =
             t3.clone().map(|x| Complex64::new(x, 0.0)) + t4.clone().map(|x| Complex64::new(0.0, x));
 
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            in1.clone().conv(in2.clone()).unwrap(),
-            in1.clone().fft_conv(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().conv(in2.clone()).unwrap().approx_eq(
+            &in1.clone().fft_conv(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
     }
 
@@ -1335,13 +1332,8 @@ mod corr_conv_tests {
             .fft_conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes)
             .unwrap();
 
-        assert!(approx_eq!(Tensor<Complex64>, ans, res, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            ans_conv,
-            res_conv,
-            epsilon = 1e-10
-        ));
+        assert!(ans.approx_eq(&res, Tol::absolute(1e-10)));
+        assert!(ans_conv.approx_eq(&res_conv, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1372,13 +1364,8 @@ mod corr_conv_tests {
             .fft_conv_axes(in2.clone().flip_axes(&axes).unwrap(), &axes)
             .unwrap();
 
-        assert!(approx_eq!(Tensor<Complex64>, ans, res, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            ans_conv,
-            res_conv,
-            epsilon = 1e-10
-        ));
+        assert!(ans.approx_eq(&res, Tol::absolute(1e-10)));
+        assert!(ans_conv.approx_eq(&res_conv, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1393,41 +1380,29 @@ mod corr_conv_tests {
         let in2 =
             m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_corr_rows(in2.clone()).unwrap(),
-            in1.clone().corr_rows(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_corr_rows(in2.clone()).unwrap().approx_eq(
+            &in1.clone().corr_rows(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_corr_cols(in2.clone()).unwrap(),
-            in1.clone().corr_cols(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_corr_cols(in2.clone()).unwrap().approx_eq(
+            &in1.clone().corr_cols(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv(in2.clone()),
-            in1.clone().conv(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv(in2.clone()).approx_eq(
+            &in1.clone().conv(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv_rows(in2.clone()).unwrap(),
-            in1.clone().conv_rows(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv_rows(in2.clone()).unwrap().approx_eq(
+            &in1.clone().conv_rows(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv_cols(in2.clone()).unwrap(),
-            in1.clone().conv_cols(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv_cols(in2.clone()).unwrap().approx_eq(
+            &in1.clone().conv_cols(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv(in2.clone()),
-            in1.clone().conv(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv(in2.clone()).approx_eq(
+            &in1.clone().conv(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
     }
 
@@ -1443,41 +1418,29 @@ mod corr_conv_tests {
         let in2 =
             m3.clone().map(|x| Complex64::new(x, 0.0)) + m4.clone().map(|x| Complex64::new(0.0, x));
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_corr_rows(in2.clone()).unwrap(),
-            in1.clone().corr_rows_mt(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_corr_rows(in2.clone()).unwrap().approx_eq(
+            &in1.clone().corr_rows_mt(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_corr_cols(in2.clone()).unwrap(),
-            in1.clone().corr_cols_mt(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_corr_cols(in2.clone()).unwrap().approx_eq(
+            &in1.clone().corr_cols_mt(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_corr(in2.clone()),
-            in1.clone().corr_mt(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_corr(in2.clone()).approx_eq(
+            &in1.clone().corr_mt(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv_rows(in2.clone()).unwrap(),
-            in1.clone().conv_rows_mt(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv_rows(in2.clone()).unwrap().approx_eq(
+            &in1.clone().conv_rows_mt(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv_cols(in2.clone()).unwrap(),
-            in1.clone().conv_cols_mt(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv_cols(in2.clone()).unwrap().approx_eq(
+            &in1.clone().conv_cols_mt(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            in1.clone().fft_conv(in2.clone()),
-            in1.clone().conv_mt(in2.clone()).unwrap(),
-            epsilon = 1e-10
+        assert!(in1.clone().fft_conv(in2.clone()).approx_eq(
+            &in1.clone().conv_mt(in2.clone()).unwrap(),
+            Tol::absolute(1e-10)
         ));
     }
 

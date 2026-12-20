@@ -1,7 +1,8 @@
 //! Element-wise numeric functions for real and complex tensors and matrices.
 //!
-//! The scalar functions are provided for both container types; complex values
-//! also support conjugation and magnitude operations.
+//! Most functions are provided for any [`Scalar`] element type (`f32`, `f64`, `Complex32` and
+//! `Complex64`). A few only make sense for real values (such as `relu` and `softmax`) or for
+//! complex values (`re` and `im`).
 //!
 //! ```
 //! use tensor_math::definitions::tensor::Tensor;
@@ -23,8 +24,39 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
+use crate::definitions::traits::{real, RealField, Scalar};
 use crate::definitions::transpose::Transpose;
-use num::complex::{Complex64, ComplexFloat};
+use num::complex::ComplexFloat;
+use num::traits::Pow;
+use num::Complex;
+
+/*
+--------------------------------------------
+* Helpers
+--------------------------------------------
+*/
+
+/// `|x * x|`, i.e. `x²` for real numbers (computed without an absolute value) and `|x|²` for
+/// complex numbers (computed as the absolute value of `x * x`).
+fn square_magnitude<T: Scalar>(x: T) -> T::Real {
+    let square = x * x;
+    if T::IS_REAL {
+        square.re()
+    } else {
+        square.abs()
+    }
+}
+
+/// `x` raised to the power 2 for real numbers, and `|x|` raised to the power 2 for complex
+/// numbers, using `powf` in both cases.
+fn squared_abs<T: Scalar>(x: T) -> T::Real {
+    let two = real::<T::Real>(2.0);
+    if T::IS_REAL {
+        x.re().powf(two)
+    } else {
+        x.abs().powf(two)
+    }
+}
 
 /*
 --------------------------------------------
@@ -32,8 +64,9 @@ use num::complex::{Complex64, ComplexFloat};
 --------------------------------------------
 */
 
-impl Tensor<f64> {
-    /// Converts this into a tensor of `Complex64` values
+impl<R: RealField + Scalar> Tensor<R> {
+    /// Converts this into a tensor of complex values, with zero imaginary parts.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -43,308 +76,13 @@ impl Tensor<f64> {
     /// let result = values.into_complex();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn into_complex(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::from)
-    }
-
-    /// Exponentiates each element in the tensor
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.exp();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn exp(self) -> Tensor<f64> {
-        self.par_map(f64::exp)
-    }
-
-    /// Computes the natural logarithm of each element in the tensor.
-    /// This can return `NaN` for negative inputs.
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let logs = Tensor::new(shape![2], vec![1.0_f64, std::f64::consts::E])
-    ///     .unwrap()
-    ///     .ln();
-    /// assert_eq!(logs[&[0]], 0.0);
-    /// assert!((logs[&[1]] - 1.0).abs() < 1e-12);
-    /// ```
-    pub fn ln(self) -> Tensor<f64> {
-        self.par_map(f64::ln)
-    }
-
-    /// Computes the log base n of each element in the tensor.
-    /// This can return `NaN` for negative inputs or invalid bases.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.log(10.0);
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn log(self, n: f64) -> Tensor<f64> {
-        self.par_map(|x| x.log(n))
-    }
-
-    /// Computes the log base 2 of each element in the tensor.
-    /// This can return `NaN` for negative inputs.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.log2();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn log2(self) -> Tensor<f64> {
-        self.par_map(f64::log2)
-    }
-
-    /// Computes the log base 10 of each element in the tensor.
-    /// This can return `NaN` for negative inputs.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.log10();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn log10(self) -> Tensor<f64> {
-        self.par_map(f64::log10)
-    }
-
-    /// Raises n to the power of each element.
-    /// This method uses `f64::powf` so beware of `NaN` values
-    /// if you have a negative value raised to a non-integer power.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.exp_base_n(2.0);
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn exp_base_n(self, n: f64) -> Tensor<f64> {
-        self.par_map(|x| f64::powf(n, x))
-    }
-
-    /// Raises each element to the power of n.
-    /// Like `exp_base_n` this can give `NaN` values if you aren't careful
-    /// with what you are raising to which power (e.g. negative values to fractional powers).
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.pow(2.0);
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn pow(self, n: f64) -> Tensor<f64> {
-        self.par_map(|x| f64::powf(x, n))
-    }
-
-    /// Computes the sin of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.sin();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn sin(self) -> Tensor<f64> {
-        self.par_map(f64::sin)
-    }
-
-    /// Computes the cos of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.cos();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn cos(self) -> Tensor<f64> {
-        self.par_map(f64::cos)
-    }
-
-    /// Computes the tan of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.tan();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn tan(self) -> Tensor<f64> {
-        self.par_map(f64::tan)
-    }
-
-    /// Computes the arcsin of each element.
-    /// Returns `NaN` if the input is outside the range [-1, 1].
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.asin();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn asin(self) -> Tensor<f64> {
-        self.par_map(f64::asin)
-    }
-
-    /// Computes the arccos of each element.
-    /// Returns `NaN` if the input is outside the range [-1, 1].
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.acos();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn acos(self) -> Tensor<f64> {
-        self.par_map(f64::acos)
-    }
-
-    /// Computes the atan of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.atan();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn atan(self) -> Tensor<f64> {
-        self.par_map(f64::atan)
-    }
-
-    /// Computes the reciprocal of each element.
-    /// Use in conjunction with trigonometric functions to get sec(x), coth(x) etc.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.recip();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn recip(self) -> Tensor<f64> {
-        self.par_map(f64::recip)
-    }
-
-    /// Computes the sinh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.sinh();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn sinh(self) -> Tensor<f64> {
-        self.par_map(f64::sinh)
-    }
-
-    /// Computes the cosh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.cosh();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn cosh(self) -> Tensor<f64> {
-        self.par_map(f64::cosh)
-    }
-
-    /// Computes the tanh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.tanh();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn tanh(self) -> Tensor<f64> {
-        self.par_map(f64::tanh)
-    }
-
-    /// Computes the arsinh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.asinh();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn asinh(self) -> Tensor<f64> {
-        self.par_map(f64::asinh)
-    }
-
-    /// Computes the arcosh of each element.
-    /// Returns `NaN` if the input is less than 1.0.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.acosh();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn acosh(self) -> Tensor<f64> {
-        self.par_map(f64::acosh)
-    }
-
-    /// Computes the artanh of each element.
-    /// Returns `NaN` if the input is outside the range (-1, 1).
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
-    /// let result = values.atanh();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn atanh(self) -> Tensor<f64> {
-        self.par_map(f64::atanh)
+    pub fn into_complex(self) -> Tensor<Complex<R>> {
+        self.par_map(Complex::from)
     }
 
     /// Computes the sigmoid function for each element.
     /// Sigmoid(x) = 1 / (1 + exp(-x))
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -354,11 +92,12 @@ impl Tensor<f64> {
     /// let result = values.sigmoid();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn sigmoid(self) -> Tensor<f64> {
-        ((-self).exp() + 1.0).recip()
+    pub fn sigmoid(self) -> Tensor<R> {
+        ((-self).exp() + R::one()).recip()
     }
 
     /// Computes the ReLU function for each element
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -368,11 +107,12 @@ impl Tensor<f64> {
     /// let result = values.relu();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn relu(self) -> Tensor<f64> {
-        self.par_map(|x| if x > 0.0 { x } else { 0.0 })
+    pub fn relu(self) -> Tensor<R> {
+        self.par_map(|x| if x > R::zero() { x } else { R::zero() })
     }
 
     /// Computes the leaky ReLU function for each element
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -382,8 +122,8 @@ impl Tensor<f64> {
     /// let result = values.leaky_relu(0.01);
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn leaky_relu(self, alpha: f64) -> Tensor<f64> {
-        self.par_map(|x| if x > 0.0 { x } else { alpha * x })
+    pub fn leaky_relu(self, alpha: R) -> Tensor<R> {
+        self.par_map(|x| if x > R::zero() { x } else { alpha * x })
     }
 
     /// Applies softmax to the tensor.
@@ -399,14 +139,586 @@ impl Tensor<f64> {
     ///     .softmax();
     /// assert_eq!(probabilities.elements(), &[0.5, 0.5]);
     /// ```
-    pub fn softmax(self) -> Tensor<f64> {
+    pub fn softmax(self) -> Tensor<R> {
         let new = self.exp();
         let sum = new.sum();
         new / sum
     }
+}
+
+/*
+--------------------------------------------
+* Complex tensor operations
+--------------------------------------------
+*/
+
+impl<R: RealField> Tensor<Complex<R>> {
+    /// Gives the real parts of all the elements
+    ///
+    /// # Examples
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.re();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn re(self) -> Tensor<R> {
+        self.par_map(|x| x.re)
+    }
+
+    /// Gives the imaginary parts of all the elements
+    ///
+    /// # Examples
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.im();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn im(self) -> Tensor<R> {
+        self.par_map(|x| x.im)
+    }
+}
+
+/*
+--------------------------------------------
+* Real and complex tensor operations
+--------------------------------------------
+*/
+
+impl<T: Scalar> Tensor<T> {
+    /// Exponentiates each element in the tensor
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.exp();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.exp();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn exp(self) -> Tensor<T> {
+        self.par_map(|x| x.exp())
+    }
+
+    /// Computes the natural logarithm of each element in the tensor.
+    /// For real inputs this can return `NaN` for negative inputs.
+    /// For complex numbers, this uses the principal branch.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let logs = Tensor::new(shape![2], vec![1.0_f64, std::f64::consts::E])
+    ///     .unwrap()
+    ///     .ln();
+    /// assert_eq!(logs[&[0]], 0.0);
+    /// assert!((logs[&[1]] - 1.0).abs() < 1e-12);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.ln();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn ln(self) -> Tensor<T> {
+        self.par_map(|x| x.ln())
+    }
+
+    /// Computes the log base n of each element in the tensor.
+    /// This can return `NaN` for negative real inputs or invalid bases.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.log(10.0);
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.log(10.0);
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn log(self, n: T::Real) -> Tensor<T> {
+        self.par_map(|x| x.log(n))
+    }
+
+    /// Computes the log base 2 of each element in the tensor.
+    /// For real inputs this can return `NaN` for negative inputs.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.log2();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.log2();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn log2(self) -> Tensor<T> {
+        self.par_map(|x| x.log2())
+    }
+
+    /// Computes the log base 10 of each element in the tensor.
+    /// For real inputs this can return `NaN` for negative inputs.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.log10();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.log10();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn log10(self) -> Tensor<T> {
+        self.par_map(|x| x.log10())
+    }
+
+    /// Raises n to the power of each element.
+    /// For real numbers this uses `powf` so beware of `NaN` values
+    /// if you have a negative value raised to a non-integer power. For complex numbers this uses `powc`.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.exp_base_n(2.0);
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.exp_base_n(Complex64::new(2.0, 0.0));
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn exp_base_n(self, n: T) -> Tensor<T>
+    where
+        T: Pow<T, Output = T>,
+    {
+        self.par_map(|x| n.pow(x))
+    }
+
+    /// Raises each element to the power of n.
+    /// Like `exp_base_n` this can give `NaN` values if you aren't careful
+    /// with what you are raising to which power (e.g. negative values to fractional powers).
+    /// For real numbers this uses `powf`, and for complex numbers `powc`.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.pow(2.0);
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.pow(Complex64::new(2.0, 0.0));
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn pow(self, n: T) -> Tensor<T>
+    where
+        T: Pow<T, Output = T>,
+    {
+        self.par_map(|x| x.pow(n))
+    }
+
+    /// Computes the sin of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.sin();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.sin();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn sin(self) -> Tensor<T> {
+        self.par_map(|x| x.sin())
+    }
+
+    /// Computes the cos of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.cos();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.cos();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn cos(self) -> Tensor<T> {
+        self.par_map(|x| x.cos())
+    }
+
+    /// Computes the tan of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.tan();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.tan();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn tan(self) -> Tensor<T> {
+        self.par_map(|x| x.tan())
+    }
+
+    /// Computes the arcsin of each element.
+    /// For real inputs, returns `NaN` if the input is outside the range [-1, 1].
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.asin();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.asin();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn asin(self) -> Tensor<T> {
+        self.par_map(|x| x.asin())
+    }
+
+    /// Computes the arccos of each element.
+    /// For real inputs, returns `NaN` if the input is outside the range [-1, 1].
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.acos();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.acos();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn acos(self) -> Tensor<T> {
+        self.par_map(|x| x.acos())
+    }
+
+    /// Computes the atan of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.atan();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.atan();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn atan(self) -> Tensor<T> {
+        self.par_map(|x| x.atan())
+    }
+
+    /// Computes the reciprocal of each element.
+    /// Use in conjunction with trigonometric functions to get sec(x), coth(x) etc.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.recip();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.recip();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn recip(self) -> Tensor<T> {
+        self.par_map(|x| x.recip())
+    }
+
+    /// Computes the sinh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.sinh();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.sinh();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn sinh(self) -> Tensor<T> {
+        self.par_map(|x| x.sinh())
+    }
+
+    /// Computes the cosh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.cosh();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.cosh();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn cosh(self) -> Tensor<T> {
+        self.par_map(|x| x.cosh())
+    }
+
+    /// Computes the tanh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.tanh();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.tanh();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn tanh(self) -> Tensor<T> {
+        self.par_map(|x| x.tanh())
+    }
+
+    /// Computes the arsinh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.asinh();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.asinh();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn asinh(self) -> Tensor<T> {
+        self.par_map(|x| x.asinh())
+    }
+
+    /// Computes the arcosh of each element.
+    /// For real inputs, returns `NaN` if the input is less than 1.0.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.acosh();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.acosh();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn acosh(self) -> Tensor<T> {
+        self.par_map(|x| x.acosh())
+    }
+
+    /// Computes the artanh of each element.
+    /// For real inputs, returns `NaN` if the input is outside the range (-1, 1).
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![3], vec![1.0_f64, 4.0, 9.0]).unwrap();
+    /// let result = values.atanh();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.atanh();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn atanh(self) -> Tensor<T> {
+        self.par_map(|x| x.atanh())
+    }
 
     /// Computes the square root of every element.
-    /// Returns `NaN` for negative inputs.
+    /// For real inputs, returns `NaN` for negative inputs.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -416,11 +728,22 @@ impl Tensor<f64> {
     /// let result = values.sqrt();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn sqrt(self) -> Tensor<f64> {
-        self.par_map(f64::sqrt)
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.sqrt();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn sqrt(self) -> Tensor<T> {
+        self.par_map(|x| x.sqrt())
     }
 
     /// Computes the cube root of every element
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -430,12 +753,23 @@ impl Tensor<f64> {
     /// let result = values.cbrt();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn cbrt(self) -> Tensor<f64> {
-        self.par_map(f64::cbrt)
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.cbrt();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn cbrt(self) -> Tensor<T> {
+        self.par_map(|x| x.cbrt())
     }
 
     /// Normalises the tensor so the sum of magnitudes is 1.
     /// May return `NaN` if the sum of magnitudes is zero.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -445,13 +779,24 @@ impl Tensor<f64> {
     /// let result = values.norm_l1();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn norm_l1(self) -> Tensor<f64> {
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.norm_l1();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn norm_l1(self) -> Tensor<T> {
         let mag = self.clone().par_map(|x| x.abs()).sum();
-        self / mag
+        self / T::from_real(mag)
     }
 
     /// Normalises the tensor so the sum of the squares of the magnitudes is 1.
     /// May return `NaN` if the sum of the squares of the magnitudes is zero.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -461,12 +806,96 @@ impl Tensor<f64> {
     /// let result = values.norm_l2();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn norm_l2(self) -> Tensor<f64> {
-        let mag = self.clone().par_map(|x| x * x).sum().sqrt();
-        self / mag
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.norm_l2();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn norm_l2(self) -> Tensor<T> {
+        let mag = self.clone().par_map(square_magnitude).sum().sqrt();
+        self / T::from_real(mag)
     }
 
-    /// Computes the sum of the squares of the values, then square roots the result
+    /// Conjugates every element. For real values this returns the input unchanged.
+    ///
+    /// # Examples
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.conj();
+    /// assert_eq!(result[&[0]], Complex64::new(1.0, -2.0));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![1], vec![Complex64::new(2.0, 3.0)]).unwrap();
+    /// assert_eq!(values.conj()[&[0]], Complex64::new(2.0, -3.0));
+    /// ```
+    pub fn conj(self) -> Tensor<T> {
+        if T::IS_REAL {
+            self
+        } else {
+            self.par_map_refs(|x| x.conj())
+        }
+    }
+
+    /// Returns the conjugate transpose. This uses the multithreaded
+    /// implementation of `transpose`. For real values this is just the transpose.
+    ///
+    /// # Examples
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::definitions::transpose::Transpose;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.conj_transpose_mt(&Transpose::identity(1)).unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn conj_transpose_mt(self, transpose: &Transpose) -> Result<Tensor<T>, TensorErrors> {
+        if T::IS_REAL {
+            self.transpose_mt(transpose)
+        } else {
+            Ok(self.transpose_mt(transpose)?.par_map(|x| x.conj()))
+        }
+    }
+
+    /// Returns the conjugate transpose. This uses the single-threaded
+    /// implementation of `transpose`. For real values this is just the transpose.
+    ///
+    /// # Examples
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::definitions::transpose::Transpose;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.conj_transpose(&Transpose::identity(1)).unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn conj_transpose(self, transpose: &Transpose) -> Result<Tensor<T>, TensorErrors> {
+        if T::IS_REAL {
+            self.transpose(transpose)
+        } else {
+            Ok(self.transpose(transpose)?.par_map(|x| x.conj()))
+        }
+    }
+
+    /// Computes the sum of the squares of the absolute values, then square roots the result
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -476,11 +905,22 @@ impl Tensor<f64> {
     /// let result = values.mag();
     /// assert!(result >= 0.0);
     /// ```
-    pub fn mag(self) -> f64 {
-        self.par_map(|x| x * x).sum().sqrt()
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.mag();
+    /// assert!(result >= 0.0);
+    /// ```
+    pub fn mag(self) -> T::Real {
+        self.par_map(square_magnitude).sum().sqrt()
     }
 
-    /// Computes the sum of squares of the values
+    /// Computes the sum of the squares of the absolute values
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -490,11 +930,22 @@ impl Tensor<f64> {
     /// let result = values.mag_2();
     /// assert!(result >= 0.0);
     /// ```
-    pub fn mag_2(self) -> f64 {
-        self.par_map(|x| x * x).sum()
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.mag_2();
+    /// assert!(result >= 0.0);
+    /// ```
+    pub fn mag_2(self) -> T::Real {
+        self.par_map(square_magnitude).sum()
     }
 
     /// Computes the absolute value of every element
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::tensor::Tensor;
@@ -504,7 +955,17 @@ impl Tensor<f64> {
     /// let result = values.abs();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn abs(self) -> Tensor<f64> {
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.abs();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn abs(self) -> Tensor<T::Real> {
         self.par_map(|x| x.abs())
     }
 
@@ -521,9 +982,19 @@ impl Tensor<f64> {
     ///     .born_probabilities();
     /// assert_eq!(probabilities.elements(), &[0.36, 0.64]);
     /// ```
-    pub fn born_probabilities(self) -> Tensor<f64> {
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.born_probabilities();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn born_probabilities(self) -> Tensor<T::Real> {
         let div_by = self.clone().mag_2();
-        self.pow(2.0) / div_by
+        self.par_map(squared_abs) / div_by
     }
 }
 
@@ -533,8 +1004,9 @@ impl Tensor<f64> {
 --------------------------------------------
 */
 
-impl Matrix<f64> {
-    /// Converts this into a matrix of `Complex64` values
+impl<R: RealField + Scalar> Matrix<R> {
+    /// Converts this into a matrix of complex values, with zero imaginary parts.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
@@ -543,285 +1015,13 @@ impl Matrix<f64> {
     /// let result = values.into_complex();
     /// assert_eq!((result.rows(), result.cols()), (2, 2));
     /// ```
-    pub fn into_complex(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::from)
-    }
-
-    /// Exponentiates each element in the tensor
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.exp();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn exp(self) -> Matrix<f64> {
-        self.par_map(f64::exp)
-    }
-
-    /// Computes the natural logarithm of each element in the tensor.
-    /// This can return `NaN` for negative inputs.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.ln();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn ln(self) -> Matrix<f64> {
-        self.par_map(f64::ln)
-    }
-
-    /// Computes the log base n of each element in the tensor.
-    /// This can return `NaN` for negative inputs or invalid bases.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.log(10.0);
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn log(self, n: f64) -> Matrix<f64> {
-        self.par_map(|x| x.log(n))
-    }
-
-    /// Computes the log base 2 of each element in the tensor.
-    /// This can return `NaN` for negative inputs.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.log2();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn log2(self) -> Matrix<f64> {
-        self.par_map(f64::log2)
-    }
-
-    /// Computes the log base 10 of each element in the tensor.
-    /// This can return `NaN` for negative inputs.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.log10();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn log10(self) -> Matrix<f64> {
-        self.par_map(f64::log10)
-    }
-
-    /// Raises n to the power of each element.
-    /// This method uses `f64::powf` so beware of `NaN` values
-    /// if you have a negative value raised to a non-integer power.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.exp_base_n(2.0);
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn exp_base_n(self, n: f64) -> Matrix<f64> {
-        self.par_map(|x| f64::powf(n, x))
-    }
-
-    /// Raises each element to the power of n.
-    /// Like `exp_base_n` this can give `NaN` values if you aren't careful
-    /// with what you are raising to which power (e.g. negative values to fractional powers).
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.pow(2.0);
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn pow(self, n: f64) -> Matrix<f64> {
-        self.par_map(|x| f64::powf(x, n))
-    }
-
-    /// Computes the sin of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.sin();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn sin(self) -> Matrix<f64> {
-        self.par_map(f64::sin)
-    }
-
-    /// Computes the cos of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.cos();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn cos(self) -> Matrix<f64> {
-        self.par_map(f64::cos)
-    }
-
-    /// Computes the tan of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.tan();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn tan(self) -> Matrix<f64> {
-        self.par_map(f64::tan)
-    }
-
-    /// Computes the arcsin of each element.
-    /// Returns `NaN` if the input is outside the range [-1, 1].
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.asin();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn asin(self) -> Matrix<f64> {
-        self.par_map(f64::asin)
-    }
-
-    /// Computes the arccos of each element.
-    /// Returns `NaN` if the input is outside the range [-1, 1].
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.acos();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn acos(self) -> Matrix<f64> {
-        self.par_map(f64::acos)
-    }
-
-    /// Computes the atan of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.atan();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn atan(self) -> Matrix<f64> {
-        self.par_map(f64::atan)
-    }
-
-    /// Computes the reciprocal of each element.
-    /// Use in conjunction with trigonometric functions to get sec(x), coth(x) etc.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.recip();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn recip(self) -> Matrix<f64> {
-        self.par_map(f64::recip)
-    }
-
-    /// Computes the sinh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.sinh();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn sinh(self) -> Matrix<f64> {
-        self.par_map(f64::sinh)
-    }
-
-    /// Computes the cosh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.cosh();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn cosh(self) -> Matrix<f64> {
-        self.par_map(f64::cosh)
-    }
-
-    /// Computes the tanh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.tanh();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn tanh(self) -> Matrix<f64> {
-        self.par_map(f64::tanh)
-    }
-
-    /// Computes the arsinh of each element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.asinh();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn asinh(self) -> Matrix<f64> {
-        self.par_map(f64::asinh)
-    }
-
-    /// Computes the arcosh of each element.
-    /// Returns `NaN` if the input is less than 1.0.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.acosh();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn acosh(self) -> Matrix<f64> {
-        self.par_map(f64::acosh)
-    }
-
-    /// Computes the artanh of each element.
-    /// Returns `NaN` if the input is outside the range (-1, 1).
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.atanh();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn atanh(self) -> Matrix<f64> {
-        self.par_map(f64::atanh)
+    pub fn into_complex(self) -> Matrix<Complex<R>> {
+        self.par_map(Complex::from)
     }
 
     /// Computes the sigmoid function for each element.
     /// Sigmoid(x) = 1 / (1 + exp(-x))
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
@@ -830,11 +1030,12 @@ impl Matrix<f64> {
     /// let result = values.sigmoid();
     /// assert_eq!((result.rows(), result.cols()), (2, 2));
     /// ```
-    pub fn sigmoid(self) -> Matrix<f64> {
-        ((-self).exp() + 1.0).recip()
+    pub fn sigmoid(self) -> Matrix<R> {
+        ((-self).exp() + R::one()).recip()
     }
 
     /// Computes the ReLU function for each element
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
@@ -843,11 +1044,12 @@ impl Matrix<f64> {
     /// let result = values.relu();
     /// assert_eq!((result.rows(), result.cols()), (2, 2));
     /// ```
-    pub fn relu(self) -> Matrix<f64> {
-        self.par_map(|x| if x > 0.0 { x } else { 0.0 })
+    pub fn relu(self) -> Matrix<R> {
+        self.par_map(|x| if x > R::zero() { x } else { R::zero() })
     }
 
     /// Computes the leaky ReLU function for each element
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
@@ -856,12 +1058,13 @@ impl Matrix<f64> {
     /// let result = values.leaky_relu(0.01);
     /// assert_eq!((result.rows(), result.cols()), (2, 2));
     /// ```
-    pub fn leaky_relu(self, alpha: f64) -> Matrix<f64> {
-        self.par_map(|x| if x > 0.0 { x } else { alpha * x })
+    pub fn leaky_relu(self, alpha: R) -> Matrix<R> {
+        self.par_map(|x| if x > R::zero() { x } else { alpha * x })
     }
 
     /// Applies softmax to the tensor.
     /// May return `NaN` if the sum of exponents is zero or infinite.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
@@ -870,648 +1073,10 @@ impl Matrix<f64> {
     /// let result = values.softmax();
     /// assert_eq!((result.rows(), result.cols()), (2, 2));
     /// ```
-    pub fn softmax(self) -> Matrix<f64> {
+    pub fn softmax(self) -> Matrix<R> {
         let new = self.exp();
         let sum = new.sum();
         new / sum
-    }
-
-    /// Computes the square root of every element.
-    /// Returns `NaN` for negative inputs.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.sqrt();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn sqrt(self) -> Matrix<f64> {
-        self.par_map(f64::sqrt)
-    }
-
-    /// Computes the cube root of every element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.cbrt();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn cbrt(self) -> Matrix<f64> {
-        self.par_map(f64::cbrt)
-    }
-
-    /// Normalises the tensor so the sum of magnitudes is 1.
-    /// May return `NaN` if the sum of the magnitudes is zero.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.norm_l1();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn norm_l1(self) -> Matrix<f64> {
-        let mag = self.clone().par_map(|x| x.abs()).sum();
-        self / mag
-    }
-
-    /// Normalises the tensor so the sum of the squares of the magnitudes is 1.
-    /// May return `NaN` if the sum of the squares of the magnitudes is zero.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.norm_l2();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn norm_l2(self) -> Matrix<f64> {
-        let mag = self.clone().par_map(|x| x * x).sum().sqrt();
-        self / mag
-    }
-
-    /// Computes the sum of squares of values, then square roots the result
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.mag();
-    /// assert!(result >= 0.0);
-    /// ```
-    pub fn mag(self) -> f64 {
-        self.par_map(|x| x * x).sum().sqrt()
-    }
-
-    /// Computes the sum of squares of values
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.mag_2();
-    /// assert!(result >= 0.0);
-    /// ```
-    pub fn mag_2(self) -> f64 {
-        self.par_map(|x| x * x).sum()
-    }
-
-    /// Computes the absolute value of every element
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.abs();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn abs(self) -> Matrix<f64> {
-        self.par_map(|x| x.abs())
-    }
-
-    /// Computes the squared norms of each element, then divides by the square of the magnitude.
-    /// May return `NaN` if the sum of the squares of the magnitudes is zero.
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
-    /// let result = values.born_probabilities();
-    /// assert_eq!((result.rows(), result.cols()), (2, 2));
-    /// ```
-    pub fn born_probabilities(self) -> Matrix<f64> {
-        let div_by = self.clone().mag_2();
-        self.pow(2.0) / div_by
-    }
-}
-
-/*
---------------------------------------------
-* Complex tensor operations
---------------------------------------------
-*/
-
-impl Tensor<Complex64> {
-    /// Gives the real parts of all the elements
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.re();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn re(self) -> Tensor<f64> {
-        self.par_map(Complex64::re)
-    }
-
-    /// Gives the imaginary parts of all the elements
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.im();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn im(self) -> Tensor<f64> {
-        self.par_map(Complex64::im)
-    }
-
-    /// Computes the exponential of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.exp();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn exp(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::exp)
-    }
-
-    /// Computes the natural logarithm of each element in the tensor.
-    /// For complex numbers, this uses the principal branch.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.ln();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn ln(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::ln)
-    }
-
-    /// Computes the log base n of each element in the tensor
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.log(10.0);
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn log(self, n: f64) -> Tensor<Complex64> {
-        self.par_map(|x| x.log(n))
-    }
-
-    /// Computes the log base 2 of each element in the tensor
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.log2();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn log2(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::log2)
-    }
-
-    /// Computes the log base 10 of each element in the tensor
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.log10();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn log10(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::log10)
-    }
-
-    /// Raises n to the power of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.exp_base_n(Complex64::new(2.0, 0.0));
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn exp_base_n(self, n: Complex64) -> Tensor<Complex64> {
-        self.par_map(|x| n.powc(x))
-    }
-
-    /// Raises each element to the power of n
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.pow(Complex64::new(2.0, 0.0));
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn pow(self, n: Complex64) -> Tensor<Complex64> {
-        self.par_map(|x| x.powc(n))
-    }
-
-    /// Computes the sin of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.sin();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn sin(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::sin)
-    }
-
-    /// Computes the cos of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.cos();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn cos(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::cos)
-    }
-
-    /// Computes the tan of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.tan();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn tan(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::tan)
-    }
-
-    /// Computes the arcsin of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.asin();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn asin(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::asin)
-    }
-
-    /// Computes the arccos of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.acos();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn acos(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::acos)
-    }
-
-    /// Computes the arctan of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.atan();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn atan(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::atan)
-    }
-
-    /// Computes the sinh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.sinh();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn sinh(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::sinh)
-    }
-
-    /// Computes the cosh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.cosh();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn cosh(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::cosh)
-    }
-
-    /// Computes the tanh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.tanh();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn tanh(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::tanh)
-    }
-
-    /// Computes the arsinh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.asinh();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn asinh(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::asinh)
-    }
-
-    /// Computes the arcosh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.acosh();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn acosh(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::acosh)
-    }
-
-    /// Computes the artanh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.atanh();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn atanh(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::atanh)
-    }
-
-    /// Computes the reciprocal of each element.
-    /// Use in conjunction with trigonometric functions to get sec(x), coth(x) etc.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.recip();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn recip(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::recip)
-    }
-
-    /// Computes the square root of every element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.sqrt();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn sqrt(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::sqrt)
-    }
-
-    /// Computes the cube root of every element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.cbrt();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn cbrt(self) -> Tensor<Complex64> {
-        self.par_map(Complex64::cbrt)
-    }
-
-    /// Normalises the tensor so the sum of magnitudes is 1.
-    /// May return `Complex64` NaN if the sum of magnitudes is zero.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.norm_l1();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn norm_l1(self) -> Tensor<Complex64> {
-        let mag: Complex64 = self.clone().par_map(|x| x.abs()).sum().into();
-        self / mag
-    }
-
-    /// Normalises the tensor so the sum of the squares of the magnitudes is 1.
-    /// May return `Complex64` NaN if the sum of the squares magnitude is zero.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.norm_l2();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn norm_l2(self) -> Tensor<Complex64> {
-        let mag: Complex64 = self.clone().par_map(|x| (x * x).abs()).sum().sqrt().into();
-        self / mag
-    }
-
-    /// Conjugates every element in the list
-    ///
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![1], vec![Complex64::new(2.0, 3.0)]).unwrap();
-    /// assert_eq!(values.conj()[&[0]], Complex64::new(2.0, -3.0));
-    /// ```
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.conj();
-    /// assert_eq!(result[&[0]], Complex64::new(1.0, -2.0));
-    /// ```
-    pub fn conj(self) -> Tensor<Complex64> {
-        self.par_map_refs(Complex64::conj)
-    }
-
-    /// Returns the conjugate transpose of a `Tensor<Complex64>`. This uses the multithreaded
-    /// implementation of `transpose`.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::definitions::transpose::Transpose;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.conj_transpose_mt(&Transpose::identity(1)).unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn conj_transpose_mt(
-        self,
-        transpose: &Transpose,
-    ) -> Result<Tensor<Complex64>, TensorErrors> {
-        Ok(self.transpose_mt(transpose)?.par_map(|x| x.conj()))
-    }
-
-    /// Returns the conjugate transpose of a `Tensor<Complex64>`. This uses the single-threaded
-    /// implementation of `transpose`.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::definitions::transpose::Transpose;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.conj_transpose(&Transpose::identity(1)).unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn conj_transpose(self, transpose: &Transpose) -> Result<Tensor<Complex64>, TensorErrors> {
-        Ok(self.transpose(transpose)?.par_map(|x| x.conj()))
-    }
-
-    /// Computes the sum of the square of the absolute values, then square roots the result
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.mag();
-    /// assert!(result >= 0.0);
-    /// ```
-    pub fn mag(self) -> f64 {
-        self.par_map(|x| (x * x).abs()).sum().sqrt()
-    }
-
-    /// Computes the sum of the square of the absolute values
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.mag_2();
-    /// assert!(result >= 0.0);
-    /// ```
-    pub fn mag_2(self) -> f64 {
-        self.par_map(|x| (x * x).abs()).sum()
-    }
-
-    /// Computes the absolute value of every element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.abs();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn abs(self) -> Tensor<f64> {
-        self.par_map(|x| x.abs())
-    }
-
-    /// Computes the squared norms of each element, then divides by the square of the magnitude.
-    /// May return `Complex64` NaN if the sum of the squares of the magnitudes is zero.
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let values = Tensor::new(shape![2], vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.born_probabilities();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn born_probabilities(self) -> Tensor<f64> {
-        let div_by = self.clone().mag_2();
-        self.abs().pow(2.0) / div_by
     }
 }
 
@@ -1521,8 +1086,9 @@ impl Tensor<Complex64> {
 --------------------------------------------
 */
 
-impl Matrix<Complex64> {
+impl<R: RealField> Matrix<Complex<R>> {
     /// Gives the real parts of all the elements
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -1532,11 +1098,12 @@ impl Matrix<Complex64> {
     /// let result = values.re();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn re(self) -> Matrix<f64> {
-        self.par_map(Complex64::re)
+    pub fn re(self) -> Matrix<R> {
+        self.par_map(|x| x.re)
     }
 
     /// Gives the imaginary parts of all the elements
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -1546,12 +1113,29 @@ impl Matrix<Complex64> {
     /// let result = values.im();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn im(self) -> Matrix<f64> {
-        self.par_map(Complex64::im)
+    pub fn im(self) -> Matrix<R> {
+        self.par_map(|x| x.im)
     }
+}
 
-    /// Computes the exponential of each element
+/*
+--------------------------------------------
+* Real and complex matrix operations
+--------------------------------------------
+*/
+
+impl<T: Scalar> Matrix<T> {
+    /// Exponentiates each element in the tensor
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.exp();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1560,13 +1144,23 @@ impl Matrix<Complex64> {
     /// let result = values.exp();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn exp(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::exp)
+    pub fn exp(self) -> Matrix<T> {
+        self.par_map(|x| x.exp())
     }
 
     /// Computes the natural logarithm of each element in the tensor.
+    /// For real inputs this can return `NaN` for negative inputs.
     /// For complex numbers, this uses the principal branch.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.ln();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1575,12 +1169,22 @@ impl Matrix<Complex64> {
     /// let result = values.ln();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn ln(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::ln)
+    pub fn ln(self) -> Matrix<T> {
+        self.par_map(|x| x.ln())
     }
 
-    /// Computes the log base n of each element in the tensor
+    /// Computes the log base n of each element in the tensor.
+    /// This can return `NaN` for negative real inputs or invalid bases.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.log(10.0);
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1589,12 +1193,22 @@ impl Matrix<Complex64> {
     /// let result = values.log(10.0);
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn log(self, n: f64) -> Matrix<Complex64> {
+    pub fn log(self, n: T::Real) -> Matrix<T> {
         self.par_map(|x| x.log(n))
     }
 
-    /// Computes the log base 2 of each element in the tensor
+    /// Computes the log base 2 of each element in the tensor.
+    /// For real inputs this can return `NaN` for negative inputs.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.log2();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1603,12 +1217,22 @@ impl Matrix<Complex64> {
     /// let result = values.log2();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn log2(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::log2)
+    pub fn log2(self) -> Matrix<T> {
+        self.par_map(|x| x.log2())
     }
 
-    /// Computes the log base 10 of each element in the tensor
+    /// Computes the log base 10 of each element in the tensor.
+    /// For real inputs this can return `NaN` for negative inputs.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.log10();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1617,12 +1241,23 @@ impl Matrix<Complex64> {
     /// let result = values.log10();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn log10(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::log10)
+    pub fn log10(self) -> Matrix<T> {
+        self.par_map(|x| x.log10())
     }
 
-    /// Raises n to the power of each element
+    /// Raises n to the power of each element.
+    /// For real numbers this uses `powf` so beware of `NaN` values
+    /// if you have a negative value raised to a non-integer power. For complex numbers this uses `powc`.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.exp_base_n(2.0);
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1631,12 +1266,27 @@ impl Matrix<Complex64> {
     /// let result = values.exp_base_n(Complex64::new(2.0, 0.0));
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn exp_base_n(self, n: Complex64) -> Matrix<Complex64> {
-        self.par_map(|x| n.powc(x))
+    pub fn exp_base_n(self, n: T) -> Matrix<T>
+    where
+        T: Pow<T, Output = T>,
+    {
+        self.par_map(|x| n.pow(x))
     }
 
-    /// Raises each element to the power of n
+    /// Raises each element to the power of n.
+    /// Like `exp_base_n` this can give `NaN` values if you aren't careful
+    /// with what you are raising to which power (e.g. negative values to fractional powers).
+    /// For real numbers this uses `powf`, and for complex numbers `powc`.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.pow(2.0);
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1645,12 +1295,24 @@ impl Matrix<Complex64> {
     /// let result = values.pow(Complex64::new(2.0, 0.0));
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn pow(self, n: Complex64) -> Matrix<Complex64> {
-        self.par_map(|x| x.powc(n))
+    pub fn pow(self, n: T) -> Matrix<T>
+    where
+        T: Pow<T, Output = T>,
+    {
+        self.par_map(|x| x.pow(n))
     }
 
     /// Computes the sin of each element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.sin();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1659,12 +1321,21 @@ impl Matrix<Complex64> {
     /// let result = values.sin();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn sin(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::sin)
+    pub fn sin(self) -> Matrix<T> {
+        self.par_map(|x| x.sin())
     }
 
     /// Computes the cos of each element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.cos();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1673,12 +1344,21 @@ impl Matrix<Complex64> {
     /// let result = values.cos();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn cos(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::cos)
+    pub fn cos(self) -> Matrix<T> {
+        self.par_map(|x| x.cos())
     }
 
     /// Computes the tan of each element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.tan();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1687,12 +1367,22 @@ impl Matrix<Complex64> {
     /// let result = values.tan();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn tan(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::tan)
+    pub fn tan(self) -> Matrix<T> {
+        self.par_map(|x| x.tan())
     }
 
-    /// Computes the arcsin of each element
+    /// Computes the arcsin of each element.
+    /// For real inputs, returns `NaN` if the input is outside the range [-1, 1].
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.asin();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1701,12 +1391,22 @@ impl Matrix<Complex64> {
     /// let result = values.asin();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn asin(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::asin)
+    pub fn asin(self) -> Matrix<T> {
+        self.par_map(|x| x.asin())
     }
 
-    /// Computes the arccos of each element
+    /// Computes the arccos of each element.
+    /// For real inputs, returns `NaN` if the input is outside the range [-1, 1].
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.acos();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1715,12 +1415,21 @@ impl Matrix<Complex64> {
     /// let result = values.acos();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn acos(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::acos)
+    pub fn acos(self) -> Matrix<T> {
+        self.par_map(|x| x.acos())
     }
 
-    /// Computes the arctan of each element
+    /// Computes the atan of each element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.atan();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1729,97 +1438,22 @@ impl Matrix<Complex64> {
     /// let result = values.atan();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn atan(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::atan)
-    }
-
-    /// Computes the sinh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.sinh();
-    /// assert_eq!(result.rows(), 2);
-    /// ```
-    pub fn sinh(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::sinh)
-    }
-
-    /// Computes the cosh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.cosh();
-    /// assert_eq!(result.rows(), 2);
-    /// ```
-    pub fn cosh(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::cosh)
-    }
-
-    /// Computes the tanh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.tanh();
-    /// assert_eq!(result.rows(), 2);
-    /// ```
-    pub fn tanh(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::tanh)
-    }
-
-    /// Computes the arsinh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.asinh();
-    /// assert_eq!(result.rows(), 2);
-    /// ```
-    pub fn asinh(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::asinh)
-    }
-
-    /// Computes the arcosh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.acosh();
-    /// assert_eq!(result.rows(), 2);
-    /// ```
-    pub fn acosh(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::acosh)
-    }
-
-    /// Computes the artanh of each element
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
-    /// let result = values.atanh();
-    /// assert_eq!(result.rows(), 2);
-    /// ```
-    pub fn atanh(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::atanh)
+    pub fn atan(self) -> Matrix<T> {
+        self.par_map(|x| x.atan())
     }
 
     /// Computes the reciprocal of each element.
     /// Use in conjunction with trigonometric functions to get sec(x), coth(x) etc.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.recip();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1828,12 +1462,162 @@ impl Matrix<Complex64> {
     /// let result = values.recip();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn recip(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::recip)
+    pub fn recip(self) -> Matrix<T> {
+        self.par_map(|x| x.recip())
     }
 
-    /// Computes the square root of every element
+    /// Computes the sinh of each element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.sinh();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.sinh();
+    /// assert_eq!(result.rows(), 2);
+    /// ```
+    pub fn sinh(self) -> Matrix<T> {
+        self.par_map(|x| x.sinh())
+    }
+
+    /// Computes the cosh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.cosh();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.cosh();
+    /// assert_eq!(result.rows(), 2);
+    /// ```
+    pub fn cosh(self) -> Matrix<T> {
+        self.par_map(|x| x.cosh())
+    }
+
+    /// Computes the tanh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.tanh();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.tanh();
+    /// assert_eq!(result.rows(), 2);
+    /// ```
+    pub fn tanh(self) -> Matrix<T> {
+        self.par_map(|x| x.tanh())
+    }
+
+    /// Computes the arsinh of each element
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.asinh();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.asinh();
+    /// assert_eq!(result.rows(), 2);
+    /// ```
+    pub fn asinh(self) -> Matrix<T> {
+        self.par_map(|x| x.asinh())
+    }
+
+    /// Computes the arcosh of each element.
+    /// For real inputs, returns `NaN` if the input is less than 1.0.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.acosh();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.acosh();
+    /// assert_eq!(result.rows(), 2);
+    /// ```
+    pub fn acosh(self) -> Matrix<T> {
+        self.par_map(|x| x.acosh())
+    }
+
+    /// Computes the artanh of each element.
+    /// For real inputs, returns `NaN` if the input is outside the range (-1, 1).
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.atanh();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![Complex64::new(1.0, 2.0), Complex64::ONE, Complex64::ZERO, Complex64::new(3.0, -1.0)]).unwrap();
+    /// let result = values.atanh();
+    /// assert_eq!(result.rows(), 2);
+    /// ```
+    pub fn atanh(self) -> Matrix<T> {
+        self.par_map(|x| x.atanh())
+    }
+
+    /// Computes the square root of every element.
+    /// For real inputs, returns `NaN` for negative inputs.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.sqrt();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1842,12 +1626,21 @@ impl Matrix<Complex64> {
     /// let result = values.sqrt();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn sqrt(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::sqrt)
+    pub fn sqrt(self) -> Matrix<T> {
+        self.par_map(|x| x.sqrt())
     }
 
     /// Computes the cube root of every element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.cbrt();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1856,13 +1649,22 @@ impl Matrix<Complex64> {
     /// let result = values.cbrt();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn cbrt(self) -> Matrix<Complex64> {
-        self.par_map(Complex64::cbrt)
+    pub fn cbrt(self) -> Matrix<T> {
+        self.par_map(|x| x.cbrt())
     }
 
     /// Normalises the tensor so the sum of magnitudes is 1.
-    /// May return `Complex64` NaN if the sum of magnitudes is zero.
+    /// May return `NaN` if the sum of the magnitudes is zero.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.norm_l1();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1871,14 +1673,23 @@ impl Matrix<Complex64> {
     /// let result = values.norm_l1();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn norm_l1(self) -> Matrix<Complex64> {
-        let mag: Complex64 = self.clone().par_map(|x| x.abs()).sum().into();
-        self / mag
+    pub fn norm_l1(self) -> Matrix<T> {
+        let mag = self.clone().par_map(|x| x.abs()).sum();
+        self / T::from_real(mag)
     }
 
     /// Normalises the tensor so the sum of the squares of the magnitudes is 1.
-    /// May return `Complex64` NaN if the sum of the squares of the magnitude is zero.
+    /// May return `NaN` if the sum of the squares of the magnitudes is zero.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.norm_l2();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1887,20 +1698,13 @@ impl Matrix<Complex64> {
     /// let result = values.norm_l2();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn norm_l2(self) -> Matrix<Complex64> {
-        let mag: Complex64 = self.clone().par_map(|x| (x * x).abs()).sum().sqrt().into();
-        self / mag
+    pub fn norm_l2(self) -> Matrix<T> {
+        let mag = self.clone().par_map(square_magnitude).sum().sqrt();
+        self / T::from_real(mag)
     }
 
-    /// Conjugates every element in the matrix
+    /// Conjugates every element. For real values this returns the input unchanged.
     ///
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let values = Matrix::new(1, 1, vec![Complex64::new(2.0, 3.0)]).unwrap();
-    /// assert_eq!(values.conj()[(0, 0)], Complex64::new(2.0, -3.0));
-    /// ```
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -1910,12 +1714,25 @@ impl Matrix<Complex64> {
     /// let result = values.conj();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn conj(self) -> Matrix<Complex64> {
-        self.par_map_refs(Complex64::conj)
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(1, 1, vec![Complex64::new(2.0, 3.0)]).unwrap();
+    /// assert_eq!(values.conj()[(0, 0)], Complex64::new(2.0, -3.0));
+    /// ```
+    pub fn conj(self) -> Matrix<T> {
+        if T::IS_REAL {
+            self
+        } else {
+            self.par_map_refs(|x| x.conj())
+        }
     }
 
-    /// Returns the conjugate transpose of a `Matrix<Complex64>`. This uses the multithreaded
-    /// implementation of `transpose`.
+    /// Returns the conjugate transpose. This uses the multithreaded
+    /// implementation of `transpose`. For real values this is just the transpose.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -1925,12 +1742,17 @@ impl Matrix<Complex64> {
     /// let result = values.conj_transpose_mt();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn conj_transpose_mt(self) -> Matrix<Complex64> {
-        self.transpose_mt().par_map(|x| x.conj())
+    pub fn conj_transpose_mt(self) -> Matrix<T> {
+        if T::IS_REAL {
+            self.transpose_mt()
+        } else {
+            self.transpose_mt().par_map(|x| x.conj())
+        }
     }
 
-    /// Returns the conjugate transpose of a `Matrix<Complex64>`. This uses the single-threaded
-    /// implementation of `transpose`.
+    /// Returns the conjugate transpose. This uses the single-threaded
+    /// implementation of `transpose`. For real values this is just the transpose.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -1940,12 +1762,25 @@ impl Matrix<Complex64> {
     /// let result = values.conj_transpose();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn conj_transpose(self) -> Matrix<Complex64> {
-        self.transpose().par_map(|x| x.conj())
+    pub fn conj_transpose(self) -> Matrix<T> {
+        if T::IS_REAL {
+            self.transpose()
+        } else {
+            self.transpose().par_map(|x| x.conj())
+        }
     }
 
-    /// Computes the sum of the square of the absolute values, then square roots the result
+    /// Computes the sum of the squares of the absolute values, then square roots the result
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.mag();
+    /// assert!(result >= 0.0);
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1954,12 +1789,21 @@ impl Matrix<Complex64> {
     /// let result = values.mag();
     /// assert!(result >= 0.0);
     /// ```
-    pub fn mag(self) -> f64 {
-        self.par_map(|x| (x * x).abs()).sum().sqrt()
+    pub fn mag(self) -> T::Real {
+        self.par_map(square_magnitude).sum().sqrt()
     }
 
-    /// Computes the sum of the square of the absolute values
+    /// Computes the sum of the squares of the absolute values
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.mag_2();
+    /// assert!(result >= 0.0);
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1968,12 +1812,21 @@ impl Matrix<Complex64> {
     /// let result = values.mag_2();
     /// assert!(result >= 0.0);
     /// ```
-    pub fn mag_2(self) -> f64 {
-        self.par_map(|x| (x * x).abs()).sum()
+    pub fn mag_2(self) -> T::Real {
+        self.par_map(square_magnitude).sum()
     }
 
     /// Computes the absolute value of every element
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.abs();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1982,12 +1835,22 @@ impl Matrix<Complex64> {
     /// let result = values.abs();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn abs(self) -> Matrix<f64> {
+    pub fn abs(self) -> Matrix<T::Real> {
         self.par_map(|x| x.abs())
     }
 
-    /// Computes the squared norms of each element, then divides by the square of the magnitude
+    /// Computes the squared norms of each element, then divides by the square of the magnitude.
+    /// May return `NaN` if the sum of the squares of the magnitudes is zero.
+    ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let values = Matrix::new(2, 2, vec![1.0_f64, 2.0, 3.0, 4.0]).unwrap();
+    /// let result = values.born_probabilities();
+    /// assert_eq!((result.rows(), result.cols()), (2, 2));
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -1996,22 +1859,16 @@ impl Matrix<Complex64> {
     /// let result = values.born_probabilities();
     /// assert_eq!(result.rows(), 2);
     /// ```
-    pub fn born_probabilities(self) -> Matrix<f64> {
+    pub fn born_probabilities(self) -> Matrix<T::Real> {
         let div_by = self.clone().mag_2();
-        self.abs().pow(2.0) / div_by
+        self.par_map(squared_abs) / div_by
     }
 }
 
-/*
---------------------------------------------
-* Tests
---------------------------------------------
-*/
-
 #[cfg(test)]
 mod f64_c64_ops_tests {
-    use float_cmp::{approx_eq, assert_approx_eq};
     use num::complex::{Complex64, ComplexFloat};
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::tensor::Tensor;
@@ -2145,18 +2002,10 @@ mod f64_c64_ops_tests {
         )
         .unwrap();
 
-        assert_approx_eq!(
-            f64,
-            (t2_norm_l1_ans - t2_norm_l1).map(Complex64::abs).sum(),
-            0.0,
-            epsilon = 1e-15
-        );
-        assert_approx_eq!(
-            f64,
-            (t2_norm_l2_ans - t2_norm_l2).map(Complex64::abs).sum(),
-            0.0,
-            epsilon = 1e-15
-        );
+        assert!(((t2_norm_l1_ans - t2_norm_l1).map(Complex64::abs).sum())
+            .approx_eq(&0.0, Tol::absolute(1e-15)));
+        assert!(((t2_norm_l2_ans - t2_norm_l2).map(Complex64::abs).sum())
+            .approx_eq(&0.0, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2186,20 +2035,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.exp(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.exp(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.exp(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.exp(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.exp().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.exp().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.exp().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.exp().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2229,20 +2068,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.ln(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.ln(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.ln(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.ln(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.ln().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.ln().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.ln().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.ln().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2272,20 +2101,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.log(5.0), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.log(5.0),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.log(5.0), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.log(5.0),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.log(5.0).approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.log(5.0).approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.log(5.0).approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.log(5.0).approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2315,20 +2134,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.log2(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.log2(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.log2(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.log2(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.log2().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.log2().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.log2().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.log2().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2358,20 +2167,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.log10(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.log10(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.log10(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.log10(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.log10().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.log10().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.log10().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.log10().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2401,30 +2200,14 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.exp_base_n(2.0),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.exp_base_n(2.0.into()),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.exp_base_n(2.0),
-            ans3,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.exp_base_n(2.0.into()),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.exp_base_n(2.0).approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2
+            .exp_base_n(2.0.into())
+            .approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.exp_base_n(2.0).approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2
+            .exp_base_n(2.0.into())
+            .approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2454,20 +2237,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.pow(1.5), ans1, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.pow(1.5.into()),
-            ans2,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.pow(1.5), ans3, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.pow(1.5.into()),
-            ans4,
-            epsilon = 1e-10
-        ));
+        assert!(t1.pow(1.5).approx_eq(&ans1, Tol::absolute(1e-10)));
+        assert!(t2.pow(1.5.into()).approx_eq(&ans2, Tol::absolute(1e-10)));
+        assert!(m1.pow(1.5).approx_eq(&ans3, Tol::absolute(1e-10)));
+        assert!(m2.pow(1.5.into()).approx_eq(&ans4, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -2497,20 +2270,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.sin(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.sin(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.sin(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.sin(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.sin().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.sin().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.sin().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.sin().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2540,20 +2303,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.cos(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.cos(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.cos(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.cos(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.cos().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.cos().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.cos().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.cos().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2583,20 +2336,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.tan(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.tan(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.tan(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.tan(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.tan().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.tan().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.tan().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.tan().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2626,30 +2369,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.tanh().asin(),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.tanh().asin(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.tanh().asin(),
-            ans3,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.tanh().asin(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.tanh().asin().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.tanh().asin().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.tanh().asin().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.tanh().asin().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2679,30 +2402,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.tanh().acos(),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.tanh().acos(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.tanh().acos(),
-            ans3,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.tanh().acos(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.tanh().acos().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.tanh().acos().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.tanh().acos().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.tanh().acos().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2732,20 +2435,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.atan(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.atan(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.atan(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.atan(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.atan().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.atan().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.atan().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.atan().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2775,30 +2468,14 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.clone().map(|x| x + 1.0).recip(),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.clone().map(|x| x + Complex64::ONE).recip(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.clone().map(|x| x + 1.0).recip(),
-            ans3,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.clone().map(|x| x + Complex64::ONE).recip(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!((t1.clone().map(|x| x + 1.0).recip()).approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(
+            (t2.clone().map(|x| x + Complex64::ONE).recip()).approx_eq(&ans2, Tol::absolute(1e-15))
+        );
+        assert!((m1.clone().map(|x| x + 1.0).recip()).approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(
+            (m2.clone().map(|x| x + Complex64::ONE).recip()).approx_eq(&ans4, Tol::absolute(1e-15))
+        );
     }
 
     #[test]
@@ -2828,20 +2505,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.sinh(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.sinh(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.sinh(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.sinh(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.sinh().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.sinh().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.sinh().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.sinh().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2871,20 +2538,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.cosh(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.cosh(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.cosh(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.cosh(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.cosh().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.cosh().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.cosh().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.cosh().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2914,20 +2571,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.tanh(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.tanh(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.tanh(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.tanh(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.tanh().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.tanh().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.tanh().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.tanh().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -2957,20 +2604,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.asinh(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.asinh(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.asinh(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.asinh(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.asinh().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.asinh().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.asinh().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.asinh().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -3000,35 +2637,27 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            (t1 + 1.0).acosh(),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            (t2 + Complex64::ONE).acosh(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            (m1 + 1.0).acosh(),
-            ans3,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            (m2 + Complex64::ONE).acosh(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!((t1 + 1.0).acosh().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!((t2 + Complex64::ONE)
+            .acosh()
+            .approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!((m1 + 1.0).acosh().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!((m2 + Complex64::ONE)
+            .acosh()
+            .approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
     fn atanh() {
         let (t1, t2, m1, m2) = setup();
+
+        // Scale the inputs into the domain of the real `atanh` (outside of it the result is NaN,
+        // which is never approximately equal to anything).
+        let (t1, m1) = (t1 / 24.0, m1 / 24.0);
+        let (t2, m2) = (
+            t2 / Complex64::new(24.0, 0.0),
+            m2 / Complex64::new(24.0, 0.0),
+        );
 
         let (ans1, ans2, ans3, ans4) = (
             t1.iter()
@@ -3053,20 +2682,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.atanh(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.atanh(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.atanh(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.atanh(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.atanh().approx_eq(&ans1, Tol::default()));
+        assert!(t2.atanh().approx_eq(&ans2, Tol::default()));
+        assert!(m1.atanh().approx_eq(&ans3, Tol::default()));
+        assert!(m2.atanh().approx_eq(&ans4, Tol::default()));
     }
 
     #[test]
@@ -3100,17 +2719,13 @@ mod f64_c64_ops_tests {
             9.99983299e-01,
         ];
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            (t1.clone() - 12.0).sigmoid(),
-            ans.clone().into_tensor().reshape(t1.shape()).unwrap(),
-            epsilon = 1e-5
+        assert!((t1.clone() - 12.0).sigmoid().approx_eq(
+            &ans.clone().into_tensor().reshape(t1.shape()).unwrap(),
+            Tol::absolute(1e-5)
         ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            (m1.clone() - 12.0).sigmoid(),
-            ans.into_matrix().reshape(m1.rows(), m1.cols()).unwrap(),
-            epsilon = 1e-5
+        assert!((m1.clone() - 12.0).sigmoid().approx_eq(
+            &(ans.into_matrix().reshape(m1.rows(), m1.cols()).unwrap()),
+            Tol::absolute(1e-5)
         ));
     }
 
@@ -3131,18 +2746,8 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.atanh().relu(),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.atanh().relu(),
-            ans2,
-            epsilon = 1e-15
-        ));
+        assert!(t1.atanh().relu().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(m1.atanh().relu().approx_eq(&ans2, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -3162,18 +2767,8 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.leaky_relu(0.01),
-            ans1,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.leaky_relu(0.01),
-            ans2,
-            epsilon = 1e-15
-        ));
+        assert!(t1.leaky_relu(0.01).approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(m1.leaky_relu(0.01).approx_eq(&ans2, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -3209,17 +2804,13 @@ mod f64_c64_ops_tests {
             6.32120559e-01,
         ];
 
-        assert!(approx_eq!(
-            Tensor<f64>,
-            t1.softmax(),
-            ans.clone().into_tensor().reshape(t1_shape.clone()).unwrap(),
-            epsilon = 1e-5
+        assert!(t1.softmax().approx_eq(
+            &ans.clone().into_tensor().reshape(t1_shape.clone()).unwrap(),
+            Tol::absolute(1e-5)
         ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            m1.softmax(),
-            ans.clone().into_matrix().reshape(m1_rows, m1_cols).unwrap(),
-            epsilon = 1e-5
+        assert!(m1.softmax().approx_eq(
+            &(ans.clone().into_matrix().reshape(m1_rows, m1_cols).unwrap()),
+            Tol::absolute(1e-5)
         ));
     }
 
@@ -3250,20 +2841,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.sqrt(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.sqrt(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.sqrt(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.sqrt(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.sqrt().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.sqrt().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.sqrt().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.sqrt().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -3293,20 +2874,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.cbrt(), ans1, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.cbrt(),
-            ans2,
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.cbrt(), ans3, epsilon = 1e-15));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.cbrt(),
-            ans4,
-            epsilon = 1e-15
-        ));
+        assert!(t1.cbrt().approx_eq(&ans1, Tol::absolute(1e-15)));
+        assert!(t2.cbrt().approx_eq(&ans2, Tol::absolute(1e-15)));
+        assert!(m1.cbrt().approx_eq(&ans3, Tol::absolute(1e-15)));
+        assert!(m2.cbrt().approx_eq(&ans4, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -3338,20 +2909,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.norm_l1(), ans1, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.norm_l1(),
-            ans2,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.norm_l1(), ans3, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.norm_l1(),
-            ans4,
-            epsilon = 1e-10
-        ));
+        assert!(t1.norm_l1().approx_eq(&ans1, Tol::absolute(1e-10)));
+        assert!(t2.norm_l1().approx_eq(&ans2, Tol::absolute(1e-10)));
+        assert!(m1.norm_l1().approx_eq(&ans3, Tol::absolute(1e-10)));
+        assert!(m2.norm_l1().approx_eq(&ans4, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -3381,20 +2942,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, t1.norm_l2(), ans1, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            t2.norm_l2(),
-            ans2,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(Matrix<f64>, m1.norm_l2(), ans3, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            m2.norm_l2(),
-            ans4,
-            epsilon = 1e-10
-        ));
+        assert!(t1.norm_l2().approx_eq(&ans1, Tol::absolute(1e-10)));
+        assert!(t2.norm_l2().approx_eq(&ans2, Tol::absolute(1e-10)));
+        assert!(m1.norm_l2().approx_eq(&ans3, Tol::absolute(1e-10)));
+        assert!(m2.norm_l2().approx_eq(&ans4, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -3518,10 +3069,10 @@ mod f64_c64_ops_tests {
                 .unwrap(),
         );
 
-        assert!(approx_eq!(Tensor<f64>, ans1, t1.born_probabilities()));
-        assert!(approx_eq!(Tensor<f64>, ans2, t2.born_probabilities()));
-        assert!(approx_eq!(Matrix<f64>, ans3, m1.born_probabilities()));
-        assert!(approx_eq!(Matrix<f64>, ans4, m2.born_probabilities()));
+        assert!(ans1.approx_eq(&t1.born_probabilities(), Tol::default()));
+        assert!(ans2.approx_eq(&t2.born_probabilities(), Tol::default()));
+        assert!(ans3.approx_eq(&m1.born_probabilities(), Tol::default()));
+        assert!(ans4.approx_eq(&m2.born_probabilities(), Tol::default()));
     }
 
     #[test]
@@ -3534,39 +3085,27 @@ mod f64_c64_ops_tests {
         assert_eq!(t.clone().im().elements()[0], 4.0);
 
         // Basic Math
-        assert_approx_eq!(
-            f64,
-            t.clone().exp().elements()[0].re,
-            val.exp().re,
-            epsilon = 1e-15
-        );
-        assert_approx_eq!(
-            f64,
-            t.clone().ln().elements()[0].re,
-            val.ln().re,
-            epsilon = 1e-15
-        );
-        assert_approx_eq!(
-            f64,
-            t.clone().sin().elements()[0].re,
-            val.sin().re,
-            epsilon = 1e-15
-        );
-        assert_approx_eq!(
-            f64,
-            t.clone().sqrt().elements()[0].re,
-            val.sqrt().re,
-            epsilon = 1e-15
-        );
+        assert!(t.clone().exp().elements()[0]
+            .re
+            .approx_eq(&val.exp().re, Tol::absolute(1e-15)));
+        assert!(t.clone().ln().elements()[0]
+            .re
+            .approx_eq(&val.ln().re, Tol::absolute(1e-15)));
+        assert!(t.clone().sin().elements()[0]
+            .re
+            .approx_eq(&val.sin().re, Tol::absolute(1e-15)));
+        assert!(t.clone().sqrt().elements()[0]
+            .re
+            .approx_eq(&val.sqrt().re, Tol::absolute(1e-15)));
 
         // Magnitude and Abs
-        assert_approx_eq!(f64, t.clone().mag(), 5.0, epsilon = 1e-15);
-        assert_approx_eq!(f64, t.clone().mag_2(), 25.0, epsilon = 1e-15);
-        assert_approx_eq!(f64, t.clone().abs().elements()[0], 5.0, epsilon = 1e-15);
+        assert!(t.clone().mag().approx_eq(&5.0, Tol::absolute(1e-15)));
+        assert!(t.clone().mag_2().approx_eq(&25.0, Tol::absolute(1e-15)));
+        assert!(t.clone().abs().elements()[0].approx_eq(&5.0, Tol::absolute(1e-15)));
 
         // Born probabilities (rank 0 sum is just the value itself / mag_2)
         let prob = t.clone().born_probabilities();
-        assert_approx_eq!(f64, prob.elements()[0], 1.0, epsilon = 1e-15);
+        assert!(prob.elements()[0].approx_eq(&1.0, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -3680,5 +3219,102 @@ mod f64_c64_ops_tests {
             .norm_l1()
             .iter()
             .all(|x| x.re.is_nan() && x.im.is_nan()));
+    }
+
+    #[test]
+    fn f32_elementwise_ops_use_the_unified_implementation() {
+        use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
+        use tensor_math::definitions::tensor::Tensor;
+        use tensor_math::shape;
+
+        let tol = Tol::absolute(1e-5);
+        let values = Tensor::<f32>::new(shape![3], vec![-1.0, 0.5, 2.0]).unwrap();
+        let expected = |f: fn(f32) -> f32| values.map_refs(|x| f(*x));
+
+        assert!(values.clone().exp().approx_eq(&expected(f32::exp), tol));
+        assert!(values.clone().sin().approx_eq(&expected(f32::sin), tol));
+        assert!(values.clone().tanh().approx_eq(&expected(f32::tanh), tol));
+        assert!(values.clone().cbrt().approx_eq(&expected(f32::cbrt), tol));
+        assert!(values.clone().pow(2.0).approx_eq(&expected(|x| x * x), tol));
+        assert!(values.clone().conj().approx_eq(&values, Tol::absolute(0.0)));
+        assert!(values.clone().abs().approx_eq(&expected(f32::abs), tol));
+        assert!(values.clone().mag_2().approx_eq(&5.25, tol));
+        assert!(values.clone().mag().approx_eq(&5.25f32.sqrt(), tol));
+        assert!(values
+            .clone()
+            .norm_l1()
+            .approx_eq(&expected(|x| x / 3.5), tol));
+        assert!(values
+            .clone()
+            .norm_l2()
+            .approx_eq(&expected(|x| x / 5.25f32.sqrt()), tol));
+        assert!(values
+            .clone()
+            .born_probabilities()
+            .approx_eq(&expected(|x| x * x / 5.25), tol));
+        assert!(values
+            .clone()
+            .sigmoid()
+            .approx_eq(&expected(|x| 1.0 / (1.0 + (-x).exp())), tol));
+        assert!(values
+            .clone()
+            .relu()
+            .approx_eq(&expected(|x| x.max(0.0)), tol));
+        let exp_sum = values.clone().exp().iter().sum::<f32>();
+        assert!(values
+            .clone()
+            .softmax()
+            .approx_eq(&values.map_refs(|x| x.exp() / exp_sum), tol));
+    }
+
+    #[test]
+    fn complex32_elementwise_ops_use_the_unified_implementation() {
+        use num::complex::Complex32;
+        use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
+        use tensor_math::definitions::tensor::Tensor;
+        use tensor_math::shape;
+
+        let tol = Tol::absolute(1e-5);
+        let values = Tensor::new(
+            shape![2],
+            vec![Complex32::new(1.0, 2.0), Complex32::new(3.0, -1.0)],
+        )
+        .unwrap();
+        let expected = |f: fn(Complex32) -> Complex32| values.map_refs(|x| f(*x));
+
+        assert!(values
+            .clone()
+            .exp()
+            .approx_eq(&expected(Complex32::exp), tol));
+        assert!(values.clone().ln().approx_eq(&expected(Complex32::ln), tol));
+        assert!(values
+            .clone()
+            .sqrt()
+            .approx_eq(&expected(Complex32::sqrt), tol));
+        assert!(values
+            .clone()
+            .conj()
+            .approx_eq(&expected(|x| x.conj()), tol));
+        assert!(values.clone().abs().approx_eq(
+            &Tensor::new(shape![2], vec![5f32.sqrt(), 10f32.sqrt()]).unwrap(),
+            tol
+        ));
+        assert!(values.clone().mag_2().approx_eq(&15.0, tol));
+        assert!(values.clone().mag().approx_eq(&15f32.sqrt(), tol));
+        assert!(values
+            .clone()
+            .norm_l2()
+            .approx_eq(&expected(|x| x / 15f32.sqrt()), tol));
+        assert!(values.clone().born_probabilities().approx_eq(
+            &Tensor::new(shape![2], vec![5.0 / 15.0, 10.0 / 15.0]).unwrap(),
+            tol
+        ));
+        assert!(values
+            .clone()
+            .re()
+            .approx_eq(&Tensor::new(shape![2], vec![1.0, 3.0]).unwrap(), tol));
+        assert!(values
+            .im()
+            .approx_eq(&Tensor::new(shape![2], vec![2.0, -1.0]).unwrap(), tol));
     }
 }

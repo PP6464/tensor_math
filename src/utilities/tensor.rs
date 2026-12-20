@@ -4,16 +4,16 @@ use crate::definitions::strides::Strides;
 use crate::definitions::tensor::Tensor;
 use crate::definitions::tensor_slice::TensorSlice;
 use crate::definitions::tensor_slice_mut::TensorSliceMut;
-use crate::definitions::traits::IntoTensor;
+use crate::definitions::traits::{IntoTensor, Scalar};
 use crate::definitions::transpose::Transpose;
 use crate::shape;
-use num::{ToPrimitive, Zero};
+use num::{NumCast, Zero};
 use rand::distr::{Distribution, StandardUniform};
 use rand::RngExt;
 use rayon::prelude::*;
 use std::collections::HashSet;
 use std::mem::MaybeUninit;
-use std::ops::{Add, Div, Range};
+use std::ops::{Add, Range};
 
 fn validate_slice_rank(shape: &Shape, indices: &[Range<usize>]) -> Result<(), TensorErrors> {
     if indices.len() != shape.rank() {
@@ -1620,11 +1620,11 @@ pub fn pool_min<T: PartialOrd + Clone>(t: TensorSlice<T>) -> Option<T> {
 /// let tensor = Tensor::new(shape![2], vec![2.0, 4.0]).unwrap();
 /// assert_eq!(pool_avg(tensor.slice(&[0..2]).unwrap()), Some(3.0));
 /// ```
-pub fn pool_avg<T: Add<Output = T> + Div<f64, Output = T> + Clone>(t: TensorSlice<T>) -> Option<T> {
-    let elems = t.shape().element_count().to_f64();
+pub fn pool_avg<T: Scalar>(t: TensorSlice<T>) -> Option<T> {
+    let elems = <T::Real as NumCast>::from(t.shape().element_count());
     let sum = pool_sum(t);
     match (sum, elems) {
-        (Some(s), Some(e)) => Some(s / e),
+        (Some(s), Some(e)) => Some(s / T::from_real(e)),
         _ => None,
     }
 }

@@ -1,16 +1,31 @@
+//! Fast Fourier transforms, and FFT-based convolutions and correlations, of complex tensors and
+//! matrices with any real component type (so `Complex32` and `Complex64` elements).
+//!
+//! These are only defined for complex values. To transform real values, convert them with
+//! `into_complex` first:
+//!
+//! ```
+//! use tensor_math::definitions::tensor::Tensor;
+//! use tensor_math::shape;
+//!
+//! let real = Tensor::new(shape![4], vec![1.0_f64, 0.0, 0.0, 0.0]).unwrap();
+//! let spectrum = real.into_complex().fft().unwrap();
+//! assert!(spectrum.iter().all(|z| (z.re - 1.0).abs() < 1e-12 && z.im.abs() < 1e-12));
+//! ```
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::tensor::Tensor;
+use crate::definitions::traits::RealField;
 use crate::definitions::transpose::Transpose;
 use crate::math::fft_internals::FFTPlan;
-use num::complex::Complex64;
-use num::Zero;
+use num::{Complex, Zero};
 use rayon::iter::ParallelIterator;
 use rayon::prelude::ParallelSliceMut;
 use std::collections::HashSet;
 
-fn transform_lanes<const INVERSE: bool>(data: &mut [Complex64], lane_len: usize) {
+fn transform_lanes<R: RealField, const INVERSE: bool>(data: &mut [Complex<R>], lane_len: usize) {
     if lane_len == 0 || data.is_empty() {
         return;
     }
@@ -18,7 +33,7 @@ fn transform_lanes<const INVERSE: bool>(data: &mut [Complex64], lane_len: usize)
     let plan = FFTPlan::new(lane_len);
     let scratch_len = plan.scratch_len();
     data.par_chunks_mut(lane_len).for_each_init(
-        || vec![Complex64::zero(); scratch_len],
+        || vec![Complex::zero(); scratch_len],
         |scratch, lane| {
             if INVERSE {
                 plan.inverse(lane, scratch);
@@ -29,11 +44,11 @@ fn transform_lanes<const INVERSE: bool>(data: &mut [Complex64], lane_len: usize)
     );
 }
 
-fn transform_tensor_axis<const INVERSE: bool>(
-    mut tensor: Tensor<Complex64>,
+fn transform_tensor_axis<R: RealField, const INVERSE: bool>(
+    mut tensor: Tensor<Complex<R>>,
     axis: usize,
     op: &'static str,
-) -> Result<Tensor<Complex64>, TensorErrors> {
+) -> Result<Tensor<Complex<R>>, TensorErrors> {
     if tensor.rank() == 0 {
         return Err(TensorErrors::RankZero { op });
     }
@@ -50,7 +65,7 @@ fn transform_tensor_axis<const INVERSE: bool>(
     }
 
     if axis + 1 == tensor.rank() {
-        transform_lanes::<INVERSE>(tensor.elements_mut(), lane_len);
+        transform_lanes::<R, INVERSE>(tensor.elements_mut(), lane_len);
     } else {
         let transpose = Transpose::identity(tensor.rank());
         // SAFETY: The last axis and requested axis are both below the nonzero tensor rank.
@@ -58,7 +73,7 @@ fn transform_tensor_axis<const INVERSE: bool>(
         let mut transposed =
             // SAFETY: The preceding check matches the permutation rank to the tensor rank.
             unsafe { tensor.transpose_unchecked_mt(&transpose) };
-        transform_lanes::<INVERSE>(transposed.elements_mut(), lane_len);
+        transform_lanes::<R, INVERSE>(transposed.elements_mut(), lane_len);
         tensor =
             // SAFETY: The preceding check matches the permutation rank to the tensor rank.
             unsafe { transposed.transpose_unchecked_mt(&transpose.inverse()) };
@@ -73,9 +88,12 @@ fn transform_tensor_axis<const INVERSE: bool>(
 --------------------------------------------
 */
 
-impl Tensor<Complex64> {
+impl<R: RealField> Tensor<Complex<R>> {
     /// Computes an FFT along a single axis.
     /// Fails if the tensor is rank zero or the axis is out of bounds.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
     ///
     /// # Examples
     /// ```
@@ -88,12 +106,25 @@ impl Tensor<Complex64> {
     /// let result = one.fft_single_axis(0).unwrap();
     /// assert_eq!(result.len(), 2);
     /// ```
-    pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
-        transform_tensor_axis::<false>(self, axis, "fft_single_axis")
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.fft_single_axis(0).unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex<R>>, TensorErrors> {
+        transform_tensor_axis::<R, false>(self, axis, "fft_single_axis")
     }
 
     /// Computes an FFT along a list of axes
     /// Fails if the tensor is rank zero or if any of the axes are out of bounds.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
     ///
     /// # Examples
     /// ```
@@ -106,7 +137,17 @@ impl Tensor<Complex64> {
     /// let result = one.fft_axes(&HashSet::from([0])).unwrap();
     /// assert_eq!(result.len(), 2);
     /// ```
-    pub fn fft_axes(mut self, axes: &HashSet<usize>) -> Result<Tensor<Complex64>, TensorErrors> {
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.fft_axes(&HashSet::from([0])).unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn fft_axes(mut self, axes: &HashSet<usize>) -> Result<Tensor<Complex<R>>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero {
                 op: "fft_single_axis",
@@ -123,6 +164,9 @@ impl Tensor<Complex64> {
     /// Computes an FFT along all the axes.
     /// Fails if the tensor is rank zero.
     ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -134,13 +178,27 @@ impl Tensor<Complex64> {
     /// let result = one.fft().unwrap();
     /// assert_eq!(result.len(), 2);
     /// ```
-    pub fn fft(self) -> Result<Tensor<Complex64>, TensorErrors> {
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.fft().unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn fft(self) -> Result<Tensor<Complex<R>>, TensorErrors> {
         let rank = self.rank();
         self.fft_axes(&(0..rank).collect())
     }
 
     /// Computes an inverse FFT along a single axis.
     /// Fails if the tensor is rank zero or the axis is out of bounds.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -152,12 +210,26 @@ impl Tensor<Complex64> {
     /// let result = one.ifft_single_axis(0).unwrap();
     /// assert_eq!(result.len(), 2);
     /// ```
-    pub fn ifft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
-        transform_tensor_axis::<true>(self, axis, "fft_single_axis")
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.ifft_single_axis(0).unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn ifft_single_axis(self, axis: usize) -> Result<Tensor<Complex<R>>, TensorErrors> {
+        transform_tensor_axis::<R, true>(self, axis, "fft_single_axis")
     }
 
     /// Computes an inverse FFT along a list of axes
     /// Fails if the tensor is rank zero or if any of the axes are out of bounds.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -169,7 +241,17 @@ impl Tensor<Complex64> {
     /// let result = one.ifft_axes(&HashSet::from([0])).unwrap();
     /// assert_eq!(result.len(), 2);
     /// ```
-    pub fn ifft_axes(mut self, axes: &HashSet<usize>) -> Result<Tensor<Complex64>, TensorErrors> {
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.ifft_axes(&HashSet::from([0])).unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn ifft_axes(mut self, axes: &HashSet<usize>) -> Result<Tensor<Complex<R>>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero { op: "ifft_axes" });
         }
@@ -184,6 +266,9 @@ impl Tensor<Complex64> {
     /// Computes an inverse FFT along all the axes.
     /// Fails if the tensor is rank zero.
     ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -195,13 +280,27 @@ impl Tensor<Complex64> {
     /// let result = one.ifft().unwrap();
     /// assert_eq!(result.len(), 2);
     /// ```
-    pub fn ifft(self) -> Result<Tensor<Complex64>, TensorErrors> {
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.ifft().unwrap();
+    /// assert_eq!(result.len(), 2);
+    /// ```
+    pub fn ifft(self) -> Result<Tensor<Complex<R>>, TensorErrors> {
         let rank = self.rank();
         self.ifft_axes(&(0..rank).collect())
     }
 
     /// Computes the correlation of this and another tensor along a specified list of axes.
     /// Fails if the tensors have different ranks, if non-correlation shapes do not match, or if the tensor is rank zero.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -213,16 +312,30 @@ impl Tensor<Complex64> {
     /// let result = one.clone().fft_corr_axes(one.clone(), &HashSet::from([0])).unwrap();
     /// assert_eq!(result.len(), 3);
     /// ```
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_corr_axes(one, &HashSet::from([0])).unwrap();
+    /// assert_eq!(result.len(), 3);
+    /// ```
     pub fn fft_corr_axes(
         self,
-        other: Tensor<Complex64>,
+        other: Tensor<Complex<R>>,
         axes: &HashSet<usize>,
-    ) -> Result<Tensor<Complex64>, TensorErrors> {
+    ) -> Result<Tensor<Complex<R>>, TensorErrors> {
         self.fft_conv_axes(other.flip_axes(axes)?, axes)
     }
 
     /// Computes the convolution of this and another tensor along a specified list of axes.
     /// Fails if the tensors have different ranks, if non-convolution shapes do not match, or if the tensor is rank zero.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -234,11 +347,21 @@ impl Tensor<Complex64> {
     /// let result = one.clone().fft_conv_axes(one.clone(), &HashSet::from([0])).unwrap();
     /// assert_eq!(result.len(), 3);
     /// ```
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_conv_axes(one, &HashSet::from([0])).unwrap();
+    /// assert_eq!(result.len(), 3);
+    /// ```
     pub fn fft_conv_axes(
         self,
-        other: Tensor<Complex64>,
+        other: Tensor<Complex<R>>,
         axes: &HashSet<usize>,
-    ) -> Result<Tensor<Complex64>, TensorErrors> {
+    ) -> Result<Tensor<Complex<R>>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero {
                 op: "fft_conv_axes",
@@ -325,6 +448,9 @@ impl Tensor<Complex64> {
     /// Computes the correlation of this and another tensor.
     /// Fails if the tensor is rank zero or if ranks do not match.
     ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use std::collections::HashSet;
@@ -336,7 +462,17 @@ impl Tensor<Complex64> {
     /// let result = one.clone().fft_corr(one.clone()).unwrap();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn fft_corr(self, other: Tensor<Complex64>) -> Result<Tensor<Complex64>, TensorErrors> {
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_corr(one).unwrap();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    pub fn fft_corr(self, other: Tensor<Complex<R>>) -> Result<Tensor<Complex<R>>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero { op: "fft_corr" });
         }
@@ -345,6 +481,9 @@ impl Tensor<Complex64> {
 
     /// Computes the convolution of this and another tensor.
     /// Fails if the tensor is rank zero or if ranks do not match.
+    ///
+    /// This is only defined for complex values: convert a real tensor with
+    /// [`Tensor::into_complex`] first.
     ///
     /// # Examples
     /// ```
@@ -357,7 +496,17 @@ impl Tensor<Complex64> {
     /// let result = one.clone().fft_conv(one.clone()).unwrap();
     /// assert_eq!(result.len(), 3);
     /// ```
-    pub fn fft_conv(self, other: Tensor<Complex64>) -> Result<Tensor<Complex64>, TensorErrors> {
+    ///
+    /// ```
+    /// use std::collections::HashSet;
+    /// use tensor_math::definitions::tensor::Tensor;
+    /// use tensor_math::shape;
+    ///
+    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_conv(one).unwrap();
+    /// assert_eq!(result.len(), 3);
+    /// ```
+    pub fn fft_conv(self, other: Tensor<Complex<R>>) -> Result<Tensor<Complex<R>>, TensorErrors> {
         if self.rank() == 0 {
             return Err(TensorErrors::RankZero { op: "fft_conv" });
         }
@@ -415,8 +564,11 @@ impl Tensor<Complex64> {
 --------------------------------------------
 */
 
-impl Matrix<Complex64> {
+impl<R: RealField> Matrix<Complex<R>> {
     /// Computes the FFT along the rows
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
     ///
     /// # Examples
     /// ```
@@ -427,13 +579,25 @@ impl Matrix<Complex64> {
     /// let result = one.fft_rows();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
-    pub fn fft_rows(mut self) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.fft_rows();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
+    pub fn fft_rows(mut self) -> Matrix<Complex<R>> {
         let cols = self.cols;
-        transform_lanes::<false>(self.elements_mut(), cols);
+        transform_lanes::<R, false>(self.elements_mut(), cols);
         self
     }
 
     /// Computes the FFT along the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -443,15 +607,27 @@ impl Matrix<Complex64> {
     /// let result = one.fft_cols();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
-    pub fn fft_cols(self) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.fft_cols();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
+    pub fn fft_cols(self) -> Matrix<Complex<R>> {
         let (rows, cols) = (self.rows, self.cols);
         let mut transposed = self.transpose_mt();
-        transform_lanes::<false>(transposed.elements_mut(), rows);
+        transform_lanes::<R, false>(transposed.elements_mut(), rows);
         debug_assert_eq!((transposed.rows, transposed.cols), (cols, rows));
         transposed.transpose_mt()
     }
 
     /// Computes an FFT along the rows and the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -461,11 +637,23 @@ impl Matrix<Complex64> {
     /// let result = one.fft();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
-    pub fn fft(self) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.fft();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
+    pub fn fft(self) -> Matrix<Complex<R>> {
         self.fft_rows().fft_cols()
     }
 
     /// Computes an IFFT along the rows
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -475,13 +663,25 @@ impl Matrix<Complex64> {
     /// let result = one.ifft_rows();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
-    pub fn ifft_rows(mut self) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.ifft_rows();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
+    pub fn ifft_rows(mut self) -> Matrix<Complex<R>> {
         let cols = self.cols;
-        transform_lanes::<true>(self.elements_mut(), cols);
+        transform_lanes::<R, true>(self.elements_mut(), cols);
         self
     }
 
     /// Computes an IFFT along the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -491,16 +691,27 @@ impl Matrix<Complex64> {
     /// let result = one.ifft_cols();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
-    pub fn ifft_cols(self) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.ifft_cols();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
+    pub fn ifft_cols(self) -> Matrix<Complex<R>> {
         let (rows, cols) = (self.rows, self.cols);
 
         let mut transposed = self.transpose_mt();
-        transform_lanes::<true>(transposed.elements_mut(), rows);
+        transform_lanes::<R, true>(transposed.elements_mut(), rows);
         debug_assert_eq!((transposed.rows, transposed.cols), (cols, rows));
         transposed.transpose_mt()
     }
 
     /// Computes an IFFT along the rows and the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
     ///
     /// # Examples
     /// ```
@@ -511,11 +722,23 @@ impl Matrix<Complex64> {
     /// let result = one.ifft();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
-    pub fn ifft(self) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.ifft();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
+    pub fn ifft(self) -> Matrix<Complex<R>> {
         self.ifft_rows().ifft_cols()
     }
 
     /// Computes convolution along the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -525,10 +748,18 @@ impl Matrix<Complex64> {
     /// let result = one.clone().fft_conv_cols(one.clone()).unwrap();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_conv_cols(one).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
     pub fn fft_conv_cols(
         self,
-        other: Matrix<Complex64>,
-    ) -> Result<Matrix<Complex64>, TensorErrors> {
+        other: Matrix<Complex<R>>,
+    ) -> Result<Matrix<Complex<R>>, TensorErrors> {
         if self.cols != other.cols {
             return Err(TensorErrors::IncompatibleShapes {
                 shape_1: self.shape(),
@@ -547,6 +778,10 @@ impl Matrix<Complex64> {
     }
 
     /// Computes correlation along the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -556,14 +791,26 @@ impl Matrix<Complex64> {
     /// let result = one.clone().fft_corr_cols(one.clone()).unwrap();
     /// assert_eq!((result.rows(), result.cols()), (1, 2));
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_corr_cols(one).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 2));
+    /// ```
     pub fn fft_corr_cols(
         self,
-        other: Matrix<Complex64>,
-    ) -> Result<Matrix<Complex64>, TensorErrors> {
+        other: Matrix<Complex<R>>,
+    ) -> Result<Matrix<Complex<R>>, TensorErrors> {
         self.fft_conv_cols(other.flip_cols_mt())
     }
 
     /// Computes convolution along the rows
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -573,10 +820,18 @@ impl Matrix<Complex64> {
     /// let result = one.clone().fft_conv_rows(one.clone()).unwrap();
     /// assert_eq!((result.rows(), result.cols()), (1, 3));
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_conv_rows(one).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
     pub fn fft_conv_rows(
         self,
-        other: Matrix<Complex64>,
-    ) -> Result<Matrix<Complex64>, TensorErrors> {
+        other: Matrix<Complex<R>>,
+    ) -> Result<Matrix<Complex<R>>, TensorErrors> {
         if self.rows != other.rows {
             return Err(TensorErrors::IncompatibleShapes {
                 shape_1: self.shape(),
@@ -595,6 +850,10 @@ impl Matrix<Complex64> {
     }
 
     /// Computes correlation along the columns
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -604,14 +863,26 @@ impl Matrix<Complex64> {
     /// let result = one.clone().fft_corr_rows(one.clone()).unwrap();
     /// assert_eq!((result.rows(), result.cols()), (1, 3));
     /// ```
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_corr_rows(one).unwrap();
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
     pub fn fft_corr_rows(
         self,
-        other: Matrix<Complex64>,
-    ) -> Result<Matrix<Complex64>, TensorErrors> {
+        other: Matrix<Complex<R>>,
+    ) -> Result<Matrix<Complex<R>>, TensorErrors> {
         self.fft_conv_rows(other.flip_rows_mt())
     }
 
     /// Computes convolution of two matrices
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -621,7 +892,15 @@ impl Matrix<Complex64> {
     /// let result = one.clone().fft_conv(one.clone());
     /// assert_eq!((result.rows(), result.cols()), (1, 3));
     /// ```
-    pub fn fft_conv(self, other: Matrix<Complex64>) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_conv(one);
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
+    pub fn fft_conv(self, other: Matrix<Complex<R>>) -> Matrix<Complex<R>> {
         let mut self_padded = Self::zeros(self.rows + other.rows - 1, self.cols + other.cols - 1);
         let mut other_padded = Self::zeros(self.rows + other.rows - 1, self.cols + other.cols - 1);
 
@@ -641,6 +920,10 @@ impl Matrix<Complex64> {
     }
 
     /// Computes correlation of two matrices
+    ///
+    /// This is only defined for complex values: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
+    ///
     /// # Examples
     /// ```
     /// use num::complex::Complex64;
@@ -650,366 +933,16 @@ impl Matrix<Complex64> {
     /// let result = one.clone().fft_corr(one.clone());
     /// assert_eq!((result.rows(), result.cols()), (1, 3));
     /// ```
-    pub fn fft_corr(self, other: Matrix<Complex64>) -> Matrix<Complex64> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap().into_complex();
+    /// let result = one.clone().fft_corr(one);
+    /// assert_eq!((result.rows(), result.cols()), (1, 3));
+    /// ```
+    pub fn fft_corr(self, other: Matrix<Complex<R>>) -> Matrix<Complex<R>> {
         self.fft_conv(other.flip_mt())
-    }
-}
-
-/*
---------------------------------------------
-* Real tensor FFT adapters
---------------------------------------------
-*/
-
-impl Tensor<f64> {
-    /// Computes an FFT along a single axis.
-    ///
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.fft_single_axis(0).unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 })
-            .fft_single_axis(axis)
-    }
-
-    /// Computes an FFT along a list of axes
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.fft_axes(&HashSet::from([0])).unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn fft_axes(self, axes: &HashSet<usize>) -> Result<Tensor<Complex64>, TensorErrors> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 })
-            .fft_axes(axes)
-    }
-
-    /// Computes an FFT along all the axes.
-    ///
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.fft().unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn fft(self) -> Result<Tensor<Complex64>, TensorErrors> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).fft()
-    }
-
-    /// Computes an inverse FFT along a single axis.
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.ifft_single_axis(0).unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn ifft_single_axis(self, axis: usize) -> Result<Tensor<Complex64>, TensorErrors> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 })
-            .ifft_single_axis(axis)
-    }
-
-    /// Computes an inverse FFT along a list of axes
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.ifft_axes(&HashSet::from([0])).unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn ifft_axes(self, axes: &HashSet<usize>) -> Result<Tensor<Complex64>, TensorErrors> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 })
-            .ifft_axes(axes)
-    }
-
-    /// Computes an inverse FFT along all the axes.
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.ifft().unwrap();
-    /// assert_eq!(result.len(), 2);
-    /// ```
-    pub fn ifft(self) -> Result<Tensor<Complex64>, TensorErrors> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).ifft()
-    }
-
-    /// Computes the correlation of this and another tensor along a specified list of axes.
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_corr_axes(&one, &HashSet::from([0])).unwrap();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn fft_corr_axes(
-        &self,
-        other: &Tensor<f64>,
-        axes: &HashSet<usize>,
-    ) -> Result<Tensor<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_corr_axes(other_c, axes)
-    }
-
-    /// Computes the convolution of this and another tensor along a specified list of axes.
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_conv_axes(&one, &HashSet::from([0])).unwrap();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn fft_conv_axes(
-        &self,
-        other: &Tensor<f64>,
-        axes: &HashSet<usize>,
-    ) -> Result<Tensor<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_conv_axes(other_c, axes)
-    }
-
-    /// Computes the correlation of this and another tensor.
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_corr(&one).unwrap();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn fft_corr(&self, other: &Tensor<f64>) -> Result<Tensor<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_corr(other_c)
-    }
-
-    /// Computes the convolution of this and another tensor.
-    /// # Examples
-    /// ```
-    /// use std::collections::HashSet;
-    /// use tensor_math::definitions::tensor::Tensor;
-    /// use tensor_math::shape;
-    ///
-    /// let one = Tensor::new(shape![2], vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_conv(&one).unwrap();
-    /// assert_eq!(result.len(), 3);
-    /// ```
-    pub fn fft_conv(&self, other: &Tensor<f64>) -> Result<Tensor<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_conv(other_c)
-    }
-}
-
-/*
---------------------------------------------
-* Real matrix FFT adapters
---------------------------------------------
-*/
-
-impl Matrix<f64> {
-    /// Computes the FFT along the rows
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.fft_rows();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn fft_rows(self) -> Matrix<Complex64> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).fft_rows()
-    }
-
-    /// Computes the FFT along the columns
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.fft_cols();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn fft_cols(self) -> Matrix<Complex64> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).fft_cols()
-    }
-
-    /// Computes an FFT along the rows and the columns
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.fft();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn fft(self) -> Matrix<Complex64> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).fft()
-    }
-
-    /// Computes an IFFT along the rows
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.ifft_rows();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn ifft_rows(self) -> Matrix<Complex64> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).ifft_rows()
-    }
-
-    /// Computes an IFFT along the columns
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.ifft_cols();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn ifft_cols(self) -> Matrix<Complex64> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).ifft_cols()
-    }
-
-    /// Computes an IFFT along the rows and the columns
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.ifft();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn ifft(self) -> Matrix<Complex64> {
-        self.par_map(|x| Complex64 { re: x, im: 0.0 }).ifft()
-    }
-
-    /// Computes convolution along the columns
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_conv_cols(&one).unwrap();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn fft_conv_cols(&self, other: &Matrix<f64>) -> Result<Matrix<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_conv_cols(other_c)
-    }
-
-    /// Computes correlation along the columns
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_corr_cols(&one).unwrap();
-    /// assert_eq!((result.rows(), result.cols()), (1, 2));
-    /// ```
-    pub fn fft_corr_cols(&self, other: &Matrix<f64>) -> Result<Matrix<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_corr_cols(other_c)
-    }
-
-    /// Computes convolution along the rows
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_conv_rows(&one).unwrap();
-    /// assert_eq!((result.rows(), result.cols()), (1, 3));
-    /// ```
-    pub fn fft_conv_rows(&self, other: &Matrix<f64>) -> Result<Matrix<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_conv_rows(other_c)
-    }
-
-    /// Computes correlation along the rows
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_corr_rows(&one).unwrap();
-    /// assert_eq!((result.rows(), result.cols()), (1, 3));
-    /// ```
-    pub fn fft_corr_rows(&self, other: &Matrix<f64>) -> Result<Matrix<Complex64>, TensorErrors> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_corr_rows(other_c)
-    }
-
-    /// Computes convolution of two matrices
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_conv(&one);
-    /// assert_eq!((result.rows(), result.cols()), (1, 3));
-    /// ```
-    pub fn fft_conv(&self, other: &Matrix<f64>) -> Matrix<Complex64> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_conv(other_c)
-    }
-
-    /// Computes correlation of two matrices
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let one = Matrix::new(1, 2, vec![1.0, 0.0]).unwrap();
-    /// let result = one.clone().fft_corr(&one);
-    /// assert_eq!((result.rows(), result.cols()), (1, 3));
-    /// ```
-    pub fn fft_corr(&self, other: &Matrix<f64>) -> Matrix<Complex64> {
-        let self_c = self.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        let other_c = other.par_map_refs(|x| Complex64 { re: *x, im: 0.0 });
-        self_c.fft_corr(other_c)
     }
 }
 
@@ -1021,10 +954,10 @@ impl Matrix<f64> {
 
 #[cfg(test)]
 mod fft_ops_tests {
-    use float_cmp::approx_eq;
-    use num::complex::Complex64;
+    use num::complex::{Complex32, Complex64};
     use num::{FromPrimitive, Zero};
     use std::collections::HashSet;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::tensor::Tensor;
@@ -1141,42 +1074,22 @@ mod fft_ops_tests {
 
         for i in 0..2 {
             for j in 0..3 {
-                assert!(approx_eq!(
-                    f64,
-                    res_rows[(i, j)].re,
-                    ans_rows[(i, j)].re,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_rows[(i, j)].im,
-                    ans_rows[(i, j)].im,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_cols[(i, j)].re,
-                    ans_cols[(i, j)].re,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_cols[(i, j)].im,
-                    ans_cols[(i, j)].im,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_entire[(i, j)].re,
-                    ans_entire[(i, j)].re,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_entire[(i, j)].im,
-                    ans_entire[(i, j)].im,
-                    epsilon = 1e-5
-                ));
+                assert!(
+                    (res_rows[(i, j)].re).approx_eq(&(ans_rows[(i, j)].re), Tol::absolute(1e-5))
+                );
+                assert!(
+                    (res_rows[(i, j)].im).approx_eq(&(ans_rows[(i, j)].im), Tol::absolute(1e-5))
+                );
+                assert!(
+                    (res_cols[(i, j)].re).approx_eq(&(ans_cols[(i, j)].re), Tol::absolute(1e-5))
+                );
+                assert!(
+                    (res_cols[(i, j)].im).approx_eq(&(ans_cols[(i, j)].im), Tol::absolute(1e-5))
+                );
+                assert!((res_entire[(i, j)].re)
+                    .approx_eq(&(ans_entire[(i, j)].re), Tol::absolute(1e-5)));
+                assert!((res_entire[(i, j)].im)
+                    .approx_eq(&(ans_entire[(i, j)].im), Tol::absolute(1e-5)));
             }
         }
     }
@@ -1243,42 +1156,22 @@ mod fft_ops_tests {
 
         for i in 0..2 {
             for j in 0..3 {
-                assert!(approx_eq!(
-                    f64,
-                    res_rows[(i, j)].re,
-                    ans_rows[(i, j)].re,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_rows[(i, j)].im,
-                    ans_rows[(i, j)].im,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_cols[(i, j)].re,
-                    ans_cols[(i, j)].re,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_cols[(i, j)].im,
-                    ans_cols[(i, j)].im,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_entire[(i, j)].re,
-                    ans_entire[(i, j)].re,
-                    epsilon = 1e-5
-                ));
-                assert!(approx_eq!(
-                    f64,
-                    res_entire[(i, j)].im,
-                    ans_entire[(i, j)].im,
-                    epsilon = 1e-5
-                ));
+                assert!(
+                    (res_rows[(i, j)].re).approx_eq(&(ans_rows[(i, j)].re), Tol::absolute(1e-5))
+                );
+                assert!(
+                    (res_rows[(i, j)].im).approx_eq(&(ans_rows[(i, j)].im), Tol::absolute(1e-5))
+                );
+                assert!(
+                    (res_cols[(i, j)].re).approx_eq(&(ans_cols[(i, j)].re), Tol::absolute(1e-5))
+                );
+                assert!(
+                    (res_cols[(i, j)].im).approx_eq(&(ans_cols[(i, j)].im), Tol::absolute(1e-5))
+                );
+                assert!((res_entire[(i, j)].re)
+                    .approx_eq(&(ans_entire[(i, j)].re), Tol::absolute(1e-5)));
+                assert!((res_entire[(i, j)].im)
+                    .approx_eq(&(ans_entire[(i, j)].im), Tol::absolute(1e-5)));
             }
         }
     }
@@ -1391,42 +1284,18 @@ mod fft_ops_tests {
         for i in 0..3 {
             for j in 0..2 {
                 for k in 0..4 {
-                    assert!(approx_eq!(
-                        f64,
-                        res_axes_1_2[&[i, j, k]].re,
-                        ans_axes_1_2[&[i, j, k]].re,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_axes_1_2[&[i, j, k]].im,
-                        ans_axes_1_2[&[i, j, k]].im,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_axis_0[&[i, j, k]].re,
-                        ans_axis_0[&[i, j, k]].re,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_axis_0[&[i, j, k]].im,
-                        ans_axis_0[&[i, j, k]].im,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_entire[&[i, j, k]].re,
-                        ans_entire[&[i, j, k]].re,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_entire[&[i, j, k]].im,
-                        ans_entire[&[i, j, k]].im,
-                        epsilon = 1e-5
-                    ));
+                    assert!((res_axes_1_2[&[i, j, k]].re)
+                        .approx_eq(&(ans_axes_1_2[&[i, j, k]].re), Tol::absolute(1e-5)));
+                    assert!((res_axes_1_2[&[i, j, k]].im)
+                        .approx_eq(&(ans_axes_1_2[&[i, j, k]].im), Tol::absolute(1e-5)));
+                    assert!((res_axis_0[&[i, j, k]].re)
+                        .approx_eq(&(ans_axis_0[&[i, j, k]].re), Tol::absolute(1e-5)));
+                    assert!((res_axis_0[&[i, j, k]].im)
+                        .approx_eq(&(ans_axis_0[&[i, j, k]].im), Tol::absolute(1e-5)));
+                    assert!((res_entire[&[i, j, k]].re)
+                        .approx_eq(&(ans_entire[&[i, j, k]].re), Tol::absolute(1e-5)));
+                    assert!((res_entire[&[i, j, k]].im)
+                        .approx_eq(&(ans_entire[&[i, j, k]].im), Tol::absolute(1e-5)));
                 }
             }
         }
@@ -1539,42 +1408,18 @@ mod fft_ops_tests {
         for i in 0..3 {
             for j in 0..2 {
                 for k in 0..4 {
-                    assert!(approx_eq!(
-                        f64,
-                        res_axes_1_2[&[i, j, k]].re,
-                        ans_axes_1_2[&[i, j, k]].re,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_axes_1_2[&[i, j, k]].im,
-                        ans_axes_1_2[&[i, j, k]].im,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_axis_0[&[i, j, k]].re,
-                        ans_axis_0[&[i, j, k]].re,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_axis_0[&[i, j, k]].im,
-                        ans_axis_0[&[i, j, k]].im,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_entire[&[i, j, k]].re,
-                        ans_entire[&[i, j, k]].re,
-                        epsilon = 1e-5
-                    ));
-                    assert!(approx_eq!(
-                        f64,
-                        res_entire[&[i, j, k]].im,
-                        ans_entire[&[i, j, k]].im,
-                        epsilon = 1e-5
-                    ));
+                    assert!((res_axes_1_2[&[i, j, k]].re)
+                        .approx_eq(&(ans_axes_1_2[&[i, j, k]].re), Tol::absolute(1e-5)));
+                    assert!((res_axes_1_2[&[i, j, k]].im)
+                        .approx_eq(&(ans_axes_1_2[&[i, j, k]].im), Tol::absolute(1e-5)));
+                    assert!((res_axis_0[&[i, j, k]].re)
+                        .approx_eq(&(ans_axis_0[&[i, j, k]].re), Tol::absolute(1e-5)));
+                    assert!((res_axis_0[&[i, j, k]].im)
+                        .approx_eq(&(ans_axis_0[&[i, j, k]].im), Tol::absolute(1e-5)));
+                    assert!((res_entire[&[i, j, k]].re)
+                        .approx_eq(&(ans_entire[&[i, j, k]].re), Tol::absolute(1e-5)));
+                    assert!((res_entire[&[i, j, k]].im)
+                        .approx_eq(&(ans_entire[&[i, j, k]].im), Tol::absolute(1e-5)));
                 }
             }
         }
@@ -1706,18 +1551,8 @@ mod fft_ops_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            res,
-            ans.clone(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            res_corr,
-            ans,
-            epsilon = 1e-10
-        ));
+        assert!(res.approx_eq(&ans.clone(), Tol::absolute(1e-10)));
+        assert!(res_corr.approx_eq(&ans, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1788,7 +1623,7 @@ mod fft_ops_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(Tensor<Complex64>, res, ans, epsilon = 1e-10));
+        assert!(res.approx_eq(&ans, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1856,18 +1691,8 @@ mod fft_ops_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            ans.clone(),
-            res,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            ans,
-            res_corr,
-            epsilon = 1e-10
-        ));
+        assert!(ans.clone().approx_eq(&res, Tol::absolute(1e-10)));
+        assert!(ans.approx_eq(&res_corr, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1913,18 +1738,8 @@ mod fft_ops_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            ans.clone(),
-            res,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            ans,
-            res_corr,
-            epsilon = 1e-10
-        ));
+        assert!(ans.clone().approx_eq(&res, Tol::absolute(1e-10)));
+        assert!(ans.approx_eq(&res_corr, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1971,13 +1786,8 @@ mod fft_ops_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            ans.clone(),
-            res_corr,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(Matrix<Complex64>, ans, res, epsilon = 1e-10));
+        assert!(ans.clone().approx_eq(&res_corr, Tol::absolute(1e-10)));
+        assert!(ans.approx_eq(&res, Tol::absolute(1e-10)));
     }
 
     fn as_complex_tensor(values: &Tensor<f64>) -> Tensor<Complex64> {
@@ -1989,253 +1799,380 @@ mod fft_ops_tests {
     }
 
     #[test]
-    fn f64_tensor_fft_and_ifft_variants() {
+    fn real_tensor_fft_and_ifft_variants_via_into_complex() {
         let values = Tensor::new(shape![2, 3], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
         let complex_values = as_complex_tensor(&values);
         let axes = HashSet::from([1]);
         let no_axes = HashSet::new();
 
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().fft_single_axis(0).unwrap(),
-            complex_values.clone().fft_single_axis(0).unwrap(),
-            epsilon = 1e-10
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft_single_axis(0)
+            .unwrap()
+            .approx_eq(
+                &complex_values.clone().fft_single_axis(0).unwrap(),
+                Tol::absolute(1e-10)
+            ));
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft_axes(&axes)
+            .unwrap()
+            .approx_eq(
+                &complex_values.clone().fft_axes(&axes).unwrap(),
+                Tol::absolute(1e-10)
+            ));
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft()
+            .unwrap()
+            .approx_eq(&complex_values.clone().fft().unwrap(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .ifft_single_axis(1)
+            .unwrap()
+            .approx_eq(
+                &complex_values.clone().ifft_single_axis(1).unwrap(),
+                Tol::absolute(1e-10)
+            ));
+        assert!(values
+            .clone()
+            .into_complex()
+            .ifft_axes(&axes)
+            .unwrap()
+            .approx_eq(
+                &complex_values.clone().ifft_axes(&axes).unwrap(),
+                Tol::absolute(1e-10)
+            ));
+        assert!(values.clone().into_complex().ifft().unwrap().approx_eq(
+            &complex_values.clone().ifft().unwrap(),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().fft_axes(&axes).unwrap(),
-            complex_values.clone().fft_axes(&axes).unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().fft().unwrap(),
-            complex_values.clone().fft().unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().ifft_single_axis(1).unwrap(),
-            complex_values.clone().ifft_single_axis(1).unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().ifft_axes(&axes).unwrap(),
-            complex_values.clone().ifft_axes(&axes).unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().ifft().unwrap(),
-            complex_values.clone().ifft().unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().fft_axes(&no_axes).unwrap(),
-            complex_values.clone(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            values.clone().ifft_axes(&no_axes).unwrap(),
-            complex_values,
-            epsilon = 1e-10
-        ));
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft_axes(&no_axes)
+            .unwrap()
+            .approx_eq(&complex_values.clone(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .ifft_axes(&no_axes)
+            .unwrap()
+            .approx_eq(&complex_values, Tol::absolute(1e-10)));
     }
 
     #[test]
-    fn f64_tensor_fft_convolution_and_correlation_variants() {
+    fn real_tensor_fft_convolution_and_correlation_variants_via_into_complex() {
         let lhs = Tensor::new(shape![2, 3], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
         let rhs = Tensor::new(shape![2, 2], vec![2.0, 1.0, 0.0, 3.0]).unwrap();
         let lhs_complex = as_complex_tensor(&lhs);
         let rhs_complex = as_complex_tensor(&rhs);
         let axes = HashSet::from([1]);
 
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            lhs.fft_conv_axes(&rhs, &axes).unwrap(),
-            lhs_complex
+        assert!((lhs
+            .clone()
+            .into_complex()
+            .fft_conv_axes(rhs.clone().into_complex(), &axes)
+            .unwrap())
+        .approx_eq(
+            &(lhs_complex
                 .clone()
                 .fft_conv_axes(rhs_complex.clone(), &axes)
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            lhs.fft_corr_axes(&rhs, &axes).unwrap(),
-            lhs_complex
+        assert!((lhs
+            .clone()
+            .into_complex()
+            .fft_corr_axes(rhs.clone().into_complex(), &axes)
+            .unwrap())
+        .approx_eq(
+            &(lhs_complex
                 .clone()
                 .fft_corr_axes(rhs_complex.clone(), &axes)
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            lhs.fft_conv(&rhs).unwrap(),
-            lhs_complex.clone().fft_conv(rhs_complex.clone()).unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Tensor<Complex64>,
-            lhs.fft_corr(&rhs).unwrap(),
-            lhs_complex.fft_corr(rhs_complex).unwrap(),
-            epsilon = 1e-10
-        ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_conv(rhs.clone().into_complex())
+            .unwrap()
+            .approx_eq(
+                &lhs_complex.clone().fft_conv(rhs_complex.clone()).unwrap(),
+                Tol::absolute(1e-10)
+            ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_corr(rhs.clone().into_complex())
+            .unwrap()
+            .approx_eq(
+                &lhs_complex.fft_corr(rhs_complex).unwrap(),
+                Tol::absolute(1e-10)
+            ));
     }
 
     #[test]
-    fn f64_tensor_fft_variants_preserve_errors() {
+    fn real_tensor_fft_variants_via_into_complex_preserve_errors() {
         let scalar = Tensor::new(shape![], vec![2.0]).unwrap();
         let scalar_other = Tensor::new(shape![], vec![1.0]).unwrap();
         let no_axes = HashSet::new();
 
-        assert!(scalar.clone().fft_single_axis(0).is_err());
-        assert!(scalar.clone().fft_axes(&no_axes).is_err());
-        assert!(scalar.clone().fft().is_err());
-        assert!(scalar.clone().ifft_single_axis(0).is_err());
-        assert!(scalar.clone().ifft_axes(&no_axes).is_err());
-        assert!(scalar.clone().ifft().is_err());
-        assert!(scalar.fft_conv_axes(&scalar_other, &no_axes).is_err());
-        assert!(scalar.fft_corr_axes(&scalar_other, &no_axes).is_err());
-        assert!(scalar.fft_conv(&scalar_other).is_err());
-        assert!(scalar.fft_corr(&scalar_other).is_err());
+        assert!(scalar.clone().into_complex().fft_single_axis(0).is_err());
+        assert!(scalar.clone().into_complex().fft_axes(&no_axes).is_err());
+        assert!(scalar.clone().into_complex().fft().is_err());
+        assert!(scalar.clone().into_complex().ifft_single_axis(0).is_err());
+        assert!(scalar.clone().into_complex().ifft_axes(&no_axes).is_err());
+        assert!(scalar.clone().into_complex().ifft().is_err());
+        assert!(scalar
+            .clone()
+            .into_complex()
+            .fft_conv_axes(scalar_other.clone().into_complex(), &no_axes)
+            .is_err());
+        assert!(scalar
+            .clone()
+            .into_complex()
+            .fft_corr_axes(scalar_other.clone().into_complex(), &no_axes)
+            .is_err());
+        assert!(scalar
+            .clone()
+            .into_complex()
+            .fft_conv(scalar_other.clone().into_complex())
+            .is_err());
+        assert!(scalar
+            .clone()
+            .into_complex()
+            .fft_corr(scalar_other.clone().into_complex())
+            .is_err());
 
         let values = Tensor::new(shape![2, 3], vec![1.0; 6]).unwrap();
         assert!(matches!(
-            values.clone().fft_single_axis(2),
+            values.clone().into_complex().fft_single_axis(2),
             Err(TensorErrors::AxisOutOfBounds { .. })
         ));
         assert!(matches!(
-            values.clone().ifft_single_axis(2),
+            values.clone().into_complex().ifft_single_axis(2),
             Err(TensorErrors::AxisOutOfBounds { .. })
         ));
         let mismatched_non_convolution_axis = Tensor::new(shape![3, 2], vec![1.0; 6]).unwrap();
         assert!(values
-            .fft_conv_axes(&mismatched_non_convolution_axis, &HashSet::from([1]))
+            .clone()
+            .into_complex()
+            .fft_conv_axes(
+                mismatched_non_convolution_axis.clone().into_complex(),
+                &HashSet::from([1])
+            )
             .is_err());
         assert!(values
-            .fft_corr_axes(&mismatched_non_convolution_axis, &HashSet::from([1]))
+            .clone()
+            .into_complex()
+            .fft_corr_axes(
+                mismatched_non_convolution_axis.clone().into_complex(),
+                &HashSet::from([1])
+            )
             .is_err());
     }
 
     #[test]
-    fn f64_matrix_fft_and_ifft_variants() {
+    fn real_matrix_fft_and_ifft_variants_via_into_complex() {
         let values = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
         let complex_values = as_complex_matrix(&values);
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            values.clone().fft_rows(),
-            complex_values.clone().fft_rows(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            values.clone().fft_cols(),
-            complex_values.clone().fft_cols(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            values.clone().fft(),
-            complex_values.clone().fft(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            values.clone().ifft_rows(),
-            complex_values.clone().ifft_rows(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            values.clone().ifft_cols(),
-            complex_values.clone().ifft_cols(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            values.ifft(),
-            complex_values.ifft(),
-            epsilon = 1e-10
-        ));
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft_rows()
+            .approx_eq(&complex_values.clone().fft_rows(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft_cols()
+            .approx_eq(&complex_values.clone().fft_cols(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .fft()
+            .approx_eq(&complex_values.clone().fft(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .ifft_rows()
+            .approx_eq(&complex_values.clone().ifft_rows(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .ifft_cols()
+            .approx_eq(&complex_values.clone().ifft_cols(), Tol::absolute(1e-10)));
+        assert!(values
+            .clone()
+            .into_complex()
+            .ifft()
+            .approx_eq(&complex_values.ifft(), Tol::absolute(1e-10)));
     }
 
     #[test]
-    fn f64_matrix_fft_convolution_and_correlation_variants() {
+    fn real_matrix_fft_convolution_and_correlation_variants_via_into_complex() {
         let lhs = Matrix::new(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
         let rhs_rows = Matrix::new(2, 2, vec![2.0, 1.0, 0.0, 3.0]).unwrap();
         let rhs_cols = Matrix::new(1, 3, vec![3.0, 1.0, 2.0]).unwrap();
         let rhs_all = Matrix::new(1, 2, vec![2.0, 1.0]).unwrap();
         let lhs_complex = as_complex_matrix(&lhs);
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lhs.fft_conv_cols(&rhs_cols).unwrap(),
-            lhs_complex
-                .clone()
-                .fft_conv_cols(as_complex_matrix(&rhs_cols))
-                .unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lhs.fft_corr_cols(&rhs_cols).unwrap(),
-            lhs_complex
-                .clone()
-                .fft_corr_cols(as_complex_matrix(&rhs_cols))
-                .unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lhs.fft_conv_rows(&rhs_rows).unwrap(),
-            lhs_complex
-                .clone()
-                .fft_conv_rows(as_complex_matrix(&rhs_rows))
-                .unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lhs.fft_corr_rows(&rhs_rows).unwrap(),
-            lhs_complex
-                .clone()
-                .fft_corr_rows(as_complex_matrix(&rhs_rows))
-                .unwrap(),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lhs.fft_conv(&rhs_all),
-            lhs_complex.clone().fft_conv(as_complex_matrix(&rhs_all)),
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lhs.fft_corr(&rhs_all),
-            lhs_complex.fft_corr(as_complex_matrix(&rhs_all)),
-            epsilon = 1e-10
-        ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_conv_cols(rhs_cols.clone().into_complex())
+            .unwrap()
+            .approx_eq(
+                &(lhs_complex
+                    .clone()
+                    .fft_conv_cols(as_complex_matrix(&rhs_cols))
+                    .unwrap()),
+                Tol::absolute(1e-10)
+            ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_corr_cols(rhs_cols.clone().into_complex())
+            .unwrap()
+            .approx_eq(
+                &(lhs_complex
+                    .clone()
+                    .fft_corr_cols(as_complex_matrix(&rhs_cols))
+                    .unwrap()),
+                Tol::absolute(1e-10)
+            ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_conv_rows(rhs_rows.clone().into_complex())
+            .unwrap()
+            .approx_eq(
+                &(lhs_complex
+                    .clone()
+                    .fft_conv_rows(as_complex_matrix(&rhs_rows))
+                    .unwrap()),
+                Tol::absolute(1e-10)
+            ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_corr_rows(rhs_rows.clone().into_complex())
+            .unwrap()
+            .approx_eq(
+                &(lhs_complex
+                    .clone()
+                    .fft_corr_rows(as_complex_matrix(&rhs_rows))
+                    .unwrap()),
+                Tol::absolute(1e-10)
+            ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_conv(rhs_all.clone().into_complex())
+            .approx_eq(
+                &lhs_complex.clone().fft_conv(as_complex_matrix(&rhs_all)),
+                Tol::absolute(1e-10)
+            ));
+        assert!(lhs
+            .clone()
+            .into_complex()
+            .fft_corr(rhs_all.clone().into_complex())
+            .approx_eq(
+                &lhs_complex.fft_corr(as_complex_matrix(&rhs_all)),
+                Tol::absolute(1e-10)
+            ));
     }
 
     #[test]
-    fn f64_matrix_fft_convolution_variants_reject_incompatible_shapes() {
+    fn real_matrix_fft_convolution_variants_via_into_complex_reject_incompatible_shapes() {
         let values = Matrix::new(2, 3, vec![1.0; 6]).unwrap();
 
         assert!(values
-            .fft_conv_cols(&Matrix::new(2, 2, vec![1.0; 4]).unwrap())
+            .clone()
+            .into_complex()
+            .fft_conv_cols(Matrix::new(2, 2, vec![1.0; 4]).unwrap().into_complex())
             .is_err());
         assert!(values
-            .fft_corr_cols(&Matrix::new(2, 2, vec![1.0; 4]).unwrap())
+            .clone()
+            .into_complex()
+            .fft_corr_cols(Matrix::new(2, 2, vec![1.0; 4]).unwrap().into_complex())
             .is_err());
         assert!(values
-            .fft_conv_rows(&Matrix::new(1, 3, vec![1.0; 3]).unwrap())
+            .clone()
+            .into_complex()
+            .fft_conv_rows(Matrix::new(1, 3, vec![1.0; 3]).unwrap().into_complex())
             .is_err());
         assert!(values
-            .fft_corr_rows(&Matrix::new(1, 3, vec![1.0; 3]).unwrap())
+            .clone()
+            .into_complex()
+            .fft_corr_rows(Matrix::new(1, 3, vec![1.0; 3]).unwrap().into_complex())
             .is_err());
+    }
+
+    #[test]
+    fn complex32_fft_matches_complex64() {
+        // Lengths 6 and 5 exercise both the radix-2 and the Bluestein paths.
+        let values64 = Tensor::new(
+            shape![6, 5],
+            (0..30)
+                .map(|i| Complex64::new((i as f64 * 0.7).sin(), (i as f64 * 0.3).cos()))
+                .collect(),
+        )
+        .unwrap();
+        let values32 = values64.map_refs(|x| Complex32::new(x.re as f32, x.im as f32));
+        let to_64 = |t: Tensor<Complex32>| t.map_refs(|x| Complex64::new(x.re as f64, x.im as f64));
+
+        assert!(to_64(values32.clone().fft().unwrap())
+            .approx_eq(&values64.clone().fft().unwrap(), Tol::absolute(1e-4)));
+        assert!(to_64(values32.clone().ifft().unwrap())
+            .approx_eq(&values64.clone().ifft().unwrap(), Tol::absolute(1e-4)));
+        assert!(values32
+            .clone()
+            .fft()
+            .unwrap()
+            .ifft()
+            .unwrap()
+            .approx_eq(&values32, Tol::absolute(1e-5)));
+
+        let kernel64 = Tensor::new(
+            shape![2, 3],
+            vec![
+                Complex64::new(1.0, 0.5),
+                Complex64::new(-2.0, 0.0),
+                Complex64::new(0.25, -1.0),
+                Complex64::new(0.0, 3.0),
+                Complex64::new(1.5, 1.5),
+                Complex64::new(-0.5, 0.0),
+            ],
+        )
+        .unwrap();
+        let kernel32 = kernel64.map_refs(|x| Complex32::new(x.re as f32, x.im as f32));
+        assert!(
+            to_64(values32.clone().fft_conv(kernel32.clone()).unwrap()).approx_eq(
+                &values64.clone().fft_conv(kernel64.clone()).unwrap(),
+                Tol::absolute(1e-4)
+            )
+        );
+        assert!(to_64(values32.fft_corr(kernel32).unwrap())
+            .approx_eq(&values64.fft_corr(kernel64).unwrap(), Tol::absolute(1e-4)));
+    }
+
+    #[test]
+    fn f32_matrix_fft_via_into_complex_matches_f64() {
+        let values64 =
+            Matrix::new(3, 4, (0..12).map(|i| (i as f64 * 1.3).sin()).collect()).unwrap();
+        let values32 = values64.map_refs(|x| *x as f32);
+        let to_64 = |m: Matrix<Complex32>| m.map_refs(|x| Complex64::new(x.re as f64, x.im as f64));
+
+        assert!(to_64(values32.clone().into_complex().fft())
+            .approx_eq(&values64.clone().into_complex().fft(), Tol::absolute(1e-4)));
+        assert!(to_64(values32.into_complex().ifft_rows())
+            .approx_eq(&values64.into_complex().ifft_rows(), Tol::absolute(1e-4)));
     }
 }

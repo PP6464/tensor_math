@@ -1,58 +1,63 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
-use float_cmp::approx_eq;
-use num::complex::Complex64;
+use crate::definitions::traits::{real, Scalar};
+use num::{Float, Zero};
 /*
 --------------------------------------------
 * Helpers
 --------------------------------------------
 */
 
-/// B ← (I − 2uuᵀ) B, in place. `w` is scratch with len >= B.cols().
-unsafe fn reflect_left_f64(b: &mut MatrixSliceMut<'_, f64>, u: &[f64], w: &mut [f64]) {
-    let w = w.get_unchecked_mut(..b.cols());
-    b.as_immut().vec_mat_mul_unchecked_mt_into_slice(u, w); // w = uᵀB
-    w.iter_mut().for_each(|x| *x *= 2.0);
-    b.rank1_update_sub_unchecked_mt(u, w); // B −= u·w
-}
-
-/// B ← (I − 2uu*) B, in place. `uc` and `w` are reusable scratch.
-unsafe fn reflect_left_c64(
-    b: &mut MatrixSliceMut<'_, Complex64>,
-    u: &[Complex64],
-    uc: &mut Vec<Complex64>,
-    w: &mut [Complex64],
+/// B ← (I − 2uu*) B, in place. `w` is scratch with len >= B.cols(), and `uc` is reusable
+/// scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
+unsafe fn reflect_left<T: Scalar>(
+    b: &mut MatrixSliceMut<'_, T>,
+    u: &[T],
+    uc: &mut Vec<T>,
+    w: &mut [T],
 ) {
-    uc.clear();
-    uc.extend(u.iter().map(|x| x.conj()));
     let w = w.get_unchecked_mut(..b.cols());
-    b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uc, w); // w = u*B
-    w.iter_mut().for_each(|x| *x *= 2.0);
+    if T::IS_REAL {
+        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(u, w); // w = uᵀB
+    } else {
+        uc.clear();
+        uc.extend(u.iter().map(|x| x.conj()));
+        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uc, w); // w = u*B
+    }
+    let two = real::<T::Real>(2.0);
+    w.iter_mut().for_each(|x| *x *= two);
     b.rank1_update_sub_unchecked_mt(u, w); // B −= u·w  (no conj)
 }
 
-/// B ← B (I − 2uuᵀ), in place. `y` is scratch with len >= B.rows().
-unsafe fn reflect_right_f64(b: &mut MatrixSliceMut<'_, f64>, u: &[f64], y: &mut [f64]) {
-    let y = &mut y[..b.rows()];
-    b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = B u
-    y.iter_mut().for_each(|x| *x *= 2.0);
-    b.rank1_update_sub_unchecked_mt(y, u); // B −= y·uᵀ
-}
-
-/// B ← B (I − 2uu*), in place. `uc` and `y` are reusable scratch.
-unsafe fn reflect_right_c64(
-    b: &mut MatrixSliceMut<'_, Complex64>,
-    u: &[Complex64],
-    uc: &mut Vec<Complex64>,
-    y: &mut [Complex64],
+/// B ← B (I − 2uu*), in place. `y` is scratch with len >= B.rows(), and `uc` is reusable
+/// scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
+unsafe fn reflect_right<T: Scalar>(
+    b: &mut MatrixSliceMut<'_, T>,
+    u: &[T],
+    uc: &mut Vec<T>,
+    y: &mut [T],
 ) {
     let y = &mut y[..b.rows()];
     b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = B u   (no conj)
-    y.iter_mut().for_each(|x| *x *= 2.0);
-    uc.clear();
-    uc.extend(u.iter().map(|x| x.conj()));
-    b.rank1_update_sub_unchecked_mt(y, uc); // B −= y·u*
+    let two = real::<T::Real>(2.0);
+    y.iter_mut().for_each(|x| *x *= two);
+    if T::IS_REAL {
+        b.rank1_update_sub_unchecked_mt(y, u); // B −= y·uᵀ
+    } else {
+        uc.clear();
+        uc.extend(u.iter().map(|x| x.conj()));
+        b.rank1_update_sub_unchecked_mt(y, uc); // B −= y·u*
+    }
+}
+
+/// The capacity of the scratch buffer for conj(u): it is never used for real values.
+fn conj_scratch_capacity<T: Scalar>(len: usize) -> usize {
+    if T::IS_REAL {
+        0
+    } else {
+        len
+    }
 }
 
 /*
@@ -79,7 +84,7 @@ pub struct HessenbergReflectors<T> {
     rows: usize,
 }
 
-impl HessenbergReflectors<f64> {
+impl<T: Scalar> HessenbergReflectors<T> {
     /// Accumulate the reflectors into a matrix Q
     ///
     /// # Examples
@@ -90,29 +95,7 @@ impl HessenbergReflectors<f64> {
     /// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (3, 3));
     /// ```
-    pub fn accumulate_q(&self) -> Matrix<f64> {
-        let n = self.rows;
-        let mut w = vec![0.0; n];
-        let mut q = Matrix::identity(self.rows);
-
-        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-        unsafe {
-            for (k, u) in self.vectors.iter().enumerate().rev() {
-                if u.rows == 0 {
-                    continue;
-                } // skip no-op steps
-                let mut blk = q.slice_unchecked_mut(k + 1..n, k + 1..n);
-                reflect_left_f64(&mut blk, &u.elements, &mut w);
-            }
-        }
-        q
-    }
-}
-
-impl HessenbergReflectors<Complex64> {
-    /// Accumulate the reflectors into a matrix Q
     ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -122,11 +105,11 @@ impl HessenbergReflectors<Complex64> {
     /// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
-    pub fn accumulate_q(&self) -> Matrix<Complex64> {
+    pub fn accumulate_q(&self) -> Matrix<T> {
         let n = self.rows;
         let mut q = Matrix::identity(n);
-        let mut w = vec![Complex64::ZERO; n];
-        let mut uc = Vec::with_capacity(n);
+        let mut w = vec![T::zero(); n];
+        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(n));
 
         // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
         unsafe {
@@ -135,7 +118,7 @@ impl HessenbergReflectors<Complex64> {
                     continue;
                 } // skip no-op steps
                 let mut blk = q.slice_unchecked_mut(k + 1..n, k + 1..n);
-                reflect_left_c64(&mut blk, &u.elements, &mut uc, &mut w);
+                reflect_left(&mut blk, &u.elements, &mut uc, &mut w);
             }
         }
         q
@@ -148,7 +131,7 @@ impl HessenbergReflectors<Complex64> {
 --------------------------------------------
 */
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
     /// Computes the upper Hessenberg form for square matrices.
     /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
     /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
@@ -163,138 +146,7 @@ impl Matrix<f64> {
     /// assert_eq!((h.rows(), h.cols()), (3, 3));
     /// assert_eq!((q.rows(), q.cols()), (3, 3));
     /// ```
-    pub fn upper_hessenberg(self) -> Result<(Matrix<f64>, Matrix<f64>), TensorErrors> {
-        let (h, reflectors) = self.upper_hessenberg_h()?;
-        Ok((h, reflectors.accumulate_q()))
-    }
-
-    /// Computes the upper Hessenberg form for square matrices.
-    /// Returns (H, reflectors) where H is the Hessenberg form and reflectors is something
-    /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
-    /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
-    /// This fails if the matrix is not square.
     ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (h, reflectors) = matrix.upper_hessenberg_h().unwrap();
-    /// assert_eq!((h.rows(), h.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
-    /// ```
-    pub fn upper_hessenberg_h(
-        self,
-    ) -> Result<(Matrix<f64>, HessenbergReflectors<f64>), TensorErrors> {
-        let ord = self.square_order()?;
-
-        // All 0x0, 1x1 and 2x2 matrices are trivially upper Hessenberg
-        if ord < 3 {
-            return Ok((
-                self.clone(),
-                HessenbergReflectors {
-                    vectors: Vec::new(),
-                    rows: ord,
-                },
-            ));
-        }
-
-        let (mut h, mut vectors) = (self, Vec::with_capacity(ord - 2));
-        let mut w = vec![0.0; ord];
-        let mut y = vec![0.0; ord];
-
-        for i in 0..ord - 2 {
-            let s = i + 1;
-            let mut u: Vec<f64> = (s..ord).map(|r| h[(r, i)]).collect();
-            let norm = u.iter().map(|x| x * x).sum::<f64>().sqrt();
-            let alpha = -(if u[0] == 0.0 { 1.0 } else { u[0].signum() }) * norm;
-            u[0] -= alpha;
-            let vnorm = u.iter().map(|x| x * x).sum::<f64>().sqrt();
-            if approx_eq!(f64, vnorm, 0.0) {
-                vectors.push(Matrix::from_shape(0, 0));
-                continue;
-            }
-            u.iter_mut().for_each(|x| *x /= vnorm);
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                // right: H[:, s..] ← H[:, s..] (I − 2uuᵀ)
-                let mut right = h.slice_unchecked_mut(0..ord, s..ord);
-                reflect_right_f64(&mut right, &u, &mut y);
-            }
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                // left: H[s.., s..] ← (I − 2uuᵀ) H[s.., s..]
-                let mut left = h.slice_unchecked_mut(s..ord, s..ord);
-                reflect_left_f64(&mut left, &u, &mut w);
-            }
-            h[(s, i)] = alpha; // column i is known exactly
-            for r in s + 1..ord {
-                h[(r, i)] = 0.0;
-            }
-
-            vectors.push(Matrix {
-                rows: ord - s,
-                cols: 1,
-                elements: u,
-            });
-        }
-        Ok((h, HessenbergReflectors { vectors, rows: ord }))
-    }
-
-    /// Computes the lower Hessenberg form for square matrices.
-    /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
-    /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
-    /// This fails if the matrix is not square.
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (h, q) = matrix.lower_hessenberg().unwrap();
-    /// assert_eq!((h.rows(), q.cols()), (2, 2));
-    /// ```
-    pub fn lower_hessenberg(self) -> Result<(Matrix<f64>, Matrix<f64>), TensorErrors> {
-        // Note that Q_l = Q_u and H_l = (H_u) ^ T
-        let (h_u, q) = self.transpose_mt().upper_hessenberg()?;
-        Ok((h_u.transpose_mt(), q))
-    }
-
-    /// Computes the lower Hessenberg form for square matrices.
-    /// Returns (H, reflectors) where H is the Hessenberg form and reflectors is something
-    /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
-    /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
-    /// This fails if the matrix is not square.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (h, reflectors) = matrix.lower_hessenberg_h().unwrap();
-    /// assert_eq!((h.rows(), h.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
-    /// ```
-    pub fn lower_hessenberg_h(
-        self,
-    ) -> Result<(Matrix<f64>, HessenbergReflectors<f64>), TensorErrors> {
-        // Note that Q_l = Q_u so reflectors are the same and H_l = (H_u) ^ T
-        let (h_u, reflectors) = self.transpose_mt().upper_hessenberg_h()?;
-        Ok((h_u.transpose_mt(), reflectors))
-    }
-}
-
-impl Matrix<Complex64> {
-    /// Computes the upper Hessenberg form for square matrices.
-    /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
-    /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
-    /// This fails if the matrix is not square.
-    ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -307,7 +159,7 @@ impl Matrix<Complex64> {
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((q.rows(), q.cols()), (2, 2));
     /// ```
-    pub fn upper_hessenberg(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
+    pub fn upper_hessenberg(self) -> Result<(Matrix<T>, Matrix<T>), TensorErrors> {
         let (h, reflectors) = self.upper_hessenberg_h()?;
         Ok((h, reflectors.accumulate_q()))
     }
@@ -319,6 +171,14 @@ impl Matrix<Complex64> {
     /// This fails if the matrix is not square.
     ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (h, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     ///
     /// ```
     /// use num::complex::Complex64;
@@ -330,9 +190,7 @@ impl Matrix<Complex64> {
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
-    pub fn upper_hessenberg_h(
-        self,
-    ) -> Result<(Matrix<Complex64>, HessenbergReflectors<Complex64>), TensorErrors> {
+    pub fn upper_hessenberg_h(self) -> Result<(Matrix<T>, HessenbergReflectors<T>), TensorErrors> {
         let ord = self.square_order()?;
 
         // All 0x0, 1x1 and 2x2 matrices are trivially upper Hessenberg
@@ -347,25 +205,31 @@ impl Matrix<Complex64> {
         }
 
         let (mut h, mut vectors) = (self, Vec::with_capacity(ord - 2));
-        let mut uc = Vec::with_capacity(ord);
-        let mut w = vec![Complex64::ZERO; ord];
-        let mut y = vec![Complex64::ZERO; ord];
+        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(ord));
+        let mut w = vec![T::zero(); ord];
+        let mut y = vec![T::zero(); ord];
 
         for i in 0..ord - 2 {
             let s = i + 1;
-            let mut u: Vec<Complex64> = (s..ord).map(|r| h[(r, i)]).collect();
-            let norm = u.iter().map(|x| x.norm_sqr()).sum::<f64>().sqrt();
+            let mut u: Vec<T> = (s..ord).map(|r| h[(r, i)]).collect();
+            let norm = u.iter().map(|x| x.norm_sqr()).sum::<T::Real>().sqrt();
             let x0 = u[0];
-            let phase = if x0 == Complex64::ZERO {
-                Complex64::ONE
+            // Choosing alpha opposite x0's phase (its sign for real values) makes x0 - alpha
+            // add magnitudes, avoiding cancellation when forming the reflector vector.
+            let phase = if x0 == T::zero() {
+                T::one()
+            } else if T::IS_REAL {
+                T::from_real(x0.re().signum())
             } else {
-                x0 / x0.norm()
+                x0 / x0.abs()
             };
             let alpha = -phase * norm;
             u[0] -= alpha;
-            let vnorm = u.iter().map(|x| x.norm_sqr()).sum::<f64>().sqrt();
-            if approx_eq!(f64, vnorm, 0.0) {
-                vectors.push(Matrix::from_shape(0, 0));
+            let vnorm = u.iter().map(|x| x.norm_sqr()).sum::<T::Real>().sqrt();
+            // As in LAPACK's `larfg`, the reflection is only skipped when the column is exactly 0.
+            // Any other column, however small, gives a unit vector `u` and so a stable reflection.
+            if vnorm == T::Real::zero() {
+                vectors.push(Matrix::zeros(0, 0)); // an empty no-op reflector
                 continue;
             }
             u.iter_mut().for_each(|x| *x /= vnorm);
@@ -376,19 +240,19 @@ impl Matrix<Complex64> {
             unsafe {
                 // right: H[:, s..] <- H[:, s..] (I - 2uu*)
                 let mut right = h.slice_unchecked_mut(0..ord, s..ord);
-                reflect_right_c64(&mut right, &u, &mut uc, &mut y);
+                reflect_right(&mut right, &u, &mut uc, &mut y);
             }
 
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe {
                 // left: H[s.., s..] <- (I - 2uu*) H[s.., s..]
                 let mut left = h.slice_unchecked_mut(s..ord, s..ord);
-                reflect_left_c64(&mut left, &u, &mut uc, &mut w);
+                reflect_left(&mut left, &u, &mut uc, &mut w);
             }
             // Restore the analytically known column exactly to avoid roundoff below the subdiagonal.
             h[(s, i)] = alpha; // column i is known exactly
             for r in s + 1..ord {
-                h[(r, i)] = Complex64::ZERO;
+                h[(r, i)] = T::zero();
             }
 
             vectors.push(Matrix {
@@ -407,6 +271,14 @@ impl Matrix<Complex64> {
     ///
     /// # Examples
     /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (h, q) = matrix.lower_hessenberg().unwrap();
+    /// assert_eq!((h.rows(), q.cols()), (2, 2));
+    /// ```
+    ///
+    /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -415,8 +287,8 @@ impl Matrix<Complex64> {
     /// let (h, q) = matrix.lower_hessenberg().unwrap();
     /// assert_eq!((h.rows(), q.cols()), (2, 2));
     /// ```
-    pub fn lower_hessenberg(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
-        // Note that Q_l = Q_u and H_l = (H_u) ^ *
+    pub fn lower_hessenberg(self) -> Result<(Matrix<T>, Matrix<T>), TensorErrors> {
+        // Note that Q_l = Q_u and H_l = (H_u) ^ * (just the transpose for real values)
         let (h_u, q) = self.conj_transpose_mt().upper_hessenberg()?;
         Ok((h_u.conj_transpose_mt(), q))
     }
@@ -428,6 +300,14 @@ impl Matrix<Complex64> {
     /// This fails if the matrix is not square.
     ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let (h, reflectors) = matrix.lower_hessenberg_h().unwrap();
+    /// assert_eq!((h.rows(), h.cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// ```
     ///
     /// ```
     /// use num::complex::Complex64;
@@ -439,10 +319,9 @@ impl Matrix<Complex64> {
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
-    pub fn lower_hessenberg_h(
-        self,
-    ) -> Result<(Matrix<Complex64>, HessenbergReflectors<Complex64>), TensorErrors> {
-        // Note that Q_l = Q_u so reflectors are the same and H_l = (H_u) ^ *
+    pub fn lower_hessenberg_h(self) -> Result<(Matrix<T>, HessenbergReflectors<T>), TensorErrors> {
+        // Note that Q_l = Q_u so reflectors are the same and H_l = (H_u) ^ * (just the transpose
+        // for real values)
         let (h_u, reflectors) = self.conj_transpose_mt().upper_hessenberg_h()?;
         Ok((h_u.conj_transpose_mt(), reflectors))
     }
@@ -450,8 +329,8 @@ impl Matrix<Complex64> {
 
 #[cfg(test)]
 mod hessenberg_tests {
-    use float_cmp::approx_eq;
     use num::complex::{Complex64, ComplexFloat};
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
 
@@ -459,22 +338,16 @@ mod hessenberg_tests {
         let (upper, upper_q) = input.clone().upper_hessenberg().unwrap();
         let (upper_from_reflectors, upper_reflectors) = input.clone().upper_hessenberg_h().unwrap();
         let upper_q_from_reflectors = upper_reflectors.accumulate_q();
-        assert!(approx_eq!(
-            Matrix<f64>,
-            upper.clone(),
-            upper_from_reflectors,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            upper_q.clone(),
-            upper_q_from_reflectors,
-            epsilon = 1e-10
-        ));
+        assert!(upper
+            .clone()
+            .approx_eq(&upper_from_reflectors, Tol::absolute(1e-10)));
+        assert!(upper_q
+            .clone()
+            .approx_eq(&upper_q_from_reflectors, Tol::absolute(1e-10)));
         for row in 0..upper.rows() {
             for col in 0..upper.cols() {
                 if row > col + 1 {
-                    assert!(approx_eq!(f64, upper[(row, col)], 0.0, epsilon = 1e-10));
+                    assert!((upper[(row, col)]).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
@@ -482,22 +355,16 @@ mod hessenberg_tests {
         let (lower, lower_q) = input.clone().lower_hessenberg().unwrap();
         let (lower_from_reflectors, lower_reflectors) = input.clone().lower_hessenberg_h().unwrap();
         let lower_q_from_reflectors = lower_reflectors.accumulate_q();
-        assert!(approx_eq!(
-            Matrix<f64>,
-            lower.clone(),
-            lower_from_reflectors,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            lower_q.clone(),
-            lower_q_from_reflectors,
-            epsilon = 1e-10
-        ));
+        assert!(lower
+            .clone()
+            .approx_eq(&lower_from_reflectors, Tol::absolute(1e-10)));
+        assert!(lower_q
+            .clone()
+            .approx_eq(&lower_q_from_reflectors, Tol::absolute(1e-10)));
         for row in 0..lower.rows() {
             for col in 0..lower.cols() {
                 if col > row + 1 {
-                    assert!(approx_eq!(f64, lower[(row, col)], 0.0, epsilon = 1e-10));
+                    assert!((lower[(row, col)]).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
@@ -510,12 +377,7 @@ mod hessenberg_tests {
                     .unwrap()
                     .mat_mul(q.transpose())
                     .unwrap();
-                assert!(approx_eq!(
-                    Matrix<f64>,
-                    reconstructed,
-                    input.clone(),
-                    epsilon = 1e-10
-                ));
+                assert!(reconstructed.approx_eq(&input.clone(), Tol::absolute(1e-10)));
             }
         }
     }
@@ -524,27 +386,16 @@ mod hessenberg_tests {
         let (upper, upper_q) = input.clone().upper_hessenberg().unwrap();
         let (upper_from_reflectors, upper_reflectors) = input.clone().upper_hessenberg_h().unwrap();
         let upper_q_from_reflectors = upper_reflectors.accumulate_q();
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            upper.clone(),
-            upper_from_reflectors,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            upper_q.clone(),
-            upper_q_from_reflectors,
-            epsilon = 1e-10
-        ));
+        assert!(upper
+            .clone()
+            .approx_eq(&upper_from_reflectors, Tol::absolute(1e-10)));
+        assert!(upper_q
+            .clone()
+            .approx_eq(&upper_q_from_reflectors, Tol::absolute(1e-10)));
         for row in 0..upper.rows() {
             for col in 0..upper.cols() {
                 if row > col + 1 {
-                    assert!(approx_eq!(
-                        f64,
-                        upper[(row, col)].abs(),
-                        0.0,
-                        epsilon = 1e-10
-                    ));
+                    assert!((upper[(row, col)].abs()).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
@@ -552,27 +403,16 @@ mod hessenberg_tests {
         let (lower, lower_q) = input.clone().lower_hessenberg().unwrap();
         let (lower_from_reflectors, lower_reflectors) = input.clone().lower_hessenberg_h().unwrap();
         let lower_q_from_reflectors = lower_reflectors.accumulate_q();
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lower.clone(),
-            lower_from_reflectors,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            lower_q.clone(),
-            lower_q_from_reflectors,
-            epsilon = 1e-10
-        ));
+        assert!(lower
+            .clone()
+            .approx_eq(&lower_from_reflectors, Tol::absolute(1e-10)));
+        assert!(lower_q
+            .clone()
+            .approx_eq(&lower_q_from_reflectors, Tol::absolute(1e-10)));
         for row in 0..lower.rows() {
             for col in 0..lower.cols() {
                 if col > row + 1 {
-                    assert!(approx_eq!(
-                        f64,
-                        lower[(row, col)].abs(),
-                        0.0,
-                        epsilon = 1e-10
-                    ));
+                    assert!((lower[(row, col)].abs()).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
@@ -585,12 +425,7 @@ mod hessenberg_tests {
                     .unwrap()
                     .mat_mul(q.conj_transpose())
                     .unwrap();
-                assert!(approx_eq!(
-                    Matrix<Complex64>,
-                    reconstructed,
-                    input.clone(),
-                    epsilon = 1e-10
-                ));
+                assert!(reconstructed.approx_eq(&input.clone(), Tol::absolute(1e-10)));
             }
         }
     }
@@ -646,22 +481,15 @@ mod hessenberg_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            h1.clone(),
-            h1_ans,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            h1,
-            q1.clone()
+        assert!(h1.clone().approx_eq(&h1_ans, Tol::absolute(1e-10)));
+        assert!(h1.approx_eq(
+            &(q1.clone()
                 .conj_transpose()
                 .mat_mul_mt(m1.clone())
                 .unwrap()
                 .mat_mul_mt(q1.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
 
         let m2 = Matrix::<f64>::new(
@@ -699,17 +527,15 @@ mod hessenberg_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(Matrix<f64>, h2.clone(), h2_ans, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            h2,
-            q2.clone()
+        assert!(h2.clone().approx_eq(&h2_ans, Tol::absolute(1e-10)));
+        assert!(h2.approx_eq(
+            &(q2.clone()
                 .transpose()
                 .mat_mul_mt(m2.clone())
                 .unwrap()
                 .mat_mul_mt(q2.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
     }
 
@@ -773,22 +599,15 @@ mod hessenberg_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            h1.clone(),
-            h1_ans,
-            epsilon = 1e-10
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            h1,
-            q1.clone()
+        assert!(h1.clone().approx_eq(&h1_ans, Tol::absolute(1e-10)));
+        assert!(h1.approx_eq(
+            &(q1.clone()
                 .conj_transpose()
                 .mat_mul_mt(m1.clone())
                 .unwrap()
                 .mat_mul_mt(q1.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
 
         let m2 = Matrix::<f64>::new(
@@ -826,17 +645,15 @@ mod hessenberg_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(Matrix<f64>, h2.clone(), h2_ans, epsilon = 1e-10));
-        assert!(approx_eq!(
-            Matrix<f64>,
-            h2,
-            q2.clone()
+        assert!(h2.clone().approx_eq(&h2_ans, Tol::absolute(1e-10)));
+        assert!(h2.approx_eq(
+            &(q2.clone()
                 .transpose()
                 .mat_mul_mt(m2.clone())
                 .unwrap()
                 .mat_mul_mt(q2.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
     }
 
@@ -960,53 +777,39 @@ mod hessenberg_tests {
         for i in 0..h1.rows() {
             for j in 0..h1.cols() {
                 if i > j + 1 {
-                    assert!(approx_eq!(f64, h1[&[i, j]], 0.0, epsilon = 1e-10));
+                    assert!((h1[&[i, j]]).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
-        assert!(approx_eq!(
-            Matrix<f64>,
-            h1,
-            q1.clone()
+        assert!(h1.approx_eq(
+            &(q1.clone()
                 .transpose()
                 .mat_mul_mt(m1.clone())
                 .unwrap()
                 .mat_mul_mt(q1.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
-        assert!(!approx_eq!(
-            Matrix<f64>,
-            q1.clone(),
-            Matrix::eye(5),
-            epsilon = 1e-10
-        ));
+        assert!(!q1.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
 
         let (h1, q1) = m1.clone().transpose_mt().lower_hessenberg().unwrap();
         for i in 0..h1.rows() {
             for j in 0..h1.cols() {
                 if j > i + 1 {
-                    assert!(approx_eq!(f64, h1[&[i, j]], 0.0, epsilon = 1e-10));
+                    assert!((h1[&[i, j]]).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
-        assert!(approx_eq!(
-            Matrix<f64>,
-            h1,
-            q1.clone()
+        assert!(h1.approx_eq(
+            &(q1.clone()
                 .transpose()
                 .mat_mul_mt(m1.clone().clone().transpose_mt())
                 .unwrap()
                 .mat_mul_mt(q1.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
-        assert!(!approx_eq!(
-            Matrix<f64>,
-            q1.clone(),
-            Matrix::eye(5),
-            epsilon = 1e-10
-        ));
+        assert!(!q1.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
 
         let m2: Matrix<Complex64> = Matrix::<Complex64>::new(
             5,
@@ -1044,53 +847,39 @@ mod hessenberg_tests {
         for i in 0..h2.rows() {
             for j in 0..h2.cols() {
                 if i > j + 1 {
-                    assert!(approx_eq!(f64, h2[&[i, j]].abs(), 0.0, epsilon = 1e-10));
+                    assert!((h2[&[i, j]].abs()).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            h2,
-            q2.clone()
+        assert!(h2.approx_eq(
+            &(q2.clone()
                 .conj_transpose()
                 .mat_mul_mt(m2.clone())
                 .unwrap()
                 .mat_mul_mt(q2.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
-        assert!(!approx_eq!(
-            Matrix<Complex64>,
-            q2.clone(),
-            Matrix::eye(5),
-            epsilon = 1e-10
-        ));
+        assert!(!q2.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
 
         let (h2, q2) = m2.clone().conj_transpose_mt().upper_hessenberg().unwrap();
         for i in 0..h2.rows() {
             for j in 0..h2.cols() {
                 if i > j + 1 {
-                    assert!(approx_eq!(f64, h2[&[i, j]].abs(), 0.0, epsilon = 1e-10));
+                    assert!((h2[&[i, j]].abs()).approx_eq(&0.0, Tol::absolute(1e-10)));
                 }
             }
         }
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            h2,
-            q2.clone()
+        assert!(h2.approx_eq(
+            &(q2.clone()
                 .conj_transpose()
                 .mat_mul_mt(m2.clone().conj_transpose_mt())
                 .unwrap()
                 .mat_mul_mt(q2.clone())
-                .unwrap(),
-            epsilon = 1e-10
+                .unwrap()),
+            Tol::absolute(1e-10)
         ));
-        assert!(!approx_eq!(
-            Matrix<Complex64>,
-            q2.clone(),
-            Matrix::eye(5),
-            epsilon = 1e-10
-        ));
+        assert!(!q2.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -1151,6 +940,85 @@ mod hessenberg_tests {
             .unwrap(),
         ] {
             assert_complex_hessenberg_surfaces(complex);
+        }
+    }
+
+    #[test]
+    fn f32_and_complex32_hessenberg_reconstructs() {
+        use num::complex::Complex32;
+
+        let tol = Tol::absolute(1e-4);
+        let a = Matrix::<f32>::new(
+            4,
+            4,
+            vec![
+                4.0, 1.0, -2.0, 2.0, 1.0, 2.0, 0.0, 1.0, -2.0, 0.0, 3.0, -2.0, 2.0, 1.0, -2.0, -1.0,
+            ],
+        )
+        .unwrap();
+        let (h, q) = a.clone().upper_hessenberg().unwrap();
+        assert!(q
+            .clone()
+            .mat_mul(h.clone())
+            .unwrap()
+            .mat_mul(q.transpose())
+            .unwrap()
+            .approx_eq(&a, tol));
+        for r in 2..4 {
+            for c in 0..r - 1 {
+                assert!(h[(r, c)].approx_eq(&0.0, tol));
+            }
+        }
+
+        let c = Complex32::new;
+        let ac = Matrix::new(
+            3,
+            3,
+            vec![
+                c(1.0, 1.0),
+                c(2.0, 0.0),
+                c(0.0, -1.0),
+                c(3.0, 2.0),
+                c(-1.0, 0.0),
+                c(1.0, 1.0),
+                c(0.5, -2.0),
+                c(2.0, 2.0),
+                c(1.0, 0.0),
+            ],
+        )
+        .unwrap();
+        let (h, q) = ac.clone().upper_hessenberg().unwrap();
+        assert!(q
+            .clone()
+            .mat_mul(h.clone())
+            .unwrap()
+            .mat_mul(q.conj_transpose())
+            .unwrap()
+            .approx_eq(&ac, tol));
+        assert!(h[(2, 0)].approx_eq(&Complex32::ZERO, tol));
+    }
+
+    #[test]
+    fn hessenberg_does_not_depend_on_scale() {
+        let a = Matrix::<f64>::new(
+            4,
+            4,
+            vec![
+                4.0, 1.0, -2.0, 2.0, 1.0, 2.0, 0.0, 1.0, -2.0, 0.0, 3.0, -2.0, 2.0, 1.0, -2.0, -1.0,
+            ],
+        )
+        .unwrap();
+        for scale in [1e-30, 1e30] {
+            let scaled = a.clone() * scale;
+            let (h, q) = scaled.clone().upper_hessenberg().unwrap();
+            assert!(q
+                .clone()
+                .mat_mul(h.clone())
+                .unwrap()
+                .mat_mul(q.transpose())
+                .unwrap()
+                .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
+            assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));
         }
     }
 }

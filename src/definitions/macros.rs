@@ -56,7 +56,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -88,7 +88,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -121,7 +121,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -151,7 +151,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -211,7 +211,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -242,7 +242,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -272,7 +272,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -302,7 +302,7 @@ macro_rules! impl_bin_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -372,7 +372,7 @@ macro_rules! impl_assign_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",
@@ -390,7 +390,7 @@ macro_rules! impl_assign_op {
                     self.shape(),
                     rhs.shape(),
                     "{}",
-                    TensorErrors::IncompatibleShapes {
+                    TensorErrors::<f64>::IncompatibleShapes {
                         shape_1: self.shape(),
                         shape_2: rhs.shape(),
                         op: "elementwise_op",

@@ -15,6 +15,7 @@ fn bench_f64_schur_decompose(c: &mut Criterion) {
             bench.iter(|| {
                 let decomposition = matrix
                     .clone()
+                    .into_complex()
                     .schur_decompose()
                     .expect("Schur decomposition must succeed");
                 black_box(decomposition);

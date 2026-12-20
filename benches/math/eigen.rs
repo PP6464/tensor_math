@@ -7,7 +7,7 @@ use tensor_math::definitions::matrix::Matrix;
 fn bench_eigendecompose(c: &mut Criterion) {
     let mut group = c.benchmark_group("eigen");
     for ord in [25, 50, 100] {
-        let mat = Matrix::rand(ord, ord).into_complex();
+        let mat = Matrix::<f64>::rand(ord, ord).into_complex();
         group.throughput(Throughput::Elements((ord * ord) as u64));
         let label = format!("{ord}x{ord}");
         group.bench_with_input(BenchmarkId::new("decompose", &label), &label, |bench, _| {
@@ -23,7 +23,7 @@ fn bench_eigendecompose(c: &mut Criterion) {
 fn bench_eigenvalues(c: &mut Criterion) {
     let mut group = c.benchmark_group("eigen");
     for ord in [25, 50, 100] {
-        let mat = Matrix::rand(ord, ord).into_complex();
+        let mat = Matrix::<f64>::rand(ord, ord).into_complex();
         group.throughput(Throughput::Elements((ord * ord) as u64));
         let label = format!("{ord}x{ord}");
         group.bench_with_input(BenchmarkId::new("values", &label), &label, |bench, _| {

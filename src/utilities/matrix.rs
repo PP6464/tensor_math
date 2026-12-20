@@ -2,7 +2,8 @@ use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
-use num::{One, ToPrimitive, Zero};
+use crate::definitions::traits::Scalar;
+use num::{NumCast, One, Zero};
 use rand::distr::{Distribution, StandardUniform};
 use rand::RngExt;
 use rayon::iter::{
@@ -12,7 +13,7 @@ use rayon::iter::{
 use rayon::slice::ParallelSliceMut;
 use std::cmp::min;
 use std::mem::MaybeUninit;
-use std::ops::{Add, Div, Range};
+use std::ops::{Add, Range};
 
 fn validate_slice_ranges(
     rows: usize,
@@ -1342,13 +1343,11 @@ pub fn pool_max_mat<T: PartialOrd + Clone>(m: MatrixSlice<T>) -> Option<T> {
 /// let matrix = Matrix::new(1, 2, vec![2.0, 4.0]).unwrap();
 /// assert_eq!(pool_avg_mat(matrix.slice(0..1, 0..2).unwrap()), Some(3.0));
 /// ```
-pub fn pool_avg_mat<T: Add<Output = T> + Div<f64, Output = T> + Clone>(
-    m: MatrixSlice<T>,
-) -> Option<T> {
-    let count = m.shape().element_count().to_f64();
+pub fn pool_avg_mat<T: Scalar>(m: MatrixSlice<T>) -> Option<T> {
+    let count = <T::Real as NumCast>::from(m.shape().element_count());
     let sum = pool_sum_mat(m);
     match (sum, count) {
-        (Some(s), Some(c)) => Some(s / c),
+        (Some(s), Some(c)) => Some(s / T::from_real(c)),
         _ => None,
     }
 }

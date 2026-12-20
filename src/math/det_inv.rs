@@ -1,17 +1,16 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
-use float_cmp::approx_eq;
-use num::complex::Complex64;
+use crate::definitions::traits::{real, Scalar};
 use num::{One, Zero};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
 /*
 --------------------------------------------
-* Real-valued determinant and inverse
+* Determinant and inverse
 --------------------------------------------
 */
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
     /// Computes the determinant of the matrix.
     /// This fails if the matrix is not square.
     ///
@@ -22,19 +21,27 @@ impl Matrix<f64> {
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// assert_eq!(matrix.det().unwrap(), -2.0);
     /// ```
-    pub fn det(self) -> Result<f64, TensorErrors> {
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(1, 1, vec![Complex64::new(2.0, 1.0)]).unwrap();
+    /// assert_eq!(matrix.det().unwrap(), Complex64::new(2.0, 1.0));
+    /// ```
+    pub fn det(self) -> Result<T, TensorErrors> {
         let ord = self.square_order()?;
         if ord == 0 {
-            return Ok(1.0);
+            return Ok(T::one());
         }
         let (ref_form, det_scale, _) = self.tracked_row_echelon();
-        let mut res = 1f64;
+        let mut res = T::one();
 
         for i in 0..ord {
             res *= ref_form[(i, i)];
         }
 
-        Ok(res * det_scale as f64)
+        Ok(res * T::from_real(real::<T::Real>(det_scale)))
     }
 
     /// Computes the inverse of a matrix.
@@ -45,76 +52,14 @@ impl Matrix<f64> {
     /// use tensor_math::definitions::matrix::Matrix;
     /// use tensor_math::definitions::errors::TensorErrors;
     ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    /// let matrix = Matrix::<f64>::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// let inverse = matrix.inv().unwrap();
     /// assert!((inverse[(0, 0)] + 2.0).abs() < 1e-12);
     /// assert!((inverse[(1, 0)] - 1.5).abs() < 1e-12);
     /// let singular = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
     /// assert!(matches!(singular.inv(), Err(TensorErrors::DeterminantZero)));
     /// ```
-    pub fn inv(self) -> Result<Matrix<f64>, TensorErrors> {
-        let ord = self.square_order()?;
-        if ord == 0 {
-            return Ok(self.clone());
-        }
-
-        let a_i_rref =
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe { self.concat_along_rows_unchecked(Matrix::identity(ord)) }.reduced_row_echelon();
-        let left =
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe { a_i_rref.slice_unchecked(0..ord, 0..ord) };
-        let right =
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe { a_i_rref.slice_unchecked(0..ord, ord..2 * ord) };
-
-        if !approx_eq!(Matrix<f64>, left.clone_into_matrix(), Matrix::identity(ord)) {
-            return Err(TensorErrors::DeterminantZero);
-        }
-
-        Ok(right.clone_into_matrix())
-    }
-}
-
-/*
---------------------------------------------
-* Complex-valued determinant and inverse
---------------------------------------------
-*/
-
-impl Matrix<Complex64> {
-    /// Computes the determinant of a matrix.
-    /// This fails if the matrix is not square.
     ///
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(1, 1, vec![Complex64::new(2.0, 1.0)]).unwrap();
-    /// assert_eq!(matrix.det().unwrap(), Complex64::new(2.0, 1.0));
-    /// ```
-    pub fn det(self) -> Result<Complex64, TensorErrors> {
-        let ord = self.square_order()?;
-        if ord == 0 {
-            return Ok(Complex64::ONE);
-        }
-
-        let (ref_form, det_scale, _) = self.tracked_row_echelon();
-        let mut res = Complex64::ONE;
-
-        for i in 0..ord {
-            res *= ref_form[(i, i)];
-        }
-
-        Ok(res * Complex64::new(det_scale as f64, 0.0))
-    }
-
-    /// Computes the inverse of a matrix.
-    /// This fails if the matrix is not square or if the determinant is 0.
-    ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -122,26 +67,29 @@ impl Matrix<Complex64> {
     /// let matrix = Matrix::new(1, 1, vec![Complex64::new(2.0, 0.0)]).unwrap();
     /// assert_eq!(matrix.inv().unwrap()[(0, 0)], Complex64::new(0.5, 0.0));
     /// ```
-    pub fn inv(self) -> Result<Matrix<Complex64>, TensorErrors> {
+    pub fn inv(self) -> Result<Matrix<T>, TensorErrors> {
         let ord = self.square_order()?;
         if ord == 0 {
             return Ok(self.clone());
         }
 
-        let a_i_rref =
+        // Pivots are judged against the size of `A` alone, not of `[A | I]`.
+        let (tol, scale) = self.rank_tolerance();
+        let (a_i_rref, pivots) =
 
-            // SAFETY: The preceding checks establish equal ranks and matching dimensions outside the concatenation axis.
-            unsafe { self.concat_along_rows_unchecked(Matrix::identity(ord)) }.reduced_row_echelon();
-        let left = a_i_rref.slice(0..ord, 0..ord)?;
-        let right = a_i_rref.slice(0..ord, ord..2 * ord)?;
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { self.concat_along_rows_unchecked(Matrix::identity(ord)) }
+                .tracked_reduced_row_echelon_with_tolerance(tol, scale);
 
-        if !approx_eq!(
-            Matrix<Complex64>,
-            left.clone_into_matrix(),
-            Matrix::identity(ord)
-        ) {
+        // A is invertible exactly when every column of A has a pivot, in which case the left half
+        // has been reduced to I.
+        if pivots.len() < ord || pivots.iter().any(|&(_, col)| col >= ord) {
             return Err(TensorErrors::DeterminantZero);
         }
+
+        let right =
+            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+            unsafe { a_i_rref.slice_unchecked(0..ord, ord..2 * ord) };
 
         Ok(right.clone_into_matrix())
     }
@@ -155,7 +103,7 @@ impl Matrix<Complex64> {
 
 /// Calculates the determinant for a matrix of values of type `T`.
 /// This uses a slower method which is O(n!) for an n x n matrix but may be
-/// useful for matrices of types that aren't f64 or Complex64.
+/// useful for matrices of types that aren't [`Scalar`]s (e.g. integers).
 /// This fails if the matrix is not square.
 ///
 /// # Examples
@@ -359,9 +307,9 @@ where
 
 #[cfg(test)]
 mod det_inv_tests {
-    use float_cmp::approx_eq;
     use num::complex::Complex64;
     use num::FromPrimitive;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::traits::IntoMatrix;
@@ -400,11 +348,7 @@ mod det_inv_tests {
         assert_eq!(det_slow(&m2).unwrap(), 1);
         assert_eq!(det_slow(&m1).unwrap(), 123);
         assert_eq!(det_slow(&m3).unwrap(), 0.0);
-        assert!(approx_eq!(
-            f64,
-            m1.clone().map(|x| x as f64).det().unwrap(),
-            123.0
-        ));
+        assert!((m1.clone().map(|x| x as f64).det().unwrap()).approx_eq(&123.0, Tol::default()));
         assert_eq!(m3.clone().det().unwrap(), 0.0);
         assert_eq!(m3.into_complex().det().unwrap(), 0.0.into());
     }
@@ -456,18 +400,15 @@ mod det_inv_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<f64>,
-            inverse.clone(),
-            ans.clone(),
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(Matrix<f64>, fast_inverse, ans, epsilon = 1e-15));
+        assert!(inverse
+            .clone()
+            .approx_eq(&ans.clone(), Tol::absolute(1e-15)));
+        assert!(fast_inverse.approx_eq(&ans, Tol::absolute(1e-15)));
         assert!(m1
             .mat_mul(inverse.clone())
             .unwrap()
             .enumerated_iter()
-            .all(|(i, x)| { approx_eq!(f64, *x, Matrix::eye(3)[i], epsilon = 1e-15) }));
+            .all(|(i, x)| { (*x).approx_eq(&Matrix::eye(3)[i], Tol::absolute(1e-15)) }));
 
         let m2 = Matrix::new(
             2,
@@ -501,25 +442,17 @@ mod det_inv_tests {
         )
         .unwrap();
 
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            slow_res.clone(),
-            ans.clone(),
-            epsilon = 1e-15
-        ));
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            fast_res,
-            ans,
-            epsilon = 1e-15
-        ));
+        assert!(slow_res
+            .clone()
+            .approx_eq(&ans.clone(), Tol::absolute(1e-15)));
+        assert!(fast_res.approx_eq(&ans, Tol::absolute(1e-15)));
         assert!(m2
             .mat_mul(slow_res.clone())
             .unwrap()
             .enumerated_iter()
             .all(|(i, x)| {
-                approx_eq!(f64, x.re, Matrix::eye(3)[i], epsilon = 1e-15);
-                approx_eq!(f64, x.im, 0.0, epsilon = 1e-15)
+                x.re.approx_eq(&Matrix::eye(3)[i], Tol::absolute(1e-15));
+                x.im.approx_eq(&0.0, Tol::absolute(1e-15))
             }));
     }
 
@@ -563,5 +496,71 @@ mod det_inv_tests {
         assert_eq!(m_complex.clone().det().unwrap(), Complex64::new(1.0, 0.0));
         assert_eq!(m_complex.clone().inv().unwrap().rows(), 0);
         assert_eq!(inv_slow(&m_complex).unwrap().rows(), 0);
+    }
+
+    #[test]
+    fn det_and_inv_f32_and_complex32() {
+        use num::complex::Complex32;
+
+        let tol = Tol::absolute(1e-4);
+        let m =
+            Matrix::<f32>::new(3, 3, vec![4.0, 1.0, 2.0, 1.0, 5.0, 3.0, 2.0, 3.0, 6.0]).unwrap();
+        assert!(m
+            .clone()
+            .det()
+            .unwrap()
+            .approx_eq(&det_slow(&m).unwrap(), tol));
+        assert!(m
+            .clone()
+            .inv()
+            .unwrap()
+            .mat_mul(m)
+            .unwrap()
+            .approx_eq(&Matrix::identity(3), tol));
+
+        let c = Complex32::new;
+        let mc = Matrix::new(
+            2,
+            2,
+            vec![c(1.0, 1.0), c(2.0, 0.0), c(0.0, -1.0), c(3.0, 2.0)],
+        )
+        .unwrap();
+        // det = (1 + i)(3 + 2i) - 2(-i) = 1 + 7i
+        assert!(mc.clone().det().unwrap().approx_eq(&c(1.0, 7.0), tol));
+        assert!(mc
+            .clone()
+            .inv()
+            .unwrap()
+            .mat_mul(mc)
+            .unwrap()
+            .approx_eq(&Matrix::identity(2), tol));
+    }
+
+    #[test]
+    fn inv_and_det_do_not_depend_on_scale() {
+        let m =
+            Matrix::<f64>::new(3, 3, vec![4.0, 1.0, 2.0, 1.0, 5.0, 3.0, 2.0, 3.0, 6.0]).unwrap();
+        for scale in [1e-30, 1e-12, 1e12, 1e30] {
+            let scaled = m.clone() * scale;
+            assert!(scaled
+                .clone()
+                .inv()
+                .unwrap()
+                .mat_mul(scaled.clone())
+                .unwrap()
+                .approx_eq(&Matrix::identity(3), Tol::absolute(1e-12)));
+            assert!(scaled
+                .det()
+                .unwrap()
+                .approx_eq(&(70.0 * scale.powi(3)), Tol::eps(64.0)));
+        }
+
+        let singular = Matrix::<f64>::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+        for scale in [1e-30, 1e30] {
+            assert_eq!(
+                (singular.clone() * scale).inv(),
+                Err(TensorErrors::DeterminantZero)
+            );
+        }
     }
 }

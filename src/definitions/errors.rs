@@ -1,4 +1,5 @@
 use crate::definitions::shape::Shape;
+use crate::definitions::traits::RealField;
 use thiserror::Error;
 
 /// Errors returned by tensor and matrix operations.
@@ -18,10 +19,11 @@ use thiserror::Error;
 ///
 /// ```
 /// use tensor_math::definitions::errors::TensorErrors;
-/// let error = TensorErrors::ShapeContainsZero;
+/// // The float type only matters for variants that store one, and defaults to `f64`.
+/// let error = TensorErrors::<f32>::ShapeContainsZero;
 /// assert!(error.to_string().contains("Shape contains zero"));
 /// ```
-pub enum TensorErrors {
+pub enum TensorErrors<R: RealField = f64> {
     #[error("Shape vector indicates a size different to that of the elements provided")]
     ShapeSizeDoesNotMatch,
     #[error("Shape vector is not 1 on axis {0} so cannot flatten on this axis")]
@@ -58,7 +60,7 @@ pub enum TensorErrors {
         op: &'static str,
     },
     #[error("Standard deviation ({0}) is not positive")]
-    NonPositiveSigma(f64),
+    NonPositiveSigma(R),
     #[error("Covariance matrix is not positive definite")]
     CovMatNotPositiveDefinite,
     #[error("Standard deviations are not all positive")]
@@ -66,7 +68,7 @@ pub enum TensorErrors {
     #[error("The number of standard deviations ({0}) does not match the rank of the result ({1})")]
     SigmaListLengthIncompatible(usize, usize),
     #[error("Range has max ({max}) <= min ({min})")]
-    InvalidInterval { min: f64, max: f64 },
+    InvalidInterval { min: R, max: R },
     #[error("Polynomial has a leading coefficient that is 0")]
     PolynomialLeadingCoefficientZero,
     #[error("Transpose for tensor of rank {trank} is incompatible for tensor of rank {rank}")]

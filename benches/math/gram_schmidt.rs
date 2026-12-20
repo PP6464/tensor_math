@@ -1,7 +1,7 @@
 use criterion::{criterion_group, criterion_main, Criterion};
 use num::complex::Complex64;
 use tensor_math::definitions::matrix::Matrix;
-use tensor_math::math::gram_schmidt::{gram_schmidt_c64, gram_schmidt_f64};
+use tensor_math::math::gram_schmidt::gram_schmidt;
 
 fn bench_f64_gram_schmidt(c: &mut Criterion) {
     let mut group = c.benchmark_group("gram_schmidt/f64");
@@ -15,7 +15,7 @@ fn bench_f64_gram_schmidt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = gram_schmidt_f64(mat.clone()).expect("gram_schmidt must succeed");
+                    let r = gram_schmidt(mat.clone()).expect("gram_schmidt must succeed");
                     std::hint::black_box(r);
                 });
             },
@@ -45,7 +45,7 @@ fn bench_c64_gram_schmidt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = gram_schmidt_c64(mat.clone()).expect("gram_schmidt must succeed");
+                    let r = gram_schmidt(mat.clone()).expect("gram_schmidt must succeed");
                     std::hint::black_box(r);
                 });
             },

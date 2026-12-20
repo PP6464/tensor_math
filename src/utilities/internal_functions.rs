@@ -99,8 +99,8 @@ pub(crate) fn for_each_chunk_mut_pair<T, F>(
 #[cfg(test)]
 mod internal_functions_tests {
     use crate::utilities::internal_functions::PARALLEL_THRESHOLD;
-    use float_cmp::approx_eq;
     use num::complex::Complex64;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::utilities::internal_functions::{
         dot_vectors, dot_vectors_mt, for_each_chunk_mut, for_each_chunk_mut_pair,
     };
@@ -110,14 +110,14 @@ mod internal_functions_tests {
         let v1 = vec![1.0, 2.0, 3.0];
         let v2 = vec![4.0, 5.0, 6.0];
         let res = dot_vectors(&v1, &v2);
-        assert!(approx_eq!(f64, res, 32.0, epsilon = 1e-10));
+        assert!(res.approx_eq(&32.0, Tol::absolute(1e-10)));
 
         let v3 = vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, 4.0)];
         let v4 = vec![Complex64::new(5.0, 6.0), Complex64::new(7.0, 8.0)];
 
         let res2 = dot_vectors(&v3, &v4);
-        assert!(approx_eq!(f64, res2.re, -18.0, epsilon = 1e-10));
-        assert!(approx_eq!(f64, res2.im, 68.0, epsilon = 1e-10));
+        assert!(res2.re.approx_eq(&(-18.0), Tol::absolute(1e-10)));
+        assert!(res2.im.approx_eq(&68.0, Tol::absolute(1e-10)));
 
         let (v5, v6): (Vec<usize>, Vec<usize>) = (vec![], vec![]);
         let res = dot_vectors(&v5, &v6);
@@ -129,14 +129,14 @@ mod internal_functions_tests {
         let v1 = vec![1.0, 2.0, 3.0];
         let v2 = vec![4.0, 5.0, 6.0];
         let res = dot_vectors_mt(&v1, &v2);
-        assert!(approx_eq!(f64, res, 32.0, epsilon = 1e-10));
+        assert!(res.approx_eq(&32.0, Tol::absolute(1e-10)));
 
         let v3 = vec![Complex64::new(1.0, 2.0), Complex64::new(3.0, 4.0)];
         let v4 = vec![Complex64::new(5.0, 6.0), Complex64::new(7.0, 8.0)];
 
         let res2 = dot_vectors_mt(&v3, &v4);
-        assert!(approx_eq!(f64, res2.re, -18.0, epsilon = 1e-10));
-        assert!(approx_eq!(f64, res2.im, 68.0, epsilon = 1e-10));
+        assert!(res2.re.approx_eq(&(-18.0), Tol::absolute(1e-10)));
+        assert!(res2.im.approx_eq(&68.0, Tol::absolute(1e-10)));
 
         let (v5, v6): (Vec<usize>, Vec<usize>) = (vec![], vec![]);
         let res = dot_vectors_mt(&v5, &v6);

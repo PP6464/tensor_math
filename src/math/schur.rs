@@ -1,17 +1,56 @@
-use num::complex::{Complex64, ComplexFloat};
+use crate::definitions::approx_eq::Tol;
+use crate::definitions::traits::{real, RealField};
+use num::complex::ComplexFloat;
+use num::{Complex, One, Zero};
 
 use crate::{
     definitions::{errors::TensorErrors, matrix::Matrix},
     math::polynomials::solve_quadratic,
 };
 
-pub(crate) const EIGENVALUE_QR_DEFLATION_TOLERANCE: f64 = 1e-15;
 pub(crate) const MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION: usize = 30;
 
-impl Matrix<Complex64> {
+/// Whether the subdiagonal entry `h[(k, k - 1)]` of the upper Hessenberg matrix `h` is small
+/// enough to be set to zero, splitting the active block `h[0..end, 0..end]` in two.
+///
+/// This is the standard criterion (Golub & Van Loan, Algorithm 7.5.1, and LAPACK's `lahqr`):
+/// the entry must be negligible next to its neighbouring diagonal entries,
+/// `|h[k][k-1]| <= eps * (|h[k-1][k-1]| + |h[k][k]|)`, so that setting it to zero perturbs the
+/// matrix by no more than rounding already has. If both diagonal entries are zero, the
+/// neighbouring subdiagonal entries are used as the scale instead. Entries below
+/// `n * min_positive / eps` always count as negligible, so that underflow cannot stall the
+/// iteration.
+pub(crate) fn negligible_subdiagonal<R: RealField>(
+    h: &Matrix<Complex<R>>,
+    k: usize,
+    end: usize,
+) -> bool {
+    let tol = Tol {
+        rel: R::epsilon(),
+        abs: R::min_positive_value() * (real::<R>(h.rows) / R::epsilon()),
+        equal_nan: false,
+    };
+
+    let mut scale = h[(k - 1, k - 1)].abs() + h[(k, k)].abs();
+    if scale == R::zero() {
+        if k >= 2 {
+            scale += h[(k - 1, k - 2)].abs();
+        }
+        if k + 1 < end {
+            scale += h[(k + 1, k)].abs();
+        }
+    }
+
+    tol.negligible(h[(k, k - 1)].abs(), scale)
+}
+
+impl<R: RealField> Matrix<Complex<R>> {
     /// Returns the Schur decomposition for a given matrix A.,
     /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
     /// This fails if the input matrix is not square.
+    ///
+    /// This is only defined for complex matrices: convert a real matrix with
+    /// [`Matrix::into_complex`] first.
     ///
     /// # Examples
     /// ```
@@ -28,7 +67,15 @@ impl Matrix<Complex64> {
     /// let rectangular = Matrix::new(1, 2, vec![Complex64::ZERO; 2]).unwrap();
     /// assert!(matches!(rectangular.schur_decompose(), Err(TensorErrors::NonSquareMatrix)));
     /// ```
-    pub fn schur_decompose(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
+    ///
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 0.0, 3.0]).unwrap();
+    /// let (_unitary, triangular) = matrix.into_complex().schur_decompose().unwrap();
+    /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
+    /// ```
+    pub fn schur_decompose(self) -> Result<(Matrix<Complex<R>>, Matrix<Complex<R>>), TensorErrors> {
         let ord = self.square_order()?;
         if ord <= 1 {
             return Ok((Matrix::identity(ord), self));
@@ -41,8 +88,8 @@ impl Matrix<Complex64> {
         // The leading m-by-m Hessenberg block is active; trailing eigenvalues are converged.
         while m > 1 {
             // A negligible subdiagonal isolates the final eigenvalue of the active block.
-            if t[(m - 1, m - 2)].abs() < EIGENVALUE_QR_DEFLATION_TOLERANCE {
-                t[(m - 1, m - 2)] = Complex64::ZERO;
+            if negligible_subdiagonal(&t, m - 1, m) {
+                t[(m - 1, m - 2)] = Complex::zero();
                 m -= 1;
                 iters_since_deflation = 0;
                 continue;
@@ -63,7 +110,7 @@ impl Matrix<Complex64> {
 
             let trace = bottom_right_mat.trace()?;
 
-            let roots = solve_quadratic(&[bottom_right_mat.det()?, -trace, Complex64::ONE])?;
+            let roots = solve_quadratic(&[bottom_right_mat.det()?, -trace, Complex::one()])?;
 
             let dist0 = (roots[0] - bottom_right).abs();
             let dist1 = (roots[1] - bottom_right).abs();
@@ -107,34 +154,16 @@ impl Matrix<Complex64> {
     }
 }
 
-impl Matrix<f64> {
-    /// Returns the Schur decomposition for a given matrix A.,
-    /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
-    /// This fails if the input matrix is not square.
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 0.0, 3.0]).unwrap();
-    /// let (_unitary, triangular) = matrix.schur_decompose().unwrap();
-    /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
-    /// ```
-    pub fn schur_decompose(self) -> Result<(Matrix<Complex64>, Matrix<Complex64>), TensorErrors> {
-        self.into_complex().schur_decompose()
-    }
-}
-
 #[cfg(test)]
 mod schur_decompose_tests {
-    use float_cmp::{ApproxEq, F64Margin, FloatMargin};
     use num::complex::{Complex64, ComplexFloat};
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
 
     use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 
     fn assert_schur_decomposition(input: Matrix<Complex64>) {
         let (z, t) = input.clone().schur_decompose().unwrap();
-        let margin = F64Margin::default().epsilon(1e-9);
+        let margin = Tol::absolute(1e-9);
 
         assert_eq!(z.shape(), input.shape());
         assert_eq!(t.shape(), input.shape());
@@ -143,14 +172,14 @@ mod schur_decompose_tests {
             .conj_transpose()
             .mat_mul(z.clone())
             .unwrap()
-            .approx_eq(Matrix::eye(input.rows()), margin));
+            .approx_eq(&Matrix::eye(input.rows()), margin));
         assert!(z
             .clone()
             .mat_mul(t.clone())
             .unwrap()
             .mat_mul(z.conj_transpose())
             .unwrap()
-            .approx_eq(input, margin));
+            .approx_eq(&input, margin));
 
         for row in 0..t.rows() {
             for col in 0..row {
@@ -185,7 +214,7 @@ mod schur_decompose_tests {
 
         let m2 = Matrix::new(1, 2, vec![1.0, 2.0]).unwrap();
         assert!(matches!(
-            m2.schur_decompose().unwrap_err(),
+            m2.into_complex().schur_decompose().unwrap_err(),
             TensorErrors::NonSquareMatrix,
         ));
     }
@@ -197,6 +226,7 @@ mod schur_decompose_tests {
 
         let real_empty = Matrix::<f64>::new(0, 0, vec![])
             .unwrap()
+            .into_complex()
             .schur_decompose()
             .unwrap();
         assert_eq!(real_empty.0, Matrix::eye(0));
@@ -207,6 +237,7 @@ mod schur_decompose_tests {
 
         let real_singleton = Matrix::new(1, 1, vec![-3.0])
             .unwrap()
+            .into_complex()
             .schur_decompose()
             .unwrap();
         assert_eq!(real_singleton.0, Matrix::eye(1));
@@ -307,5 +338,82 @@ mod schur_decompose_tests {
             ],
         );
         assert_schur_decomposition(dense_complex);
+    }
+
+    #[test]
+    fn complex32_schur_decomposition_reconstructs() {
+        use num::complex::Complex32;
+
+        let tol = Tol::absolute(1e-4);
+        let c = Complex32::new;
+        let a = Matrix::new(
+            3,
+            3,
+            vec![
+                c(1.0, 1.0),
+                c(2.0, 0.0),
+                c(0.0, -1.0),
+                c(3.0, 2.0),
+                c(-1.0, 0.0),
+                c(1.0, 1.0),
+                c(0.5, -2.0),
+                c(2.0, 2.0),
+                c(1.0, 0.0),
+            ],
+        )
+        .unwrap();
+        let (z, t) = a.clone().schur_decompose().unwrap();
+        assert!(z
+            .clone()
+            .mat_mul(t.clone())
+            .unwrap()
+            .mat_mul(z.clone().conj_transpose())
+            .unwrap()
+            .approx_eq(&a, tol));
+        assert!(z
+            .clone()
+            .conj_transpose()
+            .mat_mul(z)
+            .unwrap()
+            .approx_eq(&Matrix::identity(3), tol));
+        for r in 1..3 {
+            for col in 0..r {
+                assert!(t[(r, col)].approx_eq(&Complex32::ZERO, tol));
+            }
+        }
+
+        // Real matrices go through `into_complex`.
+        let real = Matrix::<f32>::new(2, 2, vec![0.0, -1.0, 1.0, 0.0]).unwrap();
+        let (z, t) = real.clone().into_complex().schur_decompose().unwrap();
+        assert!(z
+            .clone()
+            .mat_mul(t)
+            .unwrap()
+            .mat_mul(z.conj_transpose())
+            .unwrap()
+            .approx_eq(&real.into_complex(), tol));
+    }
+
+    #[test]
+    fn schur_decomposition_does_not_depend_on_scale() {
+        let a = Matrix::<f64>::new(3, 3, vec![4.0, 1.0, 2.0, 1.0, 5.0, 3.0, 2.0, 3.0, 6.0])
+            .unwrap()
+            .into_complex();
+        for scale in [1e-30, 1e-12, 1e12, 1e30] {
+            let scaled = a.clone() * Complex64::new(scale, 0.0);
+            let (z, t) = scaled.clone().schur_decompose().unwrap();
+            assert!(z
+                .clone()
+                .mat_mul(t.clone())
+                .unwrap()
+                .mat_mul(z.conj_transpose())
+                .unwrap()
+                .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
+            for r in 1..3 {
+                for c in 0..r {
+                    assert_eq!(t[(r, c)], Complex64::ZERO);
+                }
+            }
+        }
     }
 }

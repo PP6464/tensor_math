@@ -342,7 +342,7 @@ impl<T> Matrix<T> {
 
 #[cfg(test)]
 mod contract_mul_tests {
-    use float_cmp::approx_eq;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::tensor::Tensor;
@@ -523,7 +523,7 @@ mod contract_mul_tests {
         let ans = t1.clone().contract_mul(t2.clone()).unwrap();
         let mt_ans = t1.clone().contract_mul_mt(t2.clone()).unwrap();
 
-        assert!(approx_eq!(Tensor<f64>, ans, mt_ans, epsilon = 1e-10));
+        assert!(ans.approx_eq(&mt_ans, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -577,7 +577,7 @@ mod contract_mul_tests {
         let ans = t1.dot(&t2).unwrap();
         let mt_ans = t1.dot_mt(&t2).unwrap();
 
-        assert!(approx_eq!(f64, ans, mt_ans, epsilon = 1e-10));
+        assert!(ans.approx_eq(&mt_ans, Tol::absolute(1e-10)));
 
         let m1 = Matrix::new(10, 10, (0..100).collect::<Vec<i32>>()).unwrap();
         let m2 = Matrix::new(10, 10, (0..100).collect::<Vec<i32>>()).unwrap();

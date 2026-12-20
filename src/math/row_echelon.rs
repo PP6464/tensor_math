@@ -1,14 +1,36 @@
+use crate::definitions::approx_eq::{ApproxEq, Tol};
 use crate::definitions::matrix::Matrix;
-use float_cmp::approx_eq;
-use num::complex::{Complex64, ComplexFloat};
+use crate::definitions::traits::Scalar;
+use num::traits::float::TotalOrder;
+use num::{Float, One, Zero};
 
 /*
 --------------------------------------------
-* Real-valued row echelon operations
+* Row echelon operations
 --------------------------------------------
 */
 
-impl Matrix<f64> {
+impl<T: Scalar> Matrix<T> {
+    /// The infinity norm of the matrix, i.e. its largest absolute row sum.
+    pub(crate) fn norm_inf(&self) -> T::Real {
+        (0..self.rows)
+            .map(|row| {
+                (0..self.cols)
+                    // SAFETY: `row < self.rows` and `col < self.cols`.
+                    .map(|col| unsafe { self.get_unchecked((row, col)) }.abs())
+                    .sum::<T::Real>()
+            })
+            .fold(T::Real::zero(), Float::max)
+    }
+
+    /// The tolerance and scale used to decide whether an entry is zero when computing or
+    /// checking row echelon forms. Following the convention of MATLAB's `rref`, an entry is
+    /// treated as zero if it is at most `max(rows, cols) * eps * ||A||_inf`, which is the size of
+    /// the rounding errors that Gaussian elimination can introduce.
+    pub(crate) fn rank_tolerance(&self) -> (Tol<T::Real>, T::Real) {
+        (Tol::eps(self.rows.max(self.cols) as f64), self.norm_inf())
+    }
+
     /// Gives whether the matrix is in row echelon form or not.
     ///
     /// # Examples
@@ -19,7 +41,20 @@ impl Matrix<f64> {
     /// assert!(matrix.is_row_echelon());
     /// assert!(!matrix.is_reduced_row_echelon());
     /// ```
+    ///
+    /// ```
+    /// use num::complex::Complex64;
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![
+    ///     Complex64::ONE, Complex64::ZERO,
+    ///     Complex64::ZERO, Complex64::ONE,
+    /// ]).unwrap();
+    /// assert!(matrix.is_row_echelon());
+    /// ```
     pub fn is_row_echelon(&self) -> bool {
+        let (tol, scale) = self.rank_tolerance();
+        let is_zero = |x: &T| tol.negligible(x.abs(), scale);
         let mut all_zero_rows = false;
         let mut prev_pivot_col: i32 = -1;
 
@@ -28,19 +63,16 @@ impl Matrix<f64> {
                 // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                 unsafe { self.slice_unchecked(i..i + 1, 0..self.cols) };
 
-            if all_zero_rows && !current_row.iter().all(|x| approx_eq!(f64, *x, 0.0)) {
+            if all_zero_rows && !current_row.iter().all(is_zero) {
                 return false; // There is a row below a row of all 0 that is not itself all 0
             }
 
-            if current_row.iter().all(|x| approx_eq!(f64, *x, 0.0)) {
+            if current_row.iter().all(is_zero) {
                 all_zero_rows = true;
                 continue;
             }
 
-            let current_pivot_col = current_row
-                .iter()
-                .position(|&x| !approx_eq!(f64, x, 0.0))
-                .unwrap();
+            let current_pivot_col = current_row.iter().position(|x| !is_zero(x)).unwrap();
 
             if current_pivot_col as i32 <= prev_pivot_col {
                 return false;
@@ -61,281 +93,7 @@ impl Matrix<f64> {
     /// let matrix = Matrix::new(2, 2, vec![1.0, 0.0, 0.0, 1.0]).unwrap();
     /// assert!(matrix.is_reduced_row_echelon());
     /// ```
-    pub fn is_reduced_row_echelon(&self) -> bool {
-        let mut pivot = (0, 0);
-
-        while pivot.0 < self.rows && pivot.1 < self.cols {
-            let pivot_val = self[pivot];
-
-            // Note everything below must be 0
-            if pivot.0 < self.rows - 1 {
-                let below_slice =
-
-                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                    unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1) };
-
-                if below_slice.iter().any(|x| !approx_eq!(f64, *x, 0.0)) {
-                    return false;
-                }
-            }
-
-            if approx_eq!(f64, pivot_val, 0.0) {
-                // If this is the last element in the row then there are no suitable other pivots
-                if pivot.1 == self.cols - 1 {
-                    // This row is all 0 otherwise, so just check everything below is all 0 as well
-                    return
-                        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                        unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols) }
-                        .iter()
-                        .all(|x| approx_eq!(f64, *x, 0.0));
-                }
-
-                // Check for all 0, otherwise just move to the first non-zero element
-                let right_slice =
-
-                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                    unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1 + 1..self.cols) };
-                let option_pivot = right_slice.iter().position(|&x| !approx_eq!(f64, x, 0.0));
-
-                match option_pivot {
-                    Some(index) => {
-                        pivot = (pivot.0, pivot.1 + 1 + index);
-                        continue;
-                    }
-                    None => {
-                        // This row is all 0, check rows below
-                        return
-                            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                            unsafe {
-                            self.slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols)
-                        }
-                        .iter()
-                        .all(|x| approx_eq!(f64, *x, 0.0));
-                    }
-                }
-            }
-
-            // Note everything to the left should be 0
-            if pivot.1 > 0 {
-                let left_slice =
-                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                    unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, 0..pivot.1) };
-
-                if left_slice.iter().any(|x| !approx_eq!(f64, *x, 0.0)) {
-                    return false;
-                }
-            }
-
-            // Similarly everything above must be 0
-            if pivot.0 > 0 {
-                let above_slice =
-                    // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                    unsafe { self.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) };
-
-                if above_slice.iter().any(|x| !approx_eq!(f64, *x, 0.0)) {
-                    return false;
-                }
-            }
-
-            // The pivot value must also be normalised
-            if !approx_eq!(f64, pivot_val, 1.0) {
-                return false;
-            }
-
-            // Move pivot by 1 diagonally since as we have reached here this is a normal pivot
-            pivot = (pivot.0 + 1, pivot.1 + 1);
-        }
-
-        true
-    }
-
-    /// Computes the REF form of a matrix.
-    /// As this is REF the leading entries will not be normalised.
-    pub(crate) fn tracked_row_echelon(mut self) -> (Matrix<f64>, i32, Vec<(usize, usize)>) {
-        let mut det_scale = 1;
-        let mut pivot = (0usize, 0usize);
-        let mut pivots = Vec::with_capacity(self.rows);
-
-        while pivot.0 < self.rows && pivot.1 < self.cols {
-            // Find the largest usable pivot
-            let (row, &value) =
-
-                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                unsafe { self.slice_unchecked(pivot.0..self.rows, pivot.1..pivot.1 + 1) }
-                    .iter()
-                    .enumerate()
-                    .max_by(|(_, &x), (_, &y)| x.abs().total_cmp(&y.abs()))
-                    .unwrap();
-
-            // If the entire column is 0 we skip to the next column
-            if approx_eq!(f64, value, 0.0) {
-                pivot.1 += 1;
-                continue;
-            }
-
-            // Swap the pivot row with the current row if necessary
-            // Note that the row is an offset from the current pivot row
-            if row != 0 {
-                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                unsafe {
-                    self.swap_rows_unchecked(pivot.0, pivot.0 + row);
-                }
-                det_scale *= -1;
-            }
-
-            pivots.push(pivot);
-
-            // Eliminate rows below
-            // We can do this as a rank1_update_sub
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                let vec1 = self
-                    .slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1)
-                    .iter()
-                    .map(|&x| x / value)
-                    .collect::<Vec<_>>();
-                let vec2 = self
-                    .slice_unchecked(pivot.0..pivot.0 + 1, pivot.1..self.cols)
-                    .iter()
-                    .copied()
-                    .collect::<Vec<_>>();
-
-                self.slice_unchecked_mut(pivot.0 + 1..self.rows, pivot.1..self.cols)
-                    .rank1_update_sub_unchecked_mt(&vec1, &vec2);
-            }
-
-            pivot = (pivot.0 + 1, pivot.1 + 1);
-        }
-
-        (self, det_scale, pivots)
-    }
-
-    /// Computes the row echelon form of a matrix.
-    /// As this is REF the leading entries will not be normalised.
     ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
-    /// assert!(matrix.row_echelon().is_row_echelon());
-    /// ```
-    pub fn row_echelon(self) -> Matrix<f64> {
-        self.tracked_row_echelon().0
-    }
-
-    /// Computes the reduced row echelon form of a matrix.
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
-    /// let reduced = matrix.reduced_row_echelon();
-    /// assert!(reduced.is_reduced_row_echelon());
-    /// assert_eq!(reduced[(1, 1)], 0.0);
-    /// ```
-    pub fn reduced_row_echelon(self) -> Matrix<f64> {
-        let (mut ref_form, _, pivots) = self.tracked_row_echelon();
-        let cols = ref_form.cols;
-
-        // Go backwards through the pivots: normalise row and eliminate above
-        for &pivot in pivots.iter().rev() {
-            let val = ref_form[pivot];
-
-            // Normalise row
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                ref_form
-                    .slice_unchecked_mut(pivot.0..pivot.0 + 1, pivot.1..cols)
-                    .iter_mut()
-                    .for_each(|x| *x /= val);
-            }
-
-            // Eliminate above
-            let row =
-                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                unsafe { ref_form.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1..cols) }
-                .iter()
-                .copied()
-                .collect::<Vec<_>>();
-            let col =
-                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                unsafe { ref_form.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) }
-                .iter()
-                .copied()
-                .collect::<Vec<_>>();
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                ref_form
-                    .slice_unchecked_mut(0..pivot.0, pivot.1..cols)
-                    .rank1_update_sub_unchecked_mt(&col, &row);
-            }
-        }
-
-        ref_form
-    }
-}
-
-/*
---------------------------------------------
-* Complex-valued row echelon operations
---------------------------------------------
-*/
-
-impl Matrix<Complex64> {
-    /// Gives whether the matrix is in row echelon form or not.
-    ///
-    /// # Examples
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![
-    ///     Complex64::ONE, Complex64::ZERO,
-    ///     Complex64::ZERO, Complex64::ONE,
-    /// ]).unwrap();
-    /// assert!(matrix.is_row_echelon());
-    /// ```
-    pub fn is_row_echelon(&self) -> bool {
-        let mut all_zero_rows = false;
-        let mut prev_pivot_col: i32 = -1;
-
-        for i in 0..self.rows {
-            let current_row =
-                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-                unsafe { self.slice_unchecked(i..i + 1, 0..self.cols) };
-
-            if all_zero_rows && !current_row.iter().all(|x| approx_eq!(f64, (*x).abs(), 0.0)) {
-                return false; // There is a row below a row of all 0 that is not itself all 0
-            }
-
-            if current_row.iter().all(|x| approx_eq!(f64, (*x).abs(), 0.0)) {
-                all_zero_rows = true;
-                continue;
-            }
-
-            let current_pivot_col = current_row
-                .iter()
-                .position(|&x| !approx_eq!(f64, x.abs(), 0.0))
-                .unwrap();
-
-            if current_pivot_col as i32 <= prev_pivot_col {
-                return false;
-            }
-
-            prev_pivot_col = current_pivot_col as i32;
-        }
-
-        true
-    }
-
-    /// Gives whether the matrix is in reduced row echelon form or not.
-    ///
-    /// # Examples
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -347,6 +105,8 @@ impl Matrix<Complex64> {
     /// assert!(matrix.is_reduced_row_echelon());
     /// ```
     pub fn is_reduced_row_echelon(&self) -> bool {
+        let (tol, scale) = self.rank_tolerance();
+        let is_zero = |x: &T| tol.negligible(x.abs(), scale);
         let mut pivot = (0, 0);
 
         while pivot.0 < self.rows && pivot.1 < self.cols {
@@ -359,15 +119,12 @@ impl Matrix<Complex64> {
                     // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0 + 1..self.rows, pivot.1..pivot.1 + 1) };
 
-                if below_slice
-                    .iter()
-                    .any(|x| !approx_eq!(f64, (*x).abs(), 0.0))
-                {
+                if !below_slice.iter().all(is_zero) {
                     return false;
                 }
             }
 
-            if approx_eq!(f64, pivot_val.abs(), 0.0) {
+            if is_zero(&pivot_val) {
                 // If this is the last element in the row then there are no suitable other pivots
                 if pivot.1 == self.cols - 1 {
                     // This row is all 0 so just check everything below is all 0 as well
@@ -377,7 +134,7 @@ impl Matrix<Complex64> {
                         return self
                             .slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols)
                             .iter()
-                            .all(|x| approx_eq!(f64, (*x).abs(), 0.0));
+                            .all(is_zero);
                     }
                 }
 
@@ -386,10 +143,7 @@ impl Matrix<Complex64> {
 
                     // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, pivot.1 + 1..self.cols) };
-                let option_pivot = right_slice
-                    .iter()
-                    .enumerate()
-                    .find(|(_, &x)| !approx_eq!(f64, x.abs(), 0.0));
+                let option_pivot = right_slice.iter().enumerate().find(|(_, x)| !is_zero(x));
 
                 match option_pivot {
                     Some((index, _)) => {
@@ -404,7 +158,7 @@ impl Matrix<Complex64> {
                             return self
                                 .slice_unchecked(pivot.0 + 1..self.rows, 0..self.cols)
                                 .iter()
-                                .all(|x| approx_eq!(f64, (*x).abs(), 0.0));
+                                .all(is_zero);
                         }
                     }
                 }
@@ -416,7 +170,7 @@ impl Matrix<Complex64> {
                     // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(pivot.0..pivot.0 + 1, 0..pivot.1) };
 
-                if left_slice.iter().any(|x| !approx_eq!(f64, (*x).abs(), 0.0)) {
+                if !left_slice.iter().all(is_zero) {
                     return false;
                 }
             }
@@ -427,16 +181,15 @@ impl Matrix<Complex64> {
                     // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
                     unsafe { self.slice_unchecked(0..pivot.0, pivot.1..pivot.1 + 1) };
 
-                if above_slice
-                    .iter()
-                    .any(|x| !approx_eq!(f64, (*x).abs(), 0.0))
-                {
+                if !above_slice.iter().all(is_zero) {
                     return false;
                 }
             }
 
             // The pivot value must also be normalised
-            if !approx_eq!(f64, pivot_val.re, 1.0) || !approx_eq!(f64, pivot_val.im, 0.0) {
+            if !pivot_val.re().approx_eq(&T::Real::one(), tol)
+                || !tol.negligible(pivot_val.im(), T::Real::one())
+            {
                 return false;
             }
 
@@ -447,9 +200,22 @@ impl Matrix<Complex64> {
         true
     }
 
-    /// Computes the row echelon form of a matrix.
+    /// Computes the REF form of a matrix.
     /// As this is REF the leading entries will not be normalised.
-    pub(crate) fn tracked_row_echelon(mut self) -> (Matrix<Complex64>, i32, Vec<(usize, usize)>) {
+    pub(crate) fn tracked_row_echelon(self) -> (Matrix<T>, i32, Vec<(usize, usize)>) {
+        let (tol, scale) = self.rank_tolerance();
+        self.tracked_row_echelon_with_tolerance(tol, scale)
+    }
+
+    /// Computes the REF form of a matrix, treating a pivot as zero if it is negligible next to
+    /// `scale` (see [`Matrix::rank_tolerance`]). This is useful when only some of the columns
+    /// are being eliminated, e.g. for `[A | I]`, where the tolerance should come from `A` alone.
+    /// As this is REF the leading entries will not be normalised.
+    pub(crate) fn tracked_row_echelon_with_tolerance(
+        mut self,
+        tol: Tol<T::Real>,
+        scale: T::Real,
+    ) -> (Matrix<T>, i32, Vec<(usize, usize)>) {
         let mut det_scale = 1;
         let mut pivot = (0usize, 0usize);
         let mut pivots = Vec::with_capacity(self.rows);
@@ -465,8 +231,8 @@ impl Matrix<Complex64> {
                     .max_by(|(_, &x), (_, &y)| x.abs().total_cmp(&y.abs()))
                     .unwrap();
 
-            // If the entire column is 0 we skip to the next column
-            if approx_eq!(f64, value.norm_sqr(), 0.0) {
+            // If the entire column is 0 we skip to the next column.
+            if tol.negligible(value.abs(), scale) {
                 pivot.1 += 1;
                 continue;
             }
@@ -514,6 +280,13 @@ impl Matrix<Complex64> {
     ///
     /// # Examples
     /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+    /// assert!(matrix.row_echelon().is_row_echelon());
+    /// ```
+    ///
+    /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
     ///
@@ -521,13 +294,22 @@ impl Matrix<Complex64> {
     ///     Complex64::ZERO, Complex64::ONE]).unwrap();
     /// assert!(matrix.row_echelon().is_row_echelon());
     /// ```
-    pub fn row_echelon(self) -> Matrix<Complex64> {
+    pub fn row_echelon(self) -> Matrix<T> {
         self.tracked_row_echelon().0
     }
 
-    /// Computes the reduced row echelon form of a matrix
+    /// Computes the reduced row echelon form of a matrix.
     ///
     /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 2.0, 4.0]).unwrap();
+    /// let reduced = matrix.reduced_row_echelon();
+    /// assert!(reduced.is_reduced_row_echelon());
+    /// assert_eq!(reduced[(1, 1)], 0.0);
+    /// ```
+    ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
@@ -538,8 +320,21 @@ impl Matrix<Complex64> {
     /// ]).unwrap();
     /// assert!(matrix.reduced_row_echelon().is_reduced_row_echelon());
     /// ```
-    pub fn reduced_row_echelon(self) -> Matrix<Complex64> {
-        let (mut ref_form, _, pivots) = self.tracked_row_echelon();
+    pub fn reduced_row_echelon(self) -> Matrix<T> {
+        let (tol, scale) = self.rank_tolerance();
+        self.tracked_reduced_row_echelon_with_tolerance(tol, scale)
+            .0
+    }
+
+    /// Computes the reduced row echelon form of a matrix and the positions of its pivots,
+    /// treating a pivot as zero if it is negligible next to `scale` (see
+    /// [`Matrix::tracked_row_echelon_with_tolerance`]).
+    pub(crate) fn tracked_reduced_row_echelon_with_tolerance(
+        self,
+        tol: Tol<T::Real>,
+        scale: T::Real,
+    ) -> (Matrix<T>, Vec<(usize, usize)>) {
+        let (mut ref_form, _, pivots) = self.tracked_row_echelon_with_tolerance(tol, scale);
         let cols = ref_form.cols;
 
         // Go backwards through the pivots: normalise row and eliminate above
@@ -578,7 +373,7 @@ impl Matrix<Complex64> {
             }
         }
 
-        ref_form
+        (ref_form, pivots)
     }
 }
 
@@ -590,8 +385,8 @@ impl Matrix<Complex64> {
 
 #[cfg(test)]
 mod row_echelon_tests {
-    use float_cmp::approx_eq;
     use num::complex::Complex64;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::matrix::Matrix;
 
     #[test]
@@ -748,11 +543,9 @@ mod row_echelon_tests {
         let input = Matrix::<f64>::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
         let ref_form = input.clone().row_echelon();
         assert!(ref_form.is_row_echelon());
-        assert!(approx_eq!(
-            Matrix<f64>,
-            ref_form.reduced_row_echelon(),
-            input.reduced_row_echelon()
-        ));
+        assert!(ref_form
+            .reduced_row_echelon()
+            .approx_eq(&input.reduced_row_echelon(), Tol::default()));
     }
 
     #[test]
@@ -775,12 +568,9 @@ mod row_echelon_tests {
         .unwrap();
         let ref_form = input.clone().row_echelon();
         assert!(ref_form.is_row_echelon());
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            ref_form.reduced_row_echelon(),
-            input.reduced_row_echelon(),
-            epsilon = 1e-10
-        ));
+        assert!(ref_form
+            .reduced_row_echelon()
+            .approx_eq(&input.reduced_row_echelon(), Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -984,12 +774,9 @@ mod row_echelon_tests {
     #[test]
     fn f64_rref_test() {
         let input = Matrix::<f64>::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-        assert!(approx_eq!(
-            Matrix<f64>,
-            input.reduced_row_echelon(),
-            Matrix::identity(2),
-            epsilon = 1e-10
-        ));
+        assert!(input
+            .reduced_row_echelon()
+            .approx_eq(&Matrix::identity(2), Tol::absolute(1e-10)));
 
         let one_row = Matrix::<f64>::new(1, 3, vec![0.0, 2.0, 4.0]).unwrap();
         assert_eq!(
@@ -1038,11 +825,52 @@ mod row_echelon_tests {
             ],
         )
         .unwrap();
-        assert!(approx_eq!(
-            Matrix<Complex64>,
-            input.reduced_row_echelon(),
-            expected,
-            epsilon = 1e-15
-        ));
+        assert!(input
+            .reduced_row_echelon()
+            .approx_eq(&expected, Tol::absolute(1e-15)));
+    }
+
+    #[test]
+    fn row_echelon_f32_and_complex32() {
+        use num::complex::Complex32;
+
+        let m = Matrix::<f32>::new(3, 3, vec![2.0, 1.0, -1.0, -3.0, -1.0, 2.0, -2.0, 1.0, 2.0])
+            .unwrap();
+        assert!(m.clone().row_echelon().is_row_echelon());
+        let reduced = m.reduced_row_echelon();
+        assert!(reduced.is_reduced_row_echelon());
+        assert!(reduced.approx_eq(&Matrix::identity(3), Tol::absolute(1e-5)));
+
+        let c = Complex32::new;
+        let mc = Matrix::new(
+            2,
+            2,
+            vec![c(1.0, 1.0), c(2.0, 0.0), c(0.0, 1.0), c(1.0, -1.0)],
+        )
+        .unwrap();
+        assert!(mc.clone().row_echelon().is_row_echelon());
+        let reduced = mc.reduced_row_echelon();
+        assert!(reduced.is_reduced_row_echelon());
+        assert!(reduced.approx_eq(&Matrix::identity(2), Tol::absolute(1e-5)));
+    }
+
+    #[test]
+    fn row_echelon_does_not_depend_on_scale() {
+        let m = Matrix::<f64>::new(3, 3, vec![2.0, 1.0, -1.0, -3.0, -1.0, 2.0, -2.0, 1.0, 2.0])
+            .unwrap();
+        for scale in [1e-30, 1e30] {
+            let scaled = m.clone() * scale;
+            assert!(scaled.clone().row_echelon().is_row_echelon());
+            let reduced = scaled.reduced_row_echelon();
+            assert!(reduced.is_reduced_row_echelon());
+            assert!(reduced.approx_eq(&Matrix::identity(3), Tol::absolute(1e-12)));
+        }
+
+        // A tiny entry is only treated as zero relative to the rest of the matrix.
+        let tiny = Matrix::<f64>::new(2, 2, vec![1e-30, 0.0, 0.0, 1e-30]).unwrap();
+        assert!(tiny.is_row_echelon());
+        assert!(!tiny.is_reduced_row_echelon());
+        let not_echelon = Matrix::<f64>::new(2, 2, vec![1e-30, 0.0, 1e-30, 0.0]).unwrap();
+        assert!(!not_echelon.is_row_echelon());
     }
 }

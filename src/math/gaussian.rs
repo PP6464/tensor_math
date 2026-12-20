@@ -2,11 +2,11 @@ use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::tensor::Tensor;
-use num::ToPrimitive;
-use rand::distr::weighted::WeightedIndex;
+use crate::definitions::traits::{real, RealField, Scalar};
+use num::Float;
+use rand::distr::uniform::SampleUniform;
+use rand::distr::weighted::{Weight, WeightedIndex};
 use rand::distr::Distribution;
-use std::f64::consts::PI;
-use std::ops::Add;
 
 const GAUSSIAN_SAMPLE_INTERVALS: usize = 1000;
 
@@ -35,32 +35,37 @@ const GAUSSIAN_SAMPLE_INTERVALS: usize = 1000;
 ///     Err(TensorErrors::NonPositiveSigma(_))
 /// ));
 /// ```
-pub fn gaussian_pdf_single_sigma(sigma: f64, shape: Shape) -> Result<Tensor<f64>, TensorErrors> {
-    if sigma <= 0.0 {
+pub fn gaussian_pdf_single_sigma<R: RealField>(
+    sigma: R,
+    shape: Shape,
+) -> Result<Tensor<R>, TensorErrors<R>> {
+    if sigma <= R::zero() {
         return Err(TensorErrors::NonPositiveSigma(sigma));
     }
 
-    let mut res = Tensor::<f64>::from_shape(shape.clone());
+    let mut res = Tensor::<R>::zeros(shape.clone());
 
     if shape.element_count() == 0 {
         return Ok(res);
     }
 
+    let two = real::<R>(2.0);
+
     let centre = shape
         .0
         .iter()
-        .map(|x| (x - 1).to_f64().unwrap() / 2.0)
-        .collect::<Vec<f64>>();
+        .map(|x| real::<R>(x - 1) / two)
+        .collect::<Vec<R>>();
 
     for (pos, val) in res.enumerated_iter_mut() {
         let exponent = -centre
             .iter()
             .zip(pos.iter())
-            .map(|(x, y)| (x - y.to_f64().unwrap()).powi(2))
-            .fold(0.0, f64::add)
-            / (2.0 * sigma.powi(2));
+            .map(|(x, y)| (*x - real::<R>(*y)).powi(2))
+            .fold(R::zero(), R::add)
+            / (two * sigma.powi(2));
 
-        *val = f64::exp(exponent) / (sigma * f64::sqrt(2.0 * PI)).powi(shape.rank() as i32)
+        *val = R::exp(exponent) / (sigma * R::sqrt(two * R::PI())).powi(shape.rank() as i32)
     }
 
     Ok(res)
@@ -86,10 +91,10 @@ pub fn gaussian_pdf_single_sigma(sigma: f64, shape: Shape) -> Result<Tensor<f64>
 ///     Err(TensorErrors::SigmaListLengthIncompatible(_, _))
 /// ));
 /// ```
-pub fn gaussian_pdf_multi_sigma(
-    sigma: Vec<f64>,
+pub fn gaussian_pdf_multi_sigma<R: RealField>(
+    sigma: Vec<R>,
     shape: Shape,
-) -> Result<Tensor<f64>, TensorErrors> {
+) -> Result<Tensor<R>, TensorErrors<R>> {
     if sigma.len() != shape.rank() {
         return Err(TensorErrors::SigmaListLengthIncompatible(
             sigma.len(),
@@ -97,36 +102,38 @@ pub fn gaussian_pdf_multi_sigma(
         ));
     }
 
-    if !sigma.iter().all(|x| x > &0.0) {
+    if !sigma.iter().all(|x| x > &R::zero()) {
         return Err(TensorErrors::SigmaListNotAllPositive);
     }
 
-    let mut res = Tensor::<f64>::from_shape(shape.clone());
+    let mut res = Tensor::<R>::zeros(shape.clone());
 
     if shape.element_count() == 0 {
         return Ok(res);
     }
 
+    let two = real::<R>(2.0);
+
     let centre = shape
         .0
         .iter()
-        .map(|x| (x - 1).to_f64().unwrap() / 2.0)
-        .collect::<Vec<f64>>();
+        .map(|x| real::<R>(x - 1) / two)
+        .collect::<Vec<R>>();
 
     for (pos, val) in res.enumerated_iter_mut() {
-        let mut exponent = 0.0;
+        let mut exponent = R::zero();
 
         for (i, s) in sigma.iter().enumerate() {
-            exponent -= (pos[i].to_f64().unwrap() - centre[i]).powi(2) / (2.0 * s * s)
+            exponent -= (real::<R>(pos[i]) - centre[i]).powi(2) / (two * *s * *s)
         }
 
-        let mut denominator = 1.0;
+        let mut denominator = R::one();
 
         for s in sigma.iter() {
-            denominator *= s * f64::sqrt(2.0 * PI);
+            denominator *= *s * R::sqrt(two * R::PI());
         }
 
-        *val = f64::exp(exponent) / denominator;
+        *val = R::exp(exponent) / denominator;
     }
 
     Ok(res)
@@ -150,43 +157,45 @@ pub fn gaussian_pdf_multi_sigma(
 ///     Err(TensorErrors::InvalidInterval { .. })
 /// ));
 /// ```
-pub fn gaussian_sample(
-    sigma: f64,
+pub fn gaussian_sample<R: RealField + SampleUniform + Weight>(
+    sigma: R,
     shape: Shape,
-    min: f64,
-    max: f64,
-) -> Result<Tensor<f64>, TensorErrors> {
+    min: R,
+    max: R,
+) -> Result<Tensor<R>, TensorErrors<R>> {
     if max <= min {
         return Err(TensorErrors::InvalidInterval { min, max });
     }
 
-    if sigma <= 0.0 {
+    if sigma <= R::zero() {
         return Err(TensorErrors::NonPositiveSigma(sigma));
     }
 
-    let step_size = (max - min) / GAUSSIAN_SAMPLE_INTERVALS as f64;
+    let step_size = (max - min) / real::<R>(GAUSSIAN_SAMPLE_INTERVALS);
 
-    let mut res = Tensor::<f64>::from_shape(shape.clone());
+    let mut res = Tensor::<R>::zeros(shape.clone());
 
     if shape.element_count() == 0 {
         return Ok(res);
     }
 
+    let two = real::<R>(2.0);
+
     let dist = WeightedIndex::new(
         (0..=GAUSSIAN_SAMPLE_INTERVALS)
             .map(|x| {
-                f64::exp(
-                    -(x.to_f64().unwrap() - GAUSSIAN_SAMPLE_INTERVALS as f64 / 2.0).powi(2)
-                        / (2.0 * sigma.powi(2)),
+                R::exp(
+                    -(real::<R>(x) - real::<R>(GAUSSIAN_SAMPLE_INTERVALS) / two).powi(2)
+                        / (two * sigma.powi(2)),
                 )
             })
-            .collect::<Vec<f64>>(),
+            .collect::<Vec<R>>(),
     )
     .unwrap();
     let mut rng = rand::rng();
 
     for val in res.iter_mut() {
-        let index = dist.sample(&mut rng).to_f64().unwrap();
+        let index = real::<R>(dist.sample(&mut rng));
         *val = min + index * step_size;
     }
 
@@ -215,7 +224,10 @@ pub fn gaussian_sample(
 /// let pdf = gaussian_pdf_cov_mat(covariance, shape![3, 3]).unwrap();
 /// assert_eq!(pdf.shape(), shape![3, 3]);
 /// ```
-pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f64>, TensorErrors> {
+pub fn gaussian_pdf_cov_mat<R: RealField + Scalar>(
+    sigma: Matrix<R>,
+    shape: Shape,
+) -> Result<Tensor<R>, TensorErrors> {
     let ord = sigma.square_order()?;
 
     if ord != shape.rank() {
@@ -226,7 +238,7 @@ pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f
         return Err(TensorErrors::CovMatNotPositiveDefinite);
     }
 
-    let mut res = Tensor::<f64>::from_shape(shape.clone());
+    let mut res = Tensor::<R>::zeros(shape.clone());
 
     if shape.element_count() == 0 {
         return Ok(res);
@@ -234,26 +246,28 @@ pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f
 
     let sigma_inv = sigma.clone().inv()?;
 
+    let (half, two) = (real::<R>(0.5), real::<R>(2.0));
+
     let centre = shape
         .0
         .iter()
-        .map(|x| (x - 1).to_f64().unwrap() / 2.0)
-        .collect::<Vec<f64>>();
+        .map(|x| real::<R>(x - 1) / two)
+        .collect::<Vec<R>>();
 
-    let denom = (2.0 * PI).powf(0.5 * ord as f64) * sigma.det()?.sqrt();
+    let denom = Float::powf(two * R::PI(), half * real::<R>(ord)) * Float::sqrt(sigma.det()?);
 
     for (pos, val) in res.enumerated_iter_mut() {
         let offset = pos
             .iter()
             .zip(centre.iter())
-            .map(|(i, j)| *i as f64 - j)
-            .collect::<Matrix<f64>>();
+            .map(|(i, j)| real::<R>(*i) - *j)
+            .collect::<Matrix<R>>();
 
         let offset_t = offset.clone().transpose_mt();
 
-        let exponent = -0.5 * offset.mat_mul_mt(sigma_inv.clone().mat_mul_mt(offset_t)?)?[(0, 0)];
+        let exponent = -half * offset.mat_mul_mt(sigma_inv.clone().mat_mul_mt(offset_t)?)?[(0, 0)];
 
-        *val = exponent.exp() / denom;
+        *val = Float::exp(exponent) / denom;
     }
 
     Ok(res)
@@ -267,8 +281,8 @@ pub fn gaussian_pdf_cov_mat(sigma: Matrix<f64>, shape: Shape) -> Result<Tensor<f
 
 #[cfg(test)]
 mod gaussian_distribution_tests {
-    use float_cmp::{approx_eq, assert_approx_eq};
     use std::f64::consts::PI;
+    use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::tensor::Tensor;
@@ -331,7 +345,7 @@ mod gaussian_distribution_tests {
             .exp()
             * 2.0
             / PI;
-        assert_approx_eq!(f64, (t1 - ans).map(f64::abs).sum(), 0.0, epsilon = 1e-15);
+        assert!(((t1 - ans).map(f64::abs).sum()).approx_eq(&0.0, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -351,8 +365,8 @@ mod gaussian_distribution_tests {
         let t = gaussian_pdf_single_sigma(1.0, shape![2]).unwrap();
         let expected = (-0.125_f64).exp() / (2.0 * PI).sqrt();
 
-        assert_approx_eq!(f64, t[&[0]], expected, epsilon = 1e-15);
-        assert_approx_eq!(f64, t[&[1]], expected, epsilon = 1e-15);
+        assert!(t[&[0]].approx_eq(&expected, Tol::absolute(1e-15)));
+        assert!(t[&[1]].approx_eq(&expected, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -370,7 +384,7 @@ mod gaussian_distribution_tests {
             .exp()
             * 5.0
             / PI;
-        assert_approx_eq!(f64, (t1 - ans).map(f64::abs).sum(), 0.0, epsilon = 1e-15);
+        assert!(((t1 - ans).map(f64::abs).sum()).approx_eq(&0.0, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -416,12 +430,8 @@ mod gaussian_distribution_tests {
             ],
         )
         .unwrap();
-        assert!(approx_eq!(
-            Tensor<f64>,
-            gaussian_pdf_cov_mat(cov, shape![3, 4]).unwrap(),
-            ans,
-            epsilon = 1e-10
-        ));
+        assert!((gaussian_pdf_cov_mat(cov, shape![3, 4]).unwrap())
+            .approx_eq(&ans, Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -436,7 +446,7 @@ mod gaussian_distribution_tests {
 
     #[test]
     fn invalid_cov_mat_shape_not_right_dim() {
-        let err = gaussian_pdf_cov_mat(Matrix::eye(2), shape![1]).unwrap_err();
+        let err = gaussian_pdf_cov_mat(Matrix::<f64>::eye(2), shape![1]).unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(_, _)));
     }
 
@@ -454,15 +464,15 @@ mod gaussian_distribution_tests {
     fn gaussian_pdf_single_sigma_rank_zero() {
         let t = gaussian_pdf_single_sigma(1.0, shape![]).unwrap();
         assert_eq!(t.shape().rank(), 0);
-        assert_approx_eq!(f64, t[&[]], 1.0, epsilon = 1e-15);
+        assert!(t[&[]].approx_eq(&1.0, Tol::absolute(1e-15)));
     }
 
     #[test]
     fn gaussian_pdf_multi_sigma_rank_zero() {
-        let t = gaussian_pdf_multi_sigma(vec![], shape![]).unwrap();
+        let t = gaussian_pdf_multi_sigma::<f64>(vec![], shape![]).unwrap();
         assert_eq!(t.shape().rank(), 0);
         // Exponent 0, Denominator 1
-        assert_approx_eq!(f64, t[&[]], 1.0, epsilon = 1e-15);
+        assert!(t[&[]].approx_eq(&1.0, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -477,7 +487,7 @@ mod gaussian_distribution_tests {
         let cov = Matrix::<f64>::new(0, 0, vec![]).unwrap();
         let t = gaussian_pdf_cov_mat(cov, shape![]).unwrap();
         assert_eq!(t.shape().rank(), 0);
-        assert_approx_eq!(f64, t[&[]], 1.0, epsilon = 1e-15);
+        assert!(t[&[]].approx_eq(&1.0, Tol::absolute(1e-15)));
     }
 
     #[test]
@@ -500,8 +510,34 @@ mod gaussian_distribution_tests {
 
     #[test]
     fn gaussian_pdf_cov_mat_empty_tensor() {
-        let cov = Matrix::eye(2);
+        let cov = Matrix::<f64>::eye(2);
         let t = gaussian_pdf_cov_mat(cov, shape![2, 0]).unwrap();
         assert_eq!(t.len(), 0);
+    }
+
+    #[test]
+    fn gaussian_f32() {
+        let tol = Tol::absolute(1e-4);
+
+        let single = gaussian_pdf_single_sigma(1.0f32, shape![1]).unwrap();
+        assert!(single[&[0]].approx_eq(&(1.0 / (2.0 * std::f32::consts::PI).sqrt()), tol));
+
+        let multi = gaussian_pdf_multi_sigma(vec![1.0f32, 2.0], shape![1, 1]).unwrap();
+        assert!(multi[&[0, 0]].approx_eq(&(1.0 / (4.0 * std::f32::consts::PI)), tol));
+
+        let cov = gaussian_pdf_cov_mat(Matrix::<f32>::eye(2), shape![1, 1]).unwrap();
+        assert!(cov[&[0, 0]].approx_eq(&(1.0 / (2.0 * std::f32::consts::PI)), tol));
+
+        let samples = gaussian_sample(1.0f32, shape![50], -2.0, 3.0).unwrap();
+        assert!(samples.iter().all(|x| (-2.0..=3.0).contains(x)));
+
+        assert_eq!(
+            gaussian_pdf_single_sigma(-1.0f32, shape![1]).unwrap_err(),
+            TensorErrors::<f32>::NonPositiveSigma(-1.0)
+        );
+        assert_eq!(
+            gaussian_sample(1.0f32, shape![1], 1.0, 0.5).unwrap_err(),
+            TensorErrors::<f32>::InvalidInterval { min: 1.0, max: 0.5 }
+        );
     }
 }
