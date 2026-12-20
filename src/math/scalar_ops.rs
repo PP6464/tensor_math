@@ -26,6 +26,7 @@ use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
 use crate::definitions::traits::{real, RealField, Scalar};
 use crate::definitions::transpose::Transpose;
+use crate::utilities::internal_functions::sum_of_squares_mt;
 use num::complex::ComplexFloat;
 use num::traits::Pow;
 use num::Complex;
@@ -35,17 +36,6 @@ use num::Complex;
 * Helpers
 --------------------------------------------
 */
-
-/// `|x * x|`, i.e. `x²` for real numbers (computed without an absolute value) and `|x|²` for
-/// complex numbers (computed as the absolute value of `x * x`).
-fn square_magnitude<T: Scalar>(x: T) -> T::Real {
-    let square = x * x;
-    if T::IS_REAL {
-        square.re()
-    } else {
-        square.abs()
-    }
-}
 
 /// `x` raised to the power 2 for real numbers, and `|x|` raised to the power 2 for complex
 /// numbers, using `powf` in both cases.
@@ -817,7 +807,7 @@ impl<T: Scalar> Tensor<T> {
     /// assert_eq!(result.len(), 2);
     /// ```
     pub fn norm_l2(self) -> Tensor<T> {
-        let mag = self.clone().par_map(square_magnitude).sum().sqrt();
+        let mag = sum_of_squares_mt(&self.elements).norm();
         self / T::from_real(mag)
     }
 
@@ -916,7 +906,7 @@ impl<T: Scalar> Tensor<T> {
     /// assert!(result >= 0.0);
     /// ```
     pub fn mag(self) -> T::Real {
-        self.par_map(square_magnitude).sum().sqrt()
+        sum_of_squares_mt(&self.elements).norm()
     }
 
     /// Computes the sum of the squares of the absolute values
@@ -941,7 +931,7 @@ impl<T: Scalar> Tensor<T> {
     /// assert!(result >= 0.0);
     /// ```
     pub fn mag_2(self) -> T::Real {
-        self.par_map(square_magnitude).sum()
+        sum_of_squares_mt(&self.elements).norm_sqr()
     }
 
     /// Computes the absolute value of every element
@@ -1699,7 +1689,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!(result.rows(), 2);
     /// ```
     pub fn norm_l2(self) -> Matrix<T> {
-        let mag = self.clone().par_map(square_magnitude).sum().sqrt();
+        let mag = sum_of_squares_mt(&self.elements).norm();
         self / T::from_real(mag)
     }
 
@@ -1790,7 +1780,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert!(result >= 0.0);
     /// ```
     pub fn mag(self) -> T::Real {
-        self.par_map(square_magnitude).sum().sqrt()
+        sum_of_squares_mt(&self.elements).norm()
     }
 
     /// Computes the sum of the squares of the absolute values
@@ -1813,7 +1803,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert!(result >= 0.0);
     /// ```
     pub fn mag_2(self) -> T::Real {
-        self.par_map(square_magnitude).sum()
+        sum_of_squares_mt(&self.elements).norm_sqr()
     }
 
     /// Computes the absolute value of every element
@@ -3316,5 +3306,37 @@ mod f64_c64_ops_tests {
         assert!(values
             .im()
             .approx_eq(&Tensor::new(shape![2], vec![2.0, -1.0]).unwrap(), tol));
+    }
+
+    #[test]
+    fn norms_do_not_overflow_or_underflow() {
+        // The squares of these values overflow or underflow f32, but the norms do not.
+        for scale in [1e25_f32, 1e-25] {
+            let tensor = Tensor::new(shape![2], vec![3.0 * scale, 4.0 * scale]).unwrap();
+            assert!(tensor
+                .clone()
+                .mag()
+                .approx_eq(&(5.0 * scale), Tol::eps(4.0)));
+            let normalised = tensor.norm_l2();
+            assert!(normalised[&[0]].approx_eq(&0.6, Tol::eps(4.0)));
+            assert!(normalised[&[1]].approx_eq(&0.8, Tol::eps(4.0)));
+
+            let matrix = Matrix::new(1, 2, vec![3.0 * scale, 4.0 * scale]).unwrap();
+            assert!(matrix
+                .clone()
+                .mag()
+                .approx_eq(&(5.0 * scale), Tol::eps(4.0)));
+            let normalised = matrix.norm_l2();
+            assert!(normalised[(0, 0)].approx_eq(&0.6, Tol::eps(4.0)));
+            assert!(normalised[(0, 1)].approx_eq(&0.8, Tol::eps(4.0)));
+        }
+
+        // The squared norm is only infinite when the result itself overflows.
+        let tensor = Tensor::new(shape![2], vec![3e150, 4e150]).unwrap();
+        assert!(tensor.mag_2().approx_eq(&2.5e301, Tol::eps(4.0)));
+        let matrix = Matrix::new(1, 2, vec![3e150, 4e150]).unwrap();
+        assert!(matrix.mag_2().approx_eq(&2.5e301, Tol::eps(4.0)));
+        let matrix = Matrix::new(1, 2, vec![3e200, 4e200]).unwrap();
+        assert_eq!(matrix.mag_2(), f64::INFINITY);
     }
 }

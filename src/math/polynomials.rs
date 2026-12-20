@@ -471,7 +471,7 @@ mod polynomials_tests {
         // x^2 + 1e8 x + 1: the small root is -1e-8 (to about 16 digits), which the textbook
         // formula gets wrong by 25% as -b + sqrt(d) cancels.
         let roots = solve_quadratic(&[c(1.0), c(1e8), c(1.0)]).unwrap();
-        assert!(roots[0].approx_eq(&c(-1.0000000000000000e-8), Tol::eps(4.0)));
+        assert!(roots[0].approx_eq(&c(-1e-8), Tol::eps(4.0)));
         assert!(roots[1].approx_eq(&c(-1e8), Tol::eps(4.0)));
 
         // The same in the other direction, and for a purely imaginary b.
@@ -486,7 +486,7 @@ mod polynomials_tests {
             .any(|x| x.approx_eq(&(i * 1e-8), Tol::eps(4.0))));
         assert!(roots
             .iter()
-            .any(|x| x.approx_eq(&(-i * 1.00000000000000000e8), Tol::eps(4.0))));
+            .any(|x| x.approx_eq(&(-i * 1e8), Tol::eps(4.0))));
 
         // f32 has far fewer digits, so the cancellation was even worse there.
         let roots =

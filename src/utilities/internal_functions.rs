@@ -1,3 +1,4 @@
+use crate::definitions::traits::{RealField, Scalar};
 use num::Zero;
 use rayon::iter::IndexedParallelIterator;
 use rayon::iter::ParallelIterator;
@@ -45,6 +46,174 @@ pub(crate) fn dot_vectors_mt<T: AddAssign + Mul<Output = T> + Zero + Clone + Sen
         .zip(vec2.par_chunks(DOT_PRODUCT_PAR_CHUNK_SIZE))
         .map(|(chunk1, chunk2)| dot_vectors(chunk1, chunk2))
         .reduce(|| T::zero(), |a, b| a + b)
+}
+
+/// The `k` with `x = 2^k` for `x` a positive power of 2, or more generally the exponent of the
+/// most significant bit of a positive `x`.
+fn exponent<R: RealField>(x: R) -> i32 {
+    let (mantissa, exponent, _) = x.integer_decode();
+    i32::from(exponent) + 63 - mantissa.leading_zeros() as i32
+}
+
+/// A sum of squares that never overflows or underflows unless the final result does, computed
+/// with Blue's algorithm as in LAPACK's `nrm2` (Anderson, "Algorithm 978: Safe Scaling in the
+/// Level 1 BLAS", 2017).
+///
+/// Squaring doubles a number's exponent, so `sqrt(sum |x|^2)` overflows for `|x|` above about
+/// `sqrt(max)` and loses precision for `|x|` below about `sqrt(min_positive)`, even though the
+/// norm itself is representable. Values are instead sorted into three bins: mid-sized values are
+/// squared and added directly, while tiny and huge values are first scaled by powers of 2 (which
+/// is exact) into a range where squaring is safe. The bins are combined at the end. Complex values
+/// are treated as their real and imaginary parts, so `|x|^2` is never formed unscaled.
+///
+/// Accumulators can be merged, so this also works for parallel sums.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SumOfSquares<R> {
+    /// Values below this are scaled up by `scale_small` before squaring.
+    threshold_small: R,
+    /// Values above this are scaled down by `scale_big` before squaring.
+    threshold_big: R,
+    scale_small: R,
+    scale_big: R,
+    small: R,
+    medium: R,
+    big: R,
+}
+
+impl<R: RealField> SumOfSquares<R> {
+    /// An empty sum.
+    pub(crate) fn new() -> Self {
+        // The constants of LAPACK's `la_constants`, in terms of the type's precision `t` and
+        // exponent range `[e_min, e_max]` (Fortran's `digits`, `minexponent` and `maxexponent`).
+        // `epsilon = 2^(1 - t)`, `min_positive = 2^(e_min - 1)`, and
+        // `max_value = (1 - 2^-t) 2^e_max`, whose mantissa has `t` bits.
+        let t = 1 - exponent(R::epsilon());
+        let e_min = exponent(R::min_positive_value()) + 1;
+        let e_max = exponent(R::max_value()) + 1;
+        let ceil_half = |n: i32| -(-n).div_euclid(2);
+        let floor_half = |n: i32| n.div_euclid(2);
+        let two = R::one() + R::one();
+
+        SumOfSquares {
+            threshold_small: two.powi(ceil_half(e_min - 1)),
+            threshold_big: two.powi(floor_half(e_max - t + 1)),
+            scale_small: two.powi(-floor_half(e_min - t)),
+            scale_big: two.powi(-ceil_half(e_max + t - 1)),
+            small: R::zero(),
+            medium: R::zero(),
+            big: R::zero(),
+        }
+    }
+
+    /// Adds `x^2`.
+    pub(crate) fn add_real(&mut self, x: R) {
+        let x = x.abs();
+        if x > self.threshold_big {
+            self.big += (x * self.scale_big).powi(2);
+        } else if x < self.threshold_small {
+            self.small += (x * self.scale_small).powi(2);
+        } else {
+            // NaN also ends up here, as every comparison with it is false.
+            self.medium += x * x;
+        }
+    }
+
+    /// Adds `|x|^2`.
+    pub(crate) fn add<T: Scalar<Real = R>>(&mut self, x: T) {
+        self.add_real(x.re());
+        if !T::IS_REAL {
+            self.add_real(x.im());
+        }
+    }
+
+    /// Combines two sums.
+    pub(crate) fn merge(mut self, other: Self) -> Self {
+        self.small += other.small;
+        self.medium += other.medium;
+        self.big += other.big;
+        self
+    }
+
+    /// Returns `(scale, sum)` such that the sum of squares is `scale^2 * sum`.
+    fn scaled(self) -> (R, R) {
+        let medium_nonzero = self.medium > R::zero() || self.medium.is_nan();
+        if self.big > R::zero() {
+            // Small values are negligible next to big ones. Medium ones may not be, so they are
+            // rescaled into the big bin.
+            let mut big = self.big;
+            if medium_nonzero {
+                big += (self.medium * self.scale_big) * self.scale_big;
+            }
+            (R::one() / self.scale_big, big)
+        } else if self.small > R::zero() {
+            if medium_nonzero {
+                // Combine as `y_max^2 (1 + (y_min / y_max)^2)`, which cannot overflow or
+                // underflow harmfully.
+                let medium = self.medium.sqrt();
+                let small = self.small.sqrt() / self.scale_small;
+                let (y_min, y_max) = if small > medium {
+                    (medium, small)
+                } else {
+                    (small, medium)
+                };
+                (
+                    R::one(),
+                    y_max * y_max * (R::one() + (y_min / y_max).powi(2)),
+                )
+            } else {
+                (R::one() / self.scale_small, self.small)
+            }
+        } else {
+            (R::one(), self.medium)
+        }
+    }
+
+    /// The square root of the sum of squares, i.e. the 2-norm of the values added.
+    pub(crate) fn norm(self) -> R {
+        let (scale, sum) = self.scaled();
+        scale * sum.sqrt()
+    }
+
+    /// The sum of squares, i.e. the squared 2-norm of the values added. This only overflows or
+    /// underflows if the result itself does.
+    pub(crate) fn norm_sqr(self) -> R {
+        let (scale, sum) = self.scaled();
+        (sum * scale) * scale
+    }
+}
+
+impl<R: RealField> Default for SumOfSquares<R> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Sums the squares of the magnitudes of the values without overflow or harmful underflow. See
+/// [`SumOfSquares`].
+pub(crate) fn sum_of_squares<T: Scalar>(
+    values: impl IntoIterator<Item = T>,
+) -> SumOfSquares<T::Real> {
+    let mut sum = SumOfSquares::new();
+    values.into_iter().for_each(|x| sum.add(x));
+    sum
+}
+
+/// The 2-norm `sqrt(sum |x|^2)` of the values, computed without overflow or harmful underflow. See
+/// [`SumOfSquares`].
+pub(crate) fn norm2<T: Scalar>(values: impl IntoIterator<Item = T>) -> T::Real {
+    sum_of_squares(values).norm()
+}
+
+/// [`sum_of_squares`] using many threads for long slices.
+pub(crate) fn sum_of_squares_mt<T: Scalar>(values: &[T]) -> SumOfSquares<T::Real> {
+    if values.len() < PARALLEL_THRESHOLD {
+        return sum_of_squares(values.iter().copied());
+    }
+    let empty = SumOfSquares::new();
+    values
+        .par_chunks(PARALLEL_THRESHOLD)
+        .map(|chunk| sum_of_squares(chunk.iter().copied()))
+        .reduce(|| empty, SumOfSquares::merge)
 }
 
 /// Splits (mutable) work between parallel and sequential processing.
@@ -279,5 +448,91 @@ mod noncommutative_dot_tests {
         let res_swapped = dot_vectors_mt(&v2, &v1);
         assert_eq!(res, NC(11, 9));
         assert_eq!(res_swapped, NC(11, 5));
+    }
+}
+
+#[cfg(test)]
+mod sum_of_squares_tests {
+    use super::{norm2, sum_of_squares, sum_of_squares_mt, SumOfSquares, PARALLEL_THRESHOLD};
+    use crate::definitions::approx_eq::{ApproxEq, Tol};
+    use num::complex::{Complex32, Complex64};
+
+    #[test]
+    fn constants_match_lapack() {
+        // The values of LAPACK's `la_constants` for double and single precision.
+        let f64_sum = SumOfSquares::<f64>::new();
+        assert_eq!(f64_sum.threshold_small, 2f64.powi(-511));
+        assert_eq!(f64_sum.threshold_big, 2f64.powi(486));
+        assert_eq!(f64_sum.scale_small, 2f64.powi(537));
+        assert_eq!(f64_sum.scale_big, 2f64.powi(-538));
+
+        let f32_sum = SumOfSquares::<f32>::new();
+        assert_eq!(f32_sum.threshold_small, 2f32.powi(-63));
+        assert_eq!(f32_sum.threshold_big, 2f32.powi(52));
+        assert_eq!(f32_sum.scale_small, 2f32.powi(75));
+        assert_eq!(f32_sum.scale_big, 2f32.powi(-76));
+    }
+
+    #[test]
+    fn norm2_of_ordinary_values() {
+        assert_eq!(norm2([3.0_f64, 4.0]), 5.0);
+        assert_eq!(norm2([Complex64::new(3.0, 4.0)]), 5.0);
+        assert_eq!(norm2([Complex32::new(3.0, 4.0)]), 5.0);
+        assert_eq!(norm2(Vec::<f64>::new()), 0.0);
+        assert_eq!(norm2([0.0_f64, -0.0]), 0.0);
+        assert_eq!(sum_of_squares([3.0_f64, -4.0]).norm_sqr(), 25.0);
+    }
+
+    #[test]
+    fn norm2_does_not_overflow_or_underflow() {
+        let tol = Tol::eps(4.0);
+        // Squaring any of these overflows or underflows, but the norms are representable.
+        for scale in [1e300, 1e-300, 1e200, 1e-200, 1e160, 1e-160] {
+            assert!(norm2([3.0 * scale, 4.0 * scale]).approx_eq(&(5.0 * scale), tol));
+            assert!(
+                norm2([Complex64::new(3.0 * scale, -4.0 * scale)]).approx_eq(&(5.0 * scale), tol)
+            );
+        }
+        for scale in [1e30_f32, 1e-30, 1e25, 1e-25] {
+            assert!(norm2([3.0 * scale, 4.0 * scale]).approx_eq(&(5.0 * scale), Tol::eps(4.0)));
+        }
+
+        // Mixtures of the bins: tiny values next to big ones are negligible, but not next to tiny
+        // ones; medium ones are not negligible next to big ones.
+        assert!(norm2([1e-300, 3e200, 4e200]).approx_eq(&5e200, tol));
+        assert!(norm2([3e-300, 4e-300, 1e-160]).approx_eq(&1e-160, tol));
+        assert!(norm2([1e-155, 1e-155]).approx_eq(&(2f64.sqrt() * 1e-155), tol));
+        assert!(norm2([3e150, 4.0]).approx_eq(&3e150, tol));
+        assert!(norm2([1e146, 1e147]).approx_eq(&(101f64.sqrt() * 1e146), tol));
+
+        // The squared norm only overflows if the result does.
+        assert!(sum_of_squares([3e150, 4e150])
+            .norm_sqr()
+            .approx_eq(&2.5e301, tol));
+        assert_eq!(sum_of_squares([3e200, 4e200]).norm_sqr(), f64::INFINITY);
+    }
+
+    #[test]
+    fn norm2_propagates_infinity_and_nan() {
+        assert_eq!(norm2([1.0, f64::INFINITY]), f64::INFINITY);
+        assert_eq!(norm2([1e-300, f64::NEG_INFINITY]), f64::INFINITY);
+        assert!(norm2([1.0, f64::NAN]).is_nan());
+        assert!(norm2([1e-300, f64::NAN]).is_nan());
+        assert!(norm2([1e300, f64::NAN]).is_nan());
+        assert!(norm2([f64::INFINITY, f64::NAN]).is_nan());
+        assert!(norm2([Complex64::new(f64::NAN, 0.0)]).is_nan());
+    }
+
+    #[test]
+    fn parallel_sum_of_squares_matches_sequential() {
+        let n = 4 * PARALLEL_THRESHOLD + 3;
+        for scale in [1e-200, 1.0, 1e200] {
+            let values = (0..n).map(|i| (i % 7) as f64 * scale).collect::<Vec<_>>();
+            let parallel = sum_of_squares_mt(&values).norm();
+            let sequential = norm2(values.iter().copied());
+            // Summing in a different order changes the rounding by up to about n * eps.
+            assert!(parallel.approx_eq(&sequential, Tol::eps(n as f64)));
+            assert!(parallel.is_finite() && parallel > 0.0);
+        }
     }
 }

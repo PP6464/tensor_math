@@ -378,7 +378,14 @@ fn bench_tensor_f64_fft_conv(c: &mut Criterion) {
 
 fn bench_matrix_f64_fft_rows(c: &mut Criterion) {
     let mut group = c.benchmark_group("fft_rows");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -395,7 +402,14 @@ fn bench_matrix_f64_fft_rows(c: &mut Criterion) {
 
 fn bench_matrix_f64_fft_cols(c: &mut Criterion) {
     let mut group = c.benchmark_group("fft_cols");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -412,7 +426,14 @@ fn bench_matrix_f64_fft_cols(c: &mut Criterion) {
 
 fn bench_matrix_f64_fft(c: &mut Criterion) {
     let mut group = c.benchmark_group("fft");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -429,7 +450,14 @@ fn bench_matrix_f64_fft(c: &mut Criterion) {
 
 fn bench_matrix_f64_ifft_rows(c: &mut Criterion) {
     let mut group = c.benchmark_group("ifft_rows");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -446,7 +474,14 @@ fn bench_matrix_f64_ifft_rows(c: &mut Criterion) {
 
 fn bench_matrix_f64_ifft_cols(c: &mut Criterion) {
     let mut group = c.benchmark_group("ifft_cols");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -463,7 +498,14 @@ fn bench_matrix_f64_ifft_cols(c: &mut Criterion) {
 
 fn bench_matrix_f64_ifft(c: &mut Criterion) {
     let mut group = c.benchmark_group("ifft");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = Matrix::<f64>::rand(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -930,7 +972,14 @@ fn bench_tensor_c64_fft_conv(c: &mut Criterion) {
 
 fn bench_matrix_c64_fft_rows(c: &mut Criterion) {
     let mut group = c.benchmark_group("fft_rows");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = rand_complex_matrix(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -947,7 +996,14 @@ fn bench_matrix_c64_fft_rows(c: &mut Criterion) {
 
 fn bench_matrix_c64_fft_cols(c: &mut Criterion) {
     let mut group = c.benchmark_group("fft_cols");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = rand_complex_matrix(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -964,7 +1020,14 @@ fn bench_matrix_c64_fft_cols(c: &mut Criterion) {
 
 fn bench_matrix_c64_fft(c: &mut Criterion) {
     let mut group = c.benchmark_group("fft");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = rand_complex_matrix(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -981,7 +1044,14 @@ fn bench_matrix_c64_fft(c: &mut Criterion) {
 
 fn bench_matrix_c64_ifft_rows(c: &mut Criterion) {
     let mut group = c.benchmark_group("ifft_rows");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = rand_complex_matrix(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -998,7 +1068,14 @@ fn bench_matrix_c64_ifft_rows(c: &mut Criterion) {
 
 fn bench_matrix_c64_ifft_cols(c: &mut Criterion) {
     let mut group = c.benchmark_group("ifft_cols");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = rand_complex_matrix(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");
@@ -1015,7 +1092,14 @@ fn bench_matrix_c64_ifft_cols(c: &mut Criterion) {
 
 fn bench_matrix_c64_ifft(c: &mut Criterion) {
     let mut group = c.benchmark_group("ifft");
-    for &(rows, cols) in &[(32, 32), (64, 64), (100, 100), (128, 128), (256, 256), (512, 512)] {
+    for &(rows, cols) in &[
+        (32, 32),
+        (64, 64),
+        (100, 100),
+        (128, 128),
+        (256, 256),
+        (512, 512),
+    ] {
         let m = rand_complex_matrix(rows, cols);
         group.throughput(Throughput::Elements((rows * cols) as u64));
         let label = format!("{rows}x{cols}");

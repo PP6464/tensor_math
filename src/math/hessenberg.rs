@@ -2,6 +2,7 @@ use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
 use crate::definitions::traits::{real, Scalar};
+use crate::utilities::internal_functions::norm2;
 use num::{Float, Zero};
 /*
 --------------------------------------------
@@ -212,7 +213,7 @@ impl<T: Scalar> Matrix<T> {
         for i in 0..ord - 2 {
             let s = i + 1;
             let mut u: Vec<T> = (s..ord).map(|r| h[(r, i)]).collect();
-            let norm = u.iter().map(|x| x.norm_sqr()).sum::<T::Real>().sqrt();
+            let norm = norm2(u.iter().copied());
             let x0 = u[0];
             // Choosing alpha opposite x0's phase (its sign for real values) makes x0 - alpha
             // add magnitudes, avoiding cancellation when forming the reflector vector.
@@ -225,7 +226,7 @@ impl<T: Scalar> Matrix<T> {
             };
             let alpha = -phase * norm;
             u[0] -= alpha;
-            let vnorm = u.iter().map(|x| x.norm_sqr()).sum::<T::Real>().sqrt();
+            let vnorm = norm2(u.iter().copied());
             // As in LAPACK's `larfg`, the reflection is only skipped when the column is exactly 0.
             // Any other column, however small, gives a unit vector `u` and so a stable reflection.
             if vnorm == T::Real::zero() {
@@ -1018,6 +1019,40 @@ mod hessenberg_tests {
                 .mat_mul(q.transpose())
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
+            assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));
+        }
+    }
+
+    #[test]
+    fn hessenberg_handles_values_whose_squares_overflow_or_underflow() {
+        let elements = vec![
+            4.0, 1.0, -2.0, 2.0, 1.0, 2.0, 0.0, 1.0, -2.0, 0.0, 3.0, -2.0, 2.0, 1.0, -2.0, -1.0,
+        ];
+        let a = Matrix::<f64>::new(4, 4, elements.clone()).unwrap();
+        for scale in [1e-200, 1e200] {
+            let scaled = a.clone() * scale;
+            let (h, q) = scaled.clone().upper_hessenberg().unwrap();
+            assert!(q
+                .clone()
+                .mat_mul(h.clone())
+                .unwrap()
+                .mat_mul(q.transpose())
+                .unwrap()
+                .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
+            assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));
+        }
+
+        let a = Matrix::<f32>::new(4, 4, elements.iter().map(|&x| x as f32).collect()).unwrap();
+        for scale in [1e-25, 1e25] {
+            let scaled = a.clone() * scale;
+            let (h, q) = scaled.clone().upper_hessenberg().unwrap();
+            assert!(q
+                .clone()
+                .mat_mul(h.clone())
+                .unwrap()
+                .mat_mul(q.transpose())
+                .unwrap()
+                .approx_eq(&scaled, Tol::absolute(1e-5 * scale)));
             assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));
         }
     }

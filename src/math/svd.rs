@@ -1,6 +1,7 @@
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::{real, RealField, Scalar};
+use crate::utilities::internal_functions::{norm2, sum_of_squares};
 use num::{Float, One, Zero};
 use std::cmp::Ordering;
 
@@ -93,18 +94,12 @@ impl<T: Scalar> Matrix<T> {
 
             for p in 0..n {
                 for q in (p + 1)..n {
-                    let alpha = (0..n)
-                        .map(|x| w[(x, p)] * w[(x, p)].conj())
-                        .sum::<T>()
-                        .abs();
-                    let beta = (0..n)
-                        .map(|x| w[(x, q)] * w[(x, q)].conj())
-                        .sum::<T>()
-                        .abs();
+                    let alpha = sum_of_squares((0..n).map(|x| w[(x, p)])).norm_sqr();
+                    let beta = sum_of_squares((0..n).map(|x| w[(x, q)])).norm_sqr();
                     let gamma = (0..n).map(|x| w[(x, p)].conj() * w[(x, q)]).sum::<T>();
 
                     if gamma == T::zero()
-                        || rotation_tol.negligible(gamma.abs(), (alpha * beta).sqrt())
+                        || rotation_tol.negligible(gamma.abs(), alpha.sqrt() * beta.sqrt())
                     {
                         continue;
                     }
@@ -149,7 +144,7 @@ impl<T: Scalar> Matrix<T> {
         }
 
         let mut sigma = (0..n)
-            .map(|i| (0..n).map(|j| w[(j, i)].norm_sqr()).sum::<T::Real>().sqrt())
+            .map(|i| norm2((0..n).map(|j| w[(j, i)])))
             .enumerate()
             .collect::<Vec<_>>();
         sigma.sort_by(|(_, v), (_, u)| u.partial_cmp(v).unwrap_or(Ordering::Equal));
@@ -229,10 +224,7 @@ impl<T: Scalar> Matrix<T> {
                         }
                     }
 
-                    let norm = (0..n)
-                        .map(|row| vector[row].norm_sqr())
-                        .sum::<T::Real>()
-                        .sqrt();
+                    let norm = norm2((0..n).map(|row| vector[row]));
                     if best.as_ref().is_none_or(|(_, best_norm)| norm > *best_norm) {
                         best = Some((vector, norm));
                     }

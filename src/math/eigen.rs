@@ -4,6 +4,7 @@ use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::RealField;
 use crate::math::polynomials::solve_quadratic;
 use crate::math::schur::{negligible_subdiagonal, MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION};
+use crate::utilities::internal_functions::norm2;
 use num::complex::ComplexFloat;
 use num::{Complex, One, Zero};
 
@@ -183,7 +184,7 @@ fn eigenvectors_from_schur_form<R: RealField>(
     // multiple of `n * eps * ||H||`, so differences smaller than that cannot be told apart from 0:
     // the default tolerance scaled by the order is used relative to `||H||_F`.
     let tol = Tol::eps(16.0 * ord as f64);
-    let h_norm = h.elements.iter().map(|x| x.norm_sqr()).sum::<R>().sqrt();
+    let h_norm = norm2(h.elements.iter().copied());
 
     for (col, &eigenvalue) in eigenvalues.iter().enumerate() {
         let mut schur_vector = vec![Complex::zero(); ord];
@@ -228,11 +229,7 @@ fn eigenvectors_from_schur_form<R: RealField>(
             continue;
         }
 
-        let norm = schur_vector
-            .iter()
-            .map(|value| value.norm_sqr())
-            .sum::<R>()
-            .sqrt();
+        let norm = norm2(schur_vector.iter().copied());
 
         for row in 0..ord {
             let mut value = Complex::zero();
