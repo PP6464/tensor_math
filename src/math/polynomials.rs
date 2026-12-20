@@ -30,7 +30,7 @@ use num::{Complex, One, Zero};
 /// ```
 pub fn solve_quadratic<R: RealField>(
     coefficients: &[Complex<R>; 3],
-) -> Result<Vec<Complex<R>>, TensorErrors> {
+) -> Result<[Complex<R>; 2], TensorErrors> {
     if coefficients[2] == Complex::zero() {
         return Err(TensorErrors::PolynomialLeadingCoefficientZero);
     }
@@ -58,15 +58,15 @@ pub fn solve_quadratic<R: RealField>(
 
     // q is only 0 if b = d = 0, and so c = 0: then 0 is a double root.
     if q == Complex::zero() {
-        return Ok(vec![Complex::zero(); 2]);
+        return Ok([Complex::zero(), Complex::zero()]);
     }
 
     // The roots are returned in the order (-b + sqrt(d)) / 2a, (-b - sqrt(d)) / 2a, using the
     // principal square root.
     if flipped {
-        Ok(vec![q / a, c / q])
+        Ok([q / a, c / q])
     } else {
-        Ok(vec![c / q, q / a])
+        Ok([c / q, q / a])
     }
 }
 
@@ -94,7 +94,7 @@ pub fn solve_quadratic<R: RealField>(
 /// ```
 pub fn solve_cubic<R: RealField>(
     coefficients: &[Complex<R>; 4],
-) -> Result<Vec<Complex<R>>, TensorErrors> {
+) -> Result<[Complex<R>; 3], TensorErrors> {
     if coefficients[3] == Complex::zero() {
         return Err(TensorErrors::PolynomialLeadingCoefficientZero);
     }
@@ -142,7 +142,7 @@ pub fn solve_cubic<R: RealField>(
 
     let offset = b / (a * three);
 
-    Ok(vec![
+    Ok([
         s + t - offset,
         s * omega + t * omega.powi(2) - offset,
         s * omega.powi(2) + t * omega - offset,
@@ -174,7 +174,7 @@ pub fn solve_cubic<R: RealField>(
 /// ```
 pub fn solve_quartic<R: RealField>(
     coefficients: &[Complex<R>; 5],
-) -> Result<Vec<Complex<R>>, TensorErrors> {
+) -> Result<[Complex<R>; 4], TensorErrors> {
     if coefficients[4] == Complex::zero() {
         return Err(TensorErrors::PolynomialLeadingCoefficientZero);
     }
@@ -211,7 +211,7 @@ pub fn solve_quartic<R: RealField>(
         y2 = -y2;
     }
 
-    Ok(vec![
+    Ok([
         (-b + y0 + y1 + y2) / (a * four),
         (-b + y0 - y1 - y2) / (a * four),
         (-b - y0 + y1 - y2) / (a * four),
@@ -496,11 +496,11 @@ mod polynomials_tests {
         // x^2 = 0 and x^2 - 1 = 0, the latter in the order (-b + sqrt(d)) / 2a, (-b - sqrt(d)) / 2a.
         assert_eq!(
             solve_quadratic(&[c(0.0), c(0.0), c(1.0)]).unwrap(),
-            vec![c(0.0), c(0.0)]
+            [c(0.0), c(0.0)]
         );
         assert_eq!(
             solve_quadratic(&[c(-1.0), c(0.0), c(1.0)]).unwrap(),
-            vec![c(1.0), c(-1.0)]
+            [c(1.0), c(-1.0)]
         );
     }
 
@@ -521,7 +521,7 @@ mod polynomials_tests {
         // x^3 and (x + 2)^3 = x^3 + 6x^2 + 12x + 8 are triple roots, where s = t = 0.
         assert_eq!(
             solve_cubic(&[c(0.0), c(0.0), c(0.0), c(1.0)]).unwrap(),
-            vec![c(0.0); 3]
+            [c(0.0); 3]
         );
         let roots = solve_cubic(&[c(8.0), c(12.0), c(6.0), c(1.0)]).unwrap();
         assert!(roots.iter().all(|x| x.approx_eq(&c(-2.0), tol)));
