@@ -22,7 +22,7 @@ pub mod det_inv;
 pub mod dot;
 pub mod eigen;
 pub mod elementwise_ops;
-pub mod f64_c64_ops;
+pub mod scalar_ops;
 mod fft_internals;
 pub mod fft_ops;
 pub mod gaussian;
