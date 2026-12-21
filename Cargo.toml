@@ -20,6 +20,11 @@ path = "benches/math/contract_mul.rs"
 harness = false
 
 [[bench]]
+name = "bidiagonal"
+path = "benches/math/bidiagonal.rs"
+harness = false
+
+[[bench]]
 name = "cholesky"
 path = "benches/math/cholesky.rs"
 harness = false
