@@ -1,4 +1,4 @@
-//! Benchmarks for `Matrix::<f64/Complex64>::svd_full` and `svd_form_s`.
+//! Benchmarks for `Matrix::<f64/Complex64>::svd_full`, `singular_values` and `svd_form_s`.
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use num::complex::Complex64;
@@ -106,6 +106,42 @@ fn bench_svd_form_s(c: &mut Criterion) {
     group.finish();
 }
 
+fn bench_singular_values_square(c: &mut Criterion) {
+    let mut group = c.benchmark_group("singular_values/square");
+    for ord in SQUARE_SIZES {
+        let a = Matrix::<f64>::rand(ord, ord);
+        let z = random_c64(ord, ord);
+        group.throughput(Throughput::Elements((ord * ord) as u64));
+        let label = format!("{ord}x{ord}");
+
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
+            bench.iter(|| black_box(a.clone().singular_values().expect("SVD must succeed")));
+        });
+        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+            bench.iter(|| black_box(z.clone().singular_values().expect("SVD must succeed")));
+        });
+    }
+    group.finish();
+}
+
+fn bench_singular_values_rect(c: &mut Criterion) {
+    let mut group = c.benchmark_group("singular_values/rect");
+    for (rows, cols) in RECT_SIZES {
+        let a = Matrix::<f64>::rand(rows, cols);
+        let z = random_c64(rows, cols);
+        group.throughput(Throughput::Elements((rows * cols) as u64));
+        let label = format!("{rows}x{cols}");
+
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
+            bench.iter(|| black_box(a.clone().singular_values().expect("SVD must succeed")));
+        });
+        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+            bench.iter(|| black_box(z.clone().singular_values().expect("SVD must succeed")));
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     name = svd_benches;
     config = Criterion::default().sample_size(10);
@@ -114,6 +150,8 @@ criterion_group!(
         bench_c64_svd_square,
         bench_f64_svd_rect,
         bench_c64_svd_rect,
+        bench_singular_values_square,
+        bench_singular_values_rect,
         bench_svd_form_s,
 );
 
