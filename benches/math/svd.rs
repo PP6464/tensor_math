@@ -26,7 +26,7 @@ fn bench_f64_svd_square(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().svd_full();
+                let r = a.clone().svd_full().expect("SVD must succeed");
                 black_box(r);
             });
         });
@@ -44,7 +44,7 @@ fn bench_c64_svd_square(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().svd_full();
+                let r = a.clone().svd_full().expect("SVD must succeed");
                 black_box(r);
             });
         });
@@ -62,7 +62,7 @@ fn bench_f64_svd_rect(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().svd_full();
+                let r = a.clone().svd_full().expect("SVD must succeed");
                 black_box(r);
             });
         });
@@ -80,7 +80,7 @@ fn bench_c64_svd_rect(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().svd_full();
+                let r = a.clone().svd_full().expect("SVD must succeed");
                 black_box(r);
             });
         });

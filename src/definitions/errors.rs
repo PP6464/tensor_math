@@ -91,4 +91,6 @@ pub enum TensorErrors<R: RealField = f64> {
     ReslicingNegativePosition(&'static str, Vec<isize>),
     #[error("Non positive-definite matrix")]
     NonPositiveDefiniteMatrix,
+    #[error("SVD did not converge")]
+    SVDDidNotConverge,
 }
