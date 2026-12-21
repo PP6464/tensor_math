@@ -70,6 +70,11 @@ path = "benches/math/lu_decomp.rs"
 harness = false
 
 [[bench]]
+name = "pinv"
+path = "benches/math/pinv.rs"
+harness = false
+
+[[bench]]
 name = "row_echelon"
 path = "benches/math/row_echelon.rs"
 harness = false
