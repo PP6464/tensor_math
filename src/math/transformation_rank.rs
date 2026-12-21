@@ -2,6 +2,7 @@ use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
+use crate::math::pinv::numerical_rank;
 
 impl<T: Scalar> Matrix<T> {
     /// Gives the numerical rank of the transformation represented by this matrix (of shape
@@ -36,18 +37,11 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!(matrix.transformation_rank().unwrap(), 1);
     /// ```
     pub fn transformation_rank(self) -> Result<usize, TensorErrors<T::Real>> {
+        // The same cutoff as `pinv`, so that the pseudoinverse inverts exactly `rank` singular
+        // values. `max(m, n)` comes from the shape before `singular_values` transposes or reduces
+        // the matrix.
         let tol = Tol::<T::Real>::eps(self.rows.max(self.cols) as f64);
-        // Sorted in descending order, so the first value is the scale and the values above the
-        // cutoff are a prefix. If the matrix is zero (or empty), every value is negligible
-        // (against the absolute floor of `tol`) and the rank is 0.
-        let sigma = self.singular_values()?;
-        let Some(&largest) = sigma.first() else {
-            return Ok(0);
-        };
-        Ok(sigma
-            .iter()
-            .take_while(|&&x| !tol.negligible(x, largest))
-            .count())
+        Ok(numerical_rank(&self.singular_values()?, tol))
     }
 }
 
