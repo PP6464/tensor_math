@@ -290,6 +290,14 @@ impl<T> Matrix<T> {
 
     /// Swaps two rows in the matrix without bounds checking.
     pub(crate) unsafe fn swap_rows_unchecked(&mut self, row1: usize, row2: usize) {
+        debug_assert!(
+            row1 < self.rows && row2 < self.rows,
+            "Matrix::swap_rows_unchecked: rows ({row1}, {row2}) must be below {}",
+            self.rows
+        );
+        if row1 == row2 {
+            return;
+        }
         let min = row1.min(row2);
         let max = row1.max(row2);
         let cols = self.cols;
