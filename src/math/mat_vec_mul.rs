@@ -3,10 +3,11 @@ use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
 use crate::definitions::shape::Shape;
 use crate::shape;
-use crate::utilities::internal_functions::dot_vectors;
+use crate::utilities::internal_functions::{dot_vectors, PARALLEL_THRESHOLD};
 use num::Zero;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
-use std::ops::{Add, AddAssign, Mul};
+use rayon::slice::ParallelSliceMut;
+use std::ops::{Add, AddAssign, Mul, Range};
 
 fn validate_input_length(
     matrix_shape: Shape,
@@ -46,6 +47,60 @@ fn validate_output_length(
 * Matrix vector products
 --------------------------------------------
 */
+
+/// Smallest number of output columns handed to one parallel task in [`par_accumulate_scaled_rows`],
+/// so that each task still reads reasonably long contiguous runs of every row.
+const VEC_MAT_MIN_COLUMN_BLOCK: usize = 64;
+/// Aim for this many column blocks per thread, so uneven progress between threads evens out.
+const VEC_MAT_BLOCKS_PER_THREAD: usize = 4;
+
+/// Computes `out = vᵀB` restricted to the columns `cols` of `B`, where `rows` yields the rows of `B`,
+/// as the weighted row sum `out = Σᵢ v[i] · B[i, cols]`.
+///
+/// Every row is read contiguously, so this needs no copy or transpose of `B`. Each entry of `out` is
+/// accumulated over the rows in order, starting from zero, and `v[i]` is always the left operand.
+fn accumulate_scaled_rows<'a, T>(
+    v: &[T],
+    rows: impl Iterator<Item = &'a [T]>,
+    cols: Range<usize>,
+    out: &mut [T],
+) where
+    T: 'a + Clone + Mul<Output = T> + AddAssign + Zero,
+{
+    out.iter_mut().for_each(|o| *o = T::zero());
+    for (vi, row) in v.iter().zip(rows) {
+        for (o, b) in out.iter_mut().zip(&row[cols.clone()]) {
+            *o += vi.clone() * b.clone();
+        }
+    }
+}
+
+/// Parallel version of [`accumulate_scaled_rows`] over all the columns of `b`.
+///
+/// The columns of `out` are split into contiguous blocks, one per task; each task loops over every
+/// row of `b` and reads only its block of the row. Tasks never share output entries, and every entry
+/// is summed in the same order as the serial kernel, so the result is identical to it.
+fn par_accumulate_scaled_rows<T>(v: &[T], b: &MatrixSlice<'_, T>, out: &mut [T])
+where
+    T: Clone + Mul<Output = T> + AddAssign + Zero + Send + Sync,
+{
+    let cols = out.len();
+    let threads = rayon::current_num_threads();
+    if threads <= 1 || b.rows() * cols < PARALLEL_THRESHOLD || cols < 2 * VEC_MAT_MIN_COLUMN_BLOCK {
+        accumulate_scaled_rows(v, b.iter_rows(), 0..cols, out);
+        return;
+    }
+
+    let block = cols
+        .div_ceil(threads * VEC_MAT_BLOCKS_PER_THREAD)
+        .max(VEC_MAT_MIN_COLUMN_BLOCK);
+    out.par_chunks_mut(block)
+        .enumerate()
+        .for_each(|(k, out_block)| {
+            let start = k * block;
+            accumulate_scaled_rows(v, b.iter_rows(), start..start + out_block.len(), out_block);
+        });
+}
 
 impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
@@ -155,12 +210,8 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        let mut res: Vec<T> = Vec::with_capacity(self.cols);
-
-        self.transpose()
-            .iter_rows()
-            .for_each(|chunk| res.push(dot_vectors(v, chunk)));
-
+        let mut res = vec![T::zero(); self.cols];
+        accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols, &mut res);
         res
     }
 
@@ -192,23 +243,8 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        let mut res: Vec<T> = Vec::with_capacity(self.cols);
-        let buf = res.spare_capacity_mut();
-
-        let cols = self.cols;
-
-        self.transpose_mt()
-            .par_iter_rows()
-            .zip(buf.par_iter_mut())
-            .for_each(|(chunk, out)| {
-                out.write(dot_vectors(v, chunk));
-            });
-
-        // SAFETY: Every element below the new length is initialized before the vector is exposed.
-        unsafe {
-            res.set_len(cols);
-        }
-
+        let mut res = vec![T::zero(); self.cols];
+        par_accumulate_scaled_rows(v, &self.as_matrix_slice(), &mut res);
         res
     }
 
@@ -313,9 +349,7 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        out.iter_mut()
-            .zip(self.transpose().iter_rows())
-            .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(v, chunk));
+        accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols, out);
     }
 
     /// Computes the product of a vector with this matrix and stores it into `out`.
@@ -348,9 +382,7 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        out.par_iter_mut()
-            .zip(self.transpose().par_iter_rows())
-            .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(v, chunk));
+        par_accumulate_scaled_rows(v, &self.as_matrix_slice(), out);
     }
 }
 
@@ -473,13 +505,8 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        let mut res: Vec<T> = Vec::with_capacity(self.cols());
-
-        self.clone_into_matrix()
-            .transpose()
-            .iter_rows()
-            .for_each(|chunk| res.push(dot_vectors(v, chunk)));
-
+        let mut res = vec![T::zero(); self.cols()];
+        accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols(), &mut res);
         res
     }
 
@@ -512,24 +539,8 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        let mut res: Vec<T> = Vec::with_capacity(self.cols());
-        let buf = res.spare_capacity_mut();
-
-        let cols = self.cols();
-
-        self.clone_into_matrix()
-            .transpose_mt()
-            .par_iter_rows()
-            .zip(buf.par_iter_mut())
-            .for_each(|(chunk, out)| {
-                out.write(dot_vectors(v, chunk));
-            });
-
-        // SAFETY: Every element below the new length is initialized before the vector is exposed.
-        unsafe {
-            res.set_len(cols);
-        }
-
+        let mut res = vec![T::zero(); self.cols()];
+        par_accumulate_scaled_rows(v, self, &mut res);
         res
     }
 
@@ -638,9 +649,7 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        out.iter_mut()
-            .zip(self.clone_into_matrix().transpose().iter_rows())
-            .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(v, chunk));
+        accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols(), out);
     }
 
     /// Computes the product of a vector with this matrix slice and stores it into `out`.
@@ -674,9 +683,7 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        out.par_iter_mut()
-            .zip(self.clone_into_matrix().transpose().par_iter_rows())
-            .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(v, chunk));
+        par_accumulate_scaled_rows(v, self, out);
     }
 }
 
@@ -829,6 +836,66 @@ mod tests {
     }
 
     #[test]
+    fn vector_matrix_products_match_reference_on_large_matrices_and_offset_slices() {
+        // Large enough (and wide enough) to take the parallel column-block path, with a column
+        // count that does not divide evenly into blocks.
+        let (rows, cols) = (37, 1001);
+        let backing = Matrix::new(
+            rows + 3,
+            cols + 5,
+            (0..(rows + 3) * (cols + 5))
+                .map(|k| ((k * 7919) % 201) as i64 - 100)
+                .collect(),
+        )
+        .unwrap();
+        let v: Vec<i64> = (0..rows).map(|i| (i as i64 * 13) % 17 - 8).collect();
+
+        // Reference: out[j] = Σᵢ v[i] · B[i, j] over the slice starting at (2, 3).
+        let reference: Vec<i64> = (0..cols)
+            .map(|j| (0..rows).map(|i| v[i] * backing[(i + 2, j + 3)]).sum())
+            .collect();
+
+        let slice = backing.slice(2..rows + 2, 3..cols + 3).unwrap();
+        assert_eq!(slice.vec_mat_mul(&v).unwrap(), reference);
+        assert_eq!(slice.vec_mat_mul_mt(&v).unwrap(), reference);
+        let mut out = vec![i64::MAX; cols];
+        slice.vec_mat_mul_into_slice(&v, &mut out).unwrap();
+        assert_eq!(out, reference);
+        let mut out = vec![i64::MAX; cols];
+        slice.vec_mat_mul_mt_into_slice(&v, &mut out).unwrap();
+        assert_eq!(out, reference);
+
+        let owned = slice.clone_into_matrix();
+        assert_eq!(owned.clone().vec_mat_mul(&v).unwrap(), reference);
+        assert_eq!(owned.clone().vec_mat_mul_mt(&v).unwrap(), reference);
+        let mut out = vec![i64::MAX; cols];
+        owned.clone().vec_mat_mul_into_slice(&v, &mut out).unwrap();
+        assert_eq!(out, reference);
+        let mut out = vec![i64::MAX; cols];
+        owned.vec_mat_mul_mt_into_slice(&v, &mut out).unwrap();
+        assert_eq!(out, reference);
+    }
+
+    #[test]
+    fn serial_and_parallel_vector_matrix_products_are_bit_identical() {
+        let (rows, cols) = (64, 777);
+        let matrix = Matrix::new(
+            rows,
+            cols,
+            (0..rows * cols)
+                .map(|k| ((k as f64) * 0.618_033_988_75).sin() * 1e3)
+                .collect(),
+        )
+        .unwrap();
+        let v: Vec<f64> = (0..rows).map(|i| ((i as f64) * 1.3).cos()).collect();
+
+        let serial = matrix.clone().vec_mat_mul(&v).unwrap();
+        let parallel = matrix.vec_mat_mul_mt(&v).unwrap();
+        let bits = |x: &[f64]| x.iter().map(|e| e.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&serial), bits(&parallel));
+    }
+
+    #[test]
     fn vector_products_handle_zero_dimensions_for_matrices_and_slices() {
         let matrix = Matrix::<i32>::new(2, 0, vec![]).unwrap();
         assert_eq!(matrix.clone().mat_vec_mul(&[]), Ok(vec![0, 0]));
@@ -968,5 +1035,35 @@ mod noncommutative_mat_vec_tests {
         assert_eq!(slice.mat_vec_mul_mt(&vector).unwrap(), mat_vec);
         assert_eq!(slice.vec_mat_mul(&vector).unwrap(), vec_mat);
         assert_eq!(slice.vec_mat_mul_mt(&vector).unwrap(), vec_mat);
+    }
+
+    #[test]
+    fn parallel_vector_matrix_multiplication_preserves_noncommutative_operand_order() {
+        // Wide enough to take the parallel column-block path.
+        let (rows, cols) = (3, 2000);
+        let matrix = Matrix::new(
+            rows,
+            cols,
+            (0..rows * cols).map(|k| nc((k % 11) as i32 - 5)).collect(),
+        )
+        .unwrap();
+        let vector = [nc(2), nc(-3), nc(4)];
+        let expected: Vec<NC> = (0..cols)
+            .map(|j| {
+                let mut acc = NC::zero();
+                for (i, vi) in vector.iter().enumerate() {
+                    acc += vi.clone() * matrix[(i, j)].clone();
+                }
+                acc
+            })
+            .collect();
+
+        assert_eq!(matrix.clone().vec_mat_mul_mt(&vector).unwrap(), expected);
+        let mut output = vec![NC::zero(); cols];
+        matrix
+            .as_matrix_slice()
+            .vec_mat_mul_mt_into_slice(&vector, &mut output)
+            .unwrap();
+        assert_eq!(output, expected);
     }
 }

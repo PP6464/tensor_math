@@ -90,7 +90,7 @@ impl Beta {
     }
 }
 
-const PARALLEL_THRESHOLD: usize = 4096;
+pub(crate) const PARALLEL_THRESHOLD: usize = 4096;
 const DOT_PRODUCT_PAR_CHUNK_SIZE: usize = 4096;
 const DOT_PRODUCT_UNROLL_FACTOR: usize = 4;
 
