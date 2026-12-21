@@ -580,7 +580,7 @@ mod eigen_tests {
             .into_complex();
 
         let Eigen { values, vectors } = m.clone().eigendecompose().unwrap();
-        assert_eq!(vectors.clone().transformation_rank(), 3);
+        assert_eq!(vectors.clone().transformation_rank().unwrap(), 3);
         for (i, value) in values.iter().enumerate() {
             let v = vectors.slice(0..3, i..i + 1).unwrap().clone_into_matrix();
             assert!(m

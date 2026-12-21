@@ -32,9 +32,9 @@ fn bench_f64_transformation_rank(c: &mut Criterion) {
             }
         );
 
-        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = a.clone().transformation_rank();
+                let r = a.clone().transformation_rank().expect("rank must succeed");
                 black_box(r);
             });
         });
@@ -73,7 +73,7 @@ fn bench_c64_transformation_rank(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = c.clone().transformation_rank();
+                let r = c.clone().transformation_rank().expect("rank must succeed");
                 black_box(r);
             });
         });
