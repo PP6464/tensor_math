@@ -1,131 +1,9 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
-use crate::definitions::matrix_slice_mut::MatrixSliceMut;
-use crate::definitions::traits::{real, Scalar};
-use crate::utilities::internal_functions::norm2;
-use num::{Float, Zero};
-/*
---------------------------------------------
-* Helpers
---------------------------------------------
-*/
-
-/// B ← (I − 2uu*) B, in place. `w` is scratch with len >= B.cols(), and `uc` is reusable
-/// scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
-unsafe fn reflect_left<T: Scalar>(
-    b: &mut MatrixSliceMut<'_, T>,
-    u: &[T],
-    uc: &mut Vec<T>,
-    w: &mut [T],
-) {
-    let w = w.get_unchecked_mut(..b.cols());
-    if T::IS_REAL {
-        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(u, w); // w = uᵀB
-    } else {
-        uc.clear();
-        uc.extend(u.iter().map(|x| x.conj()));
-        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uc, w); // w = u*B
-    }
-    let minus_two = T::from_real(-real::<T::Real>(2.0));
-    b.rank1_update_unchecked_mt(minus_two, u, w, T::one()); // B −= 2u·w  (no conj)
-}
-
-/// B ← B (I − 2uu*), in place. `y` is scratch with len >= B.rows(), and `uc` is reusable
-/// scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
-unsafe fn reflect_right<T: Scalar>(
-    b: &mut MatrixSliceMut<'_, T>,
-    u: &[T],
-    uc: &mut Vec<T>,
-    y: &mut [T],
-) {
-    let y = &mut y[..b.rows()];
-    b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = B u   (no conj)
-    let minus_two = T::from_real(-real::<T::Real>(2.0));
-    if T::IS_REAL {
-        b.rank1_update_unchecked_mt(minus_two, y, u, T::one()); // B −= 2y·uᵀ
-    } else {
-        uc.clear();
-        uc.extend(u.iter().map(|x| x.conj()));
-        b.rank1_update_unchecked_mt(minus_two, y, uc, T::one()); // B −= 2y·u*
-    }
-}
-
-/// The capacity of the scratch buffer for conj(u): it is never used for real values.
-fn conj_scratch_capacity<T: Scalar>(len: usize) -> usize {
-    if T::IS_REAL {
-        0
-    } else {
-        len
-    }
-}
-
-/*
---------------------------------------------
-* Hessenberg reflectors
---------------------------------------------
-*/
-
-/// # Examples
-///
-/// ```
-/// use tensor_math::definitions::matrix::Matrix;
-/// use tensor_math::math::hessenberg::HessenbergRaw;
-///
-/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-/// let HessenbergRaw { reflectors, .. } = matrix.upper_hessenberg_h().unwrap();
-/// let q = reflectors.accumulate_q();
-/// assert_eq!((q.rows(), q.cols()), (2, 2));
-/// ```
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
-pub struct HessenbergReflectors<T> {
-    /// One reflector vector per step, stored at the row offset it applies from.
-    /// vectors\[k\] has length (rows - k - 1).
-    vectors: Vec<Matrix<T>>,
-    rows: usize,
-}
-
-impl<T: Scalar> HessenbergReflectors<T> {
-    /// Accumulate the reflectors into a matrix Q
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    /// use tensor_math::math::hessenberg::HessenbergRaw;
-    ///
-    /// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
-    /// let HessenbergRaw { reflectors, .. } = matrix.upper_hessenberg_h().unwrap();
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (3, 3));
-    /// ```
-    ///
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    /// use tensor_math::math::hessenberg::HessenbergRaw;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
-    ///     Complex64::ZERO, Complex64::ONE]).unwrap();
-    /// let HessenbergRaw { reflectors, .. } = matrix.upper_hessenberg_h().unwrap();
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
-    /// ```
-    pub fn accumulate_q(&self) -> Matrix<T> {
-        let n = self.rows;
-        let mut q = Matrix::identity(n);
-        let mut w = vec![T::zero(); n];
-        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(n));
-
-        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-        unsafe {
-            for (k, u) in self.vectors.iter().enumerate().rev() {
-                if u.rows == 0 {
-                    continue;
-                } // skip no-op steps
-                let mut blk = q.slice_unchecked_mut(k + 1..n, k + 1..n);
-                reflect_left(&mut blk, &u.elements, &mut uc, &mut w);
-            }
-        }
-        q
-    }
-}
+use crate::definitions::traits::Scalar;
+use crate::math::reflectors::{
+    conj_scratch_capacity, householder_vector, reflect_left, reflect_right, HouseholderReflectors,
+};
 
 /*
 --------------------------------------------
@@ -155,7 +33,7 @@ pub struct Hessenberg<T> {
 
 /// The Hessenberg decomposition `A = QHQ*` given by [`Matrix::upper_hessenberg_h`] and
 /// [`Matrix::lower_hessenberg_h`], with `Q` kept as the Householder reflectors that it is the
-/// product of. `Q` can be formed with [`HessenbergReflectors::accumulate_q`] when it is needed.
+/// product of. `Q` can be formed with [`HouseholderReflectors::accumulate`] when it is needed.
 ///
 /// # Examples
 /// ```
@@ -164,14 +42,14 @@ pub struct Hessenberg<T> {
 ///
 /// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
 /// let HessenbergRaw { h, reflectors } = matrix.upper_hessenberg_h().unwrap();
-/// assert_eq!((h.rows(), reflectors.accumulate_q().cols()), (3, 3));
+/// assert_eq!((h.rows(), reflectors.accumulate().cols()), (3, 3));
 /// ```
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct HessenbergRaw<T> {
     /// The (upper or lower) Hessenberg form.
     pub h: Matrix<T>,
     /// The reflectors that `Q` is the product of.
-    pub reflectors: HessenbergReflectors<T>,
+    pub reflectors: HouseholderReflectors<T>,
 }
 
 /*
@@ -214,14 +92,14 @@ impl<T: Scalar> Matrix<T> {
         let HessenbergRaw { h, reflectors } = self.upper_hessenberg_h()?;
         Ok(Hessenberg {
             h,
-            q: reflectors.accumulate_q(),
+            q: reflectors.accumulate(),
         })
     }
 
     /// Computes the upper Hessenberg form for square matrices.
     /// Returns a [`HessenbergRaw`] with the Hessenberg form `h` and the `reflectors` that `Q` is
     /// the product of. `Q` is a unitary matrix, formed with
-    /// [`HessenbergReflectors::accumulate_q`], such that
+    /// [`HouseholderReflectors::accumulate`], such that
     /// `Q.mat_mul(h).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
@@ -233,7 +111,7 @@ impl<T: Scalar> Matrix<T> {
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// let HessenbergRaw { h, reflectors } = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     ///
     /// ```
@@ -245,7 +123,7 @@ impl<T: Scalar> Matrix<T> {
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
     /// let HessenbergRaw { h, reflectors } = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     pub fn upper_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
         self.hessenberg_reduce::<false>()
@@ -280,14 +158,14 @@ impl<T: Scalar> Matrix<T> {
         let HessenbergRaw { h, reflectors } = self.lower_hessenberg_h()?;
         Ok(Hessenberg {
             h,
-            q: reflectors.accumulate_q(),
+            q: reflectors.accumulate(),
         })
     }
 
     /// Computes the lower Hessenberg form for square matrices.
     /// Returns a [`HessenbergRaw`] with the Hessenberg form `h` and the `reflectors` that `Q` is
     /// the product of. `Q` is a unitary matrix, formed with
-    /// [`HessenbergReflectors::accumulate_q`], such that
+    /// [`HouseholderReflectors::accumulate`], such that
     /// `Q.mat_mul(h).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
@@ -299,7 +177,7 @@ impl<T: Scalar> Matrix<T> {
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// let HessenbergRaw { h, reflectors } = matrix.lower_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     ///
     /// ```
@@ -311,7 +189,7 @@ impl<T: Scalar> Matrix<T> {
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
     /// let HessenbergRaw { h, reflectors } = matrix.lower_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     pub fn lower_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
         self.hessenberg_reduce::<true>()
@@ -334,14 +212,11 @@ impl<T: Scalar> Matrix<T> {
         if ord < 3 {
             return Ok(HessenbergRaw {
                 h: self,
-                reflectors: HessenbergReflectors {
-                    vectors: Vec::new(),
-                    rows: ord,
-                },
+                reflectors: HouseholderReflectors::new(ord, 1, 0),
             });
         }
 
-        let (mut h, mut vectors) = (self, Vec::with_capacity(ord - 2));
+        let (mut h, mut reflectors) = (self, HouseholderReflectors::new(ord, 1, ord - 2));
         let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(ord));
         let mut w = vec![T::zero(); ord];
         let mut y = vec![T::zero(); ord];
@@ -355,27 +230,10 @@ impl<T: Scalar> Matrix<T> {
             } else {
                 (s..ord).map(|r| h[(r, i)]).collect()
             };
-            let norm = norm2(u.iter().copied());
-            let x0 = u[0];
-            // Choosing alpha opposite x0's phase (its sign for real values) makes x0 - alpha
-            // add magnitudes, avoiding cancellation when forming the reflector vector.
-            let phase = if x0 == T::zero() {
-                T::one()
-            } else if T::IS_REAL {
-                T::from_real(x0.re().signum())
-            } else {
-                x0 / x0.abs()
-            };
-            let alpha = -phase * norm;
-            u[0] -= alpha;
-            let vnorm = norm2(u.iter().copied());
-            // As in LAPACK's `larfg`, the reflection is only skipped when the vector is exactly 0.
-            // Any other vector, however small, gives a unit vector `u` and so a stable reflection.
-            if vnorm == T::Real::zero() {
-                vectors.push(Matrix::zeros(0, 0)); // an empty no-op reflector
+            let Some(alpha) = householder_vector(&mut u) else {
+                reflectors.push_noop(); // the vector is already 0
                 continue;
-            }
-            u.iter_mut().for_each(|x| *x /= vnorm);
+            };
 
             // Together these applications perform P H P for the reflector embedded in rows and
             // columns s... Entries that are already zero are skipped: for the upper form, the
@@ -425,16 +283,9 @@ impl<T: Scalar> Matrix<T> {
                 }
             }
 
-            vectors.push(Matrix {
-                rows: ord - s,
-                cols: 1,
-                elements: u,
-            });
+            reflectors.push(u);
         }
-        Ok(HessenbergRaw {
-            h,
-            reflectors: HessenbergReflectors { vectors, rows: ord },
-        })
+        Ok(HessenbergRaw { h, reflectors })
     }
 }
 
@@ -457,7 +308,7 @@ mod hessenberg_tests {
             h: upper_from_reflectors,
             reflectors: upper_reflectors,
         } = input.clone().upper_hessenberg_h().unwrap();
-        let upper_q_from_reflectors = upper_reflectors.accumulate_q();
+        let upper_q_from_reflectors = upper_reflectors.accumulate();
         assert!(upper
             .clone()
             .approx_eq(&upper_from_reflectors, Tol::absolute(1e-10)));
@@ -480,7 +331,7 @@ mod hessenberg_tests {
             h: lower_from_reflectors,
             reflectors: lower_reflectors,
         } = input.clone().lower_hessenberg_h().unwrap();
-        let lower_q_from_reflectors = lower_reflectors.accumulate_q();
+        let lower_q_from_reflectors = lower_reflectors.accumulate();
         assert!(lower
             .clone()
             .approx_eq(&lower_from_reflectors, Tol::absolute(1e-10)));
@@ -517,7 +368,7 @@ mod hessenberg_tests {
             h: upper_from_reflectors,
             reflectors: upper_reflectors,
         } = input.clone().upper_hessenberg_h().unwrap();
-        let upper_q_from_reflectors = upper_reflectors.accumulate_q();
+        let upper_q_from_reflectors = upper_reflectors.accumulate();
         assert!(upper
             .clone()
             .approx_eq(&upper_from_reflectors, Tol::absolute(1e-10)));
@@ -540,7 +391,7 @@ mod hessenberg_tests {
             h: lower_from_reflectors,
             reflectors: lower_reflectors,
         } = input.clone().lower_hessenberg_h().unwrap();
-        let lower_q_from_reflectors = lower_reflectors.accumulate_q();
+        let lower_q_from_reflectors = lower_reflectors.accumulate();
         assert!(lower
             .clone()
             .approx_eq(&lower_from_reflectors, Tol::absolute(1e-10)));
@@ -1154,7 +1005,7 @@ mod hessenberg_tests {
                 reflectors,
             } = a.lower_hessenberg_h().unwrap();
             assert_eq!(h_raw, h);
-            assert_eq!(reflectors.accumulate_q(), q);
+            assert_eq!(reflectors.accumulate(), q);
             // Entries right of the superdiagonal are set to exactly zero.
             for row in 0..h.rows() {
                 for col in row + 2..h.cols() {
@@ -1184,7 +1035,7 @@ mod hessenberg_tests {
         )
         .unwrap();
         let HessenbergRaw { reflectors, .. } = zero_row.clone().lower_hessenberg_h().unwrap();
-        let skipped: Vec<bool> = reflectors.vectors.iter().map(|u| u.rows == 0).collect();
+        let skipped: Vec<bool> = reflectors.vectors().iter().map(|u| u.is_empty()).collect();
         assert_eq!(skipped, [false, true, false]);
         check(zero_row.clone(), 1e-10);
         check(zero_row.into_complex(), 1e-10);

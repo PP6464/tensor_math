@@ -188,7 +188,7 @@ fn bench_f64_householder_accumulate_q(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = reflectors.accumulate_q();
+                let r = reflectors.accumulate();
                 black_box(r);
             });
         });
@@ -228,7 +228,7 @@ fn bench_c64_householder_accumulate_q(c: &mut Criterion) {
 
         group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
             bench.iter(|| {
-                let r = reflectors.accumulate_q();
+                let r = reflectors.accumulate();
                 black_box(r);
             });
         });

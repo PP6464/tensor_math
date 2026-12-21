@@ -1,181 +1,9 @@
 use crate::definitions::matrix::Matrix;
-use crate::definitions::matrix_slice_mut::MatrixSliceMut;
-use crate::definitions::traits::{real, Scalar};
-use crate::utilities::internal_functions::norm2;
-use num::{Float, Zero};
+use crate::definitions::traits::Scalar;
+use crate::math::reflectors::{
+    conj_scratch_capacity, householder_vector, reflect_left, HouseholderReflectors,
+};
 use std::cmp::min;
-
-/*
---------------------------------------------
-* Helpers
---------------------------------------------
-*/
-
-/// B ← (I − 2uu*) B, in place. `w` is scratch with len >= B.cols(), and `uc` is reusable
-/// scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
-unsafe fn reflect_left<T: Scalar>(
-    b: &mut MatrixSliceMut<'_, T>,
-    u: &[T],
-    uc: &mut Vec<T>,
-    w: &mut [T],
-) {
-    let w = w.get_unchecked_mut(..b.cols());
-    if T::IS_REAL {
-        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(u, w); // w = uᵀB
-    } else {
-        uc.clear();
-        uc.extend(u.iter().map(|x| x.conj()));
-        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uc, w); // w = u*B
-    }
-    let minus_two = T::from_real(-real::<T::Real>(2.0));
-    b.rank1_update_unchecked_mt(minus_two, u, w, T::one()); // B −= 2u·w  (no conj)
-}
-
-/// B ← B (I − 2uu*), in place. `u` has len B.cols(); `y` is scratch with len >= B.rows(); `uc` is
-/// reusable scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
-unsafe fn reflect_right<T: Scalar>(
-    b: &mut MatrixSliceMut<'_, T>,
-    u: &[T],
-    uc: &mut Vec<T>,
-    y: &mut [T],
-) {
-    let y = &mut y[..b.rows()];
-    b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = Bu
-    let minus_two = T::from_real(-real::<T::Real>(2.0));
-    if T::IS_REAL {
-        b.rank1_update_unchecked_mt(minus_two, y, u, T::one()); // B −= 2y·uᵀ
-    } else {
-        uc.clear();
-        uc.extend(u.iter().map(|x| x.conj()));
-        b.rank1_update_unchecked_mt(minus_two, y, uc, T::one()); // B −= 2y·u*
-    }
-}
-
-/// The capacity of the scratch buffer for conj(u): it is never used for real values.
-fn conj_scratch_capacity<T: Scalar>(len: usize) -> usize {
-    if T::IS_REAL {
-        0
-    } else {
-        len
-    }
-}
-
-/*
---------------------------------------------
-* Householder reflectors
---------------------------------------------
-*/
-
-/// # Examples
-///
-/// ```
-/// use tensor_math::definitions::matrix::Matrix;
-/// use tensor_math::math::householder::QrRaw;
-///
-/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-/// let QrRaw { reflectors, .. } = matrix.householder_r();
-/// let q = reflectors.accumulate_q();
-/// assert_eq!((q.rows(), q.cols()), (2, 2));
-/// ```
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
-pub struct HouseholderReflectors<T> {
-    /// One reflector vector per step, stored at the row offset it applies from.
-    /// vectors\[k\] has length (rows - k).
-    vectors: Vec<Matrix<T>>,
-    rows: usize,
-}
-
-impl<T: Scalar> HouseholderReflectors<T> {
-    /// Accumulate the reflectors into a matrix Q
-    ///
-    /// # Examples
-    /// ```
-    /// use tensor_math::definitions::matrix::Matrix;
-    /// use tensor_math::math::householder::QrRaw;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let QrRaw { reflectors, .. } = matrix.householder_r();
-    /// let q = reflectors.accumulate_q();
-    /// assert_eq!((q.rows(), q.cols()), (2, 2));
-    /// ```
-    ///
-    /// ```
-    /// use num::complex::Complex64;
-    /// use tensor_math::definitions::matrix::Matrix;
-    /// use tensor_math::math::householder::QrRaw;
-    ///
-    /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
-    ///     Complex64::ZERO, Complex64::ONE]).unwrap();
-    /// let QrRaw { reflectors, .. } = matrix.householder_r();
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
-    /// ```
-    pub fn accumulate_q(&self) -> Matrix<T> {
-        let n = self.rows;
-        let mut q = Matrix::identity(n);
-        let mut w = vec![T::zero(); n];
-        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(n));
-
-        // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-        unsafe {
-            for (k, u) in self.vectors.iter().enumerate().rev() {
-                if u.rows == 0 {
-                    continue;
-                } // skip no-op steps
-                let mut blk = q.slice_unchecked_mut(k..n, k..n);
-                reflect_left(&mut blk, &u.elements, &mut uc, &mut w);
-            }
-        }
-        q
-    }
-
-    /// Applies the conjugate transpose to the left of a matrix B in place
-    ///
-    /// # Safety
-    /// `b` must have at least `self.rows` rows.
-    pub(crate) unsafe fn apply_conj_transpose_left_unchecked<'a>(&self, b: MatrixSliceMut<'a, T>) {
-        let rows = b.rows();
-        let cols = b.cols();
-        let mut w = vec![T::zero(); cols];
-        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(self.rows));
-        let mut block = b
-            .reslice_mut((0, 0), (self.rows as isize - rows as isize, 0))
-            .unwrap_unchecked();
-
-        for (k, u) in self.vectors.iter().enumerate() {
-            if u.rows != 0 {
-                reflect_left(&mut block, &u.elements, &mut uc, &mut w);
-            }
-
-            if k + 1 < self.vectors.len() {
-                block = block.reslice_mut((1, 0), (0, 0)).unwrap_unchecked();
-            }
-        }
-    }
-
-    /// Applies the reflectors to the right of a matrix B, in place.
-    ///
-    /// # Safety
-    /// `b` must have at least `self.rows` columns.
-    pub(crate) unsafe fn apply_right_unchecked<'a>(&self, b: MatrixSliceMut<'a, T>) {
-        let rows = b.rows();
-        let cols = b.cols();
-        let mut y = vec![T::zero(); rows];
-        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(self.rows));
-        let mut block = b
-            .reslice_mut((0, 0), (0, self.rows as isize - cols as isize))
-            .unwrap_unchecked();
-
-        for (k, u) in self.vectors.iter().enumerate() {
-            if u.rows != 0 {
-                reflect_right(&mut block, &u.elements, &mut uc, &mut y);
-            }
-
-            if k + 1 < self.vectors.len() {
-                block = block.reslice_mut((0, 1), (0, 0)).unwrap_unchecked();
-            }
-        }
-    }
-}
 
 /*
 --------------------------------------------
@@ -204,7 +32,7 @@ pub struct Qr<T> {
 
 /// The QR decomposition `A = QR` given by [`Matrix::householder_r`], with `Q` kept as the
 /// Householder reflectors that it is the product of. `Q` can be formed with
-/// [`HouseholderReflectors::accumulate_q`] when it is needed.
+/// [`HouseholderReflectors::accumulate`] when it is needed.
 ///
 /// # Examples
 /// ```
@@ -213,7 +41,7 @@ pub struct Qr<T> {
 ///
 /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
 /// let QrRaw { r, reflectors } = matrix.householder_r();
-/// assert_eq!((r.rows(), reflectors.accumulate_q().cols()), (2, 2));
+/// assert_eq!((r.rows(), reflectors.accumulate().cols()), (2, 2));
 /// ```
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct QrRaw<T> {
@@ -261,7 +89,7 @@ impl<T: Scalar> Matrix<T> {
     pub fn householder(self) -> Qr<T> {
         let QrRaw { r, reflectors } = self.householder_r();
         Qr {
-            q: reflectors.accumulate_q(),
+            q: reflectors.accumulate(),
             r,
         }
     }
@@ -269,7 +97,7 @@ impl<T: Scalar> Matrix<T> {
     /// Computes the QR decomposition of this matrix `A` (of shape (rows, cols)) with Householder
     /// reflections, without forming `Q`. Returns a [`QrRaw`] with an upper triangular matrix `r`
     /// of shape (rows, cols) and the `reflectors` that `Q` is the product of. `Q` is a unitary
-    /// matrix of shape (rows, rows), formed with [`HouseholderReflectors::accumulate_q`], such that
+    /// matrix of shape (rows, rows), formed with [`HouseholderReflectors::accumulate`], such that
     /// `Q.mat_mul(r) == A`.
     ///
     /// # Examples
@@ -279,7 +107,7 @@ impl<T: Scalar> Matrix<T> {
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// let QrRaw { r, reflectors } = matrix.householder_r();
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// assert_eq!((r.rows(), r.cols()), (2, 2));
     /// ```
     ///
@@ -292,11 +120,11 @@ impl<T: Scalar> Matrix<T> {
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
     /// let QrRaw { r, reflectors } = matrix.householder_r();
     /// assert_eq!((r.rows(), r.cols()), (2, 2));
-    /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
+    /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     pub fn householder_r(mut self) -> QrRaw<T> {
         let (rows, cols) = (self.rows, self.cols);
-        let mut vectors = Vec::with_capacity(min(rows, cols));
+        let mut reflectors = HouseholderReflectors::new(rows, 0, min(rows, cols));
         let mut w = vec![T::zero(); cols];
         let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(rows));
 
@@ -307,28 +135,10 @@ impl<T: Scalar> Matrix<T> {
                     .map(|x| self.get_unchecked((x, k)))
                     .copied()
                     .collect::<Vec<_>>();
-                let norm = norm2(u.iter().copied());
-                let x0 = u[0];
-                // Choosing alpha opposite x0's phase (its sign for real values) makes x0 - alpha
-                // add magnitudes, avoiding cancellation when forming the reflector vector.
-                let phase = if x0 == T::zero() {
-                    T::one()
-                } else if T::IS_REAL {
-                    T::from_real(x0.re().signum())
-                } else {
-                    x0 / x0.abs()
-                };
-                let alpha = -phase * norm;
-                u[0] -= alpha;
-                let vnorm = norm2(u.iter().copied());
-                // As in LAPACK's `larfg`, the reflection is only skipped when the column is exactly
-                // 0. Any other column, however small, gives a unit vector `u` and so a stable
-                // reflection.
-                if vnorm == T::Real::zero() {
-                    vectors.push(Matrix::zeros(0, 1)); // an empty no-op reflector
+                let Some(alpha) = householder_vector(&mut u) else {
+                    reflectors.push_noop(); // the column is already 0
                     continue;
-                }
-                u.iter_mut().for_each(|x| *x /= vnorm);
+                };
 
                 if k + 1 < cols {
                     let mut trail = self.slice_unchecked_mut(k..rows, k + 1..cols);
@@ -341,17 +151,13 @@ impl<T: Scalar> Matrix<T> {
                     *self.get_unchecked_mut((i, k)) = T::zero();
                 }
 
-                vectors.push(Matrix {
-                    rows: rows - k,
-                    cols: 1,
-                    elements: u,
-                });
+                reflectors.push(u);
             }
         }
 
         QrRaw {
             r: self,
-            reflectors: HouseholderReflectors { vectors, rows },
+            reflectors,
         }
     }
 }
@@ -368,7 +174,7 @@ mod householder_tests {
 
     fn assert_f64_qr(input: Matrix<f64>) {
         let QrRaw { r, reflectors } = input.clone().householder_r();
-        let q = reflectors.accumulate_q();
+        let q = reflectors.accumulate();
         let margin = Tol::absolute(1e-10);
         let Qr {
             q: q_from_householder,
@@ -399,7 +205,7 @@ mod householder_tests {
 
     fn assert_complex_qr(input: Matrix<Complex64>) {
         let QrRaw { r, reflectors } = input.clone().householder_r();
-        let q = reflectors.accumulate_q();
+        let q = reflectors.accumulate();
         let margin = Tol::absolute(1e-10);
         let Qr {
             q: q_from_householder,
@@ -674,7 +480,7 @@ mod householder_tests {
             reflectors,
         } = real.householder_r();
         assert_eq!(r, r_from_r);
-        assert!(q.approx_eq(&reflectors.accumulate_q(), Tol::absolute(1e-10)));
+        assert!(q.approx_eq(&reflectors.accumulate(), Tol::absolute(1e-10)));
 
         let complex = Matrix::new(
             3,
@@ -695,18 +501,7 @@ mod householder_tests {
             reflectors,
         } = complex.householder_r();
         assert_eq!(r, r_from_r);
-        assert!(q.approx_eq(&reflectors.accumulate_q(), Tol::absolute(1e-10)));
-
-        let noop_real = super::HouseholderReflectors::<f64> {
-            vectors: vec![Matrix::from_shape(0, 1), Matrix::from_shape(0, 1)],
-            rows: 2,
-        };
-        assert_eq!(noop_real.accumulate_q(), Matrix::eye(2));
-        let noop_complex = super::HouseholderReflectors::<Complex64> {
-            vectors: vec![Matrix::from_shape(0, 1), Matrix::from_shape(0, 1)],
-            rows: 2,
-        };
-        assert_eq!(noop_complex.accumulate_q(), Matrix::eye(2));
+        assert!(q.approx_eq(&reflectors.accumulate(), Tol::absolute(1e-10)));
     }
 
     #[test]
@@ -729,7 +524,7 @@ mod householder_tests {
         )
         .unwrap()
         .householder_r();
-        let q = reflectors.accumulate_q();
+        let q = reflectors.accumulate();
         let b = Matrix::new(
             3,
             3,

@@ -34,6 +34,7 @@ pub mod lu_decomp;
 pub mod mat_vec_mul;
 pub mod outer_product;
 pub mod polynomials;
+pub mod reflectors;
 pub mod row_echelon;
 pub mod scalar_ops;
 pub mod schur;
