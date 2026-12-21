@@ -366,20 +366,25 @@ fn qr_iteration_transposed<T: Scalar>(
 ///
 /// The Wilkinson shift is the eigenvalue of the trailing 2 x 2 of `BᵀB` (for the block) that is
 /// closer to its bottom-right entry. With `δ = (a - c) / 2`, for the 2 x 2 `[a b; b c]`, it is
-/// `c - b² / (δ + sign(δ)·sqrt(δ² + b²))`, which never subtracts nearly equal values. It is
-/// computed on the entries divided by the largest of them, and scaled back, so that squaring
-/// them cannot overflow or underflow.
+/// `c - b² / (δ + sign(δ)·sqrt(δ² + b²))`, which never subtracts nearly equal values.
+///
+/// Returns `(shift, scale)`, where `scale` is the largest magnitude in the block and `shift` is
+/// relative to `scale²`: the shift for the block itself is `shift · scale²`. Everything is
+/// computed on the entries divided by `scale`, and the shift is never scaled back, because
+/// `scale²` overflows or underflows long before `scale` does (above about 1e19 or below about
+/// 1e-19 for `f32`). [`bulge_chase`] works with the same scaled entries.
 ///
 /// As in LAPACK's `dbdsqr`, the shift is replaced by zero when it is negligible next to
 /// `d[lo]²`. Shifting by it would then change nothing that rounding does not, while a zero shift
 /// computes the small singular values more accurately.
-fn sweep_shift<R: RealField>(d: &[R], e: &[R], lo: usize, hi: usize) -> R {
+fn sweep_shift<R: RealField>(d: &[R], e: &[R], lo: usize, hi: usize) -> (R, R) {
     let scale = d[lo..=hi]
         .iter()
         .chain(&e[lo..hi])
         .fold(R::zero(), |acc, x| acc.max(x.abs()));
     if scale == R::zero() {
-        return R::zero();
+        // An all-zero block: any scale will do, and 1 avoids dividing by zero.
+        return (R::zero(), R::one());
     }
     let (d1, d2, e1) = (d[hi - 1] / scale, d[hi] / scale, e[hi - 1] / scale);
     let e0 = if hi - 1 > lo {
@@ -408,17 +413,21 @@ fn sweep_shift<R: RealField>(d: &[R], e: &[R], lo: usize, hi: usize) -> R {
 
     let d_lo = d[lo] / scale;
     if mu <= R::epsilon() * d_lo * d_lo {
-        R::zero()
+        (R::zero(), scale)
     } else {
-        mu * scale * scale
+        (mu, scale)
     }
 }
 
 /// Performs one implicit QR sweep with shift `shift` on the block `lo..=hi` of the upper
 /// bidiagonal matrix with diagonal `d` and superdiagonal `e`, in place.
 ///
-/// The first rotation acts on columns `lo` and `lo + 1`, chosen from
-/// `(d[lo]² - shift, d[lo]·e[lo])` (the first column of `BᵀB - shift·I`), and puts a nonzero
+/// The shift is `shift · scale²`, from the pair `(shift, scale)` that [`sweep_shift`] returns,
+/// with `scale > 0`. The first
+/// rotation acts on columns `lo` and `lo + 1`, chosen from the direction of
+/// `(d[lo]² - shift · scale², d[lo]·e[lo])` (the first column of `BᵀB - shift · scale² · I`),
+/// which it computes with `d[lo]` and `e[lo]` divided by `scale` so that nothing is squared at
+/// full size. It puts a nonzero
 /// "bulge" below the diagonal at `(lo + 1, lo)`. Rotations then alternate between the left (to
 /// remove the bulge below the diagonal, which moves it right of the superdiagonal) and the right
 /// (to remove it there, which moves it below the diagonal again), chasing it down until it falls
@@ -439,10 +448,11 @@ fn bulge_chase<R: RealField>(
     e: &mut [R],
     lo: usize,
     hi: usize,
-    shift: R,
+    (shift, scale): (R, R),
     left: &mut Vec<(R, R)>,
     right: &mut Vec<(R, R)>,
 ) {
+    debug_assert!(scale > R::zero());
     left.clear();
     right.clear();
 
@@ -450,7 +460,10 @@ fn bulge_chase<R: RealField>(
     for k in lo..hi {
         // Right rotation, columns k and k+1.
         let (c, s) = if k == lo {
-            let (c, s, _) = givens(d[lo] * d[lo] - shift, d[lo] * e[lo]);
+            // A rotation depends only on the direction of (f, g), so dividing both by scale²
+            // gives the same one, without forming d[lo]², which could overflow or underflow.
+            let (d_lo, e_lo) = (d[lo] / scale, e[lo] / scale);
+            let (c, s, _) = givens(d_lo * d_lo - shift, d_lo * e_lo);
             (c, s)
         } else {
             let (c, s, r) = givens(e[k - 1], bulge);
@@ -1683,6 +1696,53 @@ mod svd_tests {
                         &matmul(&conj_transpose(&v, n, n), n, n, &v, n),
                         &identity(n)
                     ) < TOL
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn extreme_scales_do_not_overflow_or_underflow_the_iteration() {
+        // The squares of these entries overflow (above about 1e19 for f32, 1e154 for f64) or
+        // underflow (below about 1e-19 and 1e-154) even though the entries themselves do not.
+        // The iteration must still converge, to the singular values at scale 1 times the scale.
+        let entries = [1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 0.0, 1.0, 4.0, 1.0, 2.0];
+        let base = Matrix::<f64>::new(4, 3, entries.to_vec())
+            .unwrap()
+            .singular_values()
+            .unwrap();
+
+        for scale in [1e-150, 1e-100, 1e100, 1e150] {
+            let a = Matrix::<f64>::new(4, 3, entries.iter().map(|x| x * scale).collect()).unwrap();
+            let sigma = a.clone().singular_values().unwrap();
+            let full = a.svd_full().unwrap().singular_values;
+            for i in 0..2 {
+                assert!(
+                    relative_error(sigma[i], base[i] * scale) < 1e-13,
+                    "{scale:e}: {sigma:?}"
+                );
+                assert!(
+                    relative_error(full[i], base[i] * scale) < 1e-13,
+                    "{scale:e}: {full:?}"
+                );
+            }
+        }
+
+        let base_f32: Vec<f32> = base.iter().map(|&x| x as f32).collect();
+        for scale in [1e-25f32, 1e-20, 1e20, 1e25] {
+            let a = Matrix::<f32>::new(4, 3, entries.iter().map(|&x| x as f32 * scale).collect())
+                .unwrap();
+            let sigma = a.clone().singular_values().unwrap();
+            let full = a.svd_full().unwrap().singular_values;
+            for i in 0..2 {
+                let expected = base_f32[i] * scale;
+                assert!(
+                    ((sigma[i] - expected) / expected).abs() < 1e-5,
+                    "{scale:e}: {sigma:?}"
+                );
+                assert!(
+                    ((full[i] - expected) / expected).abs() < 1e-5,
+                    "{scale:e}: {full:?}"
                 );
             }
         }
