@@ -3,7 +3,7 @@ use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::{real, RealField, Scalar};
 use crate::math::bidiagonal::BiDiagonalRaw;
-use crate::math::householder::Qr;
+use crate::math::householder::{Qr, QrRaw};
 use num::{Float, Zero};
 
 /// The most implicit QR sweeps [`implicit_shifted_qr`] makes per singular value before giving up.
@@ -102,6 +102,16 @@ impl<T: Scalar> Matrix<T> {
             });
         }
 
+        // With no columns there are no singular values, and any unitary U will do. This is
+        // handled up front as the QR path would otherwise multiply by an empty matrix.
+        if n == 0 {
+            return Ok(Svd {
+                u: Matrix::identity(m),
+                singular_values: Vec::new(),
+                v: Matrix::identity(0),
+            });
+        }
+
         let mut qr_q = None;
 
         // Only do QR reduction if m > 1.6 * n, otherwise the bidiagonalization is more efficient.
@@ -150,6 +160,55 @@ impl<T: Scalar> Matrix<T> {
             singular_values: d,
             v: vb,
         })
+    }
+
+    /// Returns the `min(m, n)` singular values of this matrix (of shape (m, n)), in descending
+    /// order, without computing the singular vectors.
+    ///
+    /// These are the same values as the `singular_values` of [`svd_full`](Self::svd_full), but
+    /// much cheaper to compute: the unitary factors are never formed, and the iteration only
+    /// updates the two bands of a bidiagonal matrix, which costs O(n²) in all instead of the
+    /// O(n³) of applying its rotations to `U` and `V`.
+    ///
+    /// Returns [`TensorErrors::SVDDidNotConverge`] if the iteration does not converge.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::<f64>::new(2, 3, vec![3.0, 2.0, 2.0, 2.0, 3.0, -2.0]).unwrap();
+    /// let sigma = matrix.singular_values().unwrap();
+    /// assert!((sigma[0] - 5.0).abs() < 1e-12 && (sigma[1] - 3.0).abs() < 1e-12);
+    /// ```
+    pub fn singular_values(self) -> Result<Vec<T::Real>, TensorErrors<T::Real>> {
+        let (m, n) = (self.rows, self.cols);
+
+        if m < n {
+            // Aᴴ has the same singular values as A.
+            return self.conj_transpose_mt().singular_values();
+        }
+
+        // As in `svd_full`, a tall matrix is reduced to R₁ (the top n x n block of R in A = QR)
+        // first, which has the same singular values. Q is never needed here, so only the
+        // reflectors are computed, and they are dropped.
+        let to_reduce = if m as f64 > n as f64 * 1.6 {
+            let QrRaw { mut r, .. } = self.householder_r();
+            r.elements.truncate(n * n);
+            r.rows = n;
+            r
+        } else {
+            self
+        };
+
+        // The reflectors of the bidiagonalization are dropped too: only the bands are needed.
+        let BiDiagonalRaw { mut d, mut e, .. } = to_reduce.upper_bidiagonal_raw();
+        implicit_shifted_qr::<T>(&mut d, &mut e, None, None)?;
+
+        // Without U and V there is no column to negate or swap, so this is just the absolute
+        // values in descending order (as in `fix_signs_and_sort`).
+        d.iter_mut().for_each(|x| *x = x.abs());
+        d.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+        Ok(d)
     }
 }
 
@@ -1627,5 +1686,170 @@ mod svd_tests {
                 );
             }
         }
+    }
+
+    // ------------------------------------------------------------------------------
+    // Singular values only
+    // ------------------------------------------------------------------------------
+
+    #[test]
+    fn singular_values_match_svd_full() {
+        let mut rng = Lcg(4242);
+        let shapes = [
+            (0, 0),
+            (0, 3),
+            (3, 0),
+            (1, 1),
+            (1, 4),
+            (4, 1),
+            (3, 3),
+            (5, 3),
+            (3, 5),
+            (8, 3),
+            (3, 8),
+            (20, 13),
+            (40, 10),
+        ];
+        for (m, n) in shapes {
+            let a = Matrix::new(m, n, rng.real(m * n)).unwrap();
+            let expected = a.clone().svd_full().unwrap().singular_values;
+            let sigma = a.singular_values().unwrap();
+            assert_eq!(sigma.len(), m.min(n));
+            assert!(sigma.windows(2).all(|w| w[0] >= w[1]), "{sigma:?}");
+            for (x, y) in sigma.iter().zip(&expected) {
+                assert!(
+                    (x - y).abs() < TOL * expected[0].max(1.0),
+                    "{m} x {n}: {sigma:?} vs {expected:?}"
+                );
+            }
+
+            let z = Matrix::new(m, n, rng.complex(m * n)).unwrap();
+            let expected = z.clone().svd_full().unwrap().singular_values;
+            let sigma = z.singular_values().unwrap();
+            assert!(sigma.windows(2).all(|w| w[0] >= w[1]), "{sigma:?}");
+            for (x, y) in sigma.iter().zip(&expected) {
+                assert!(
+                    (x - y).abs() < TOL * expected[0].max(1.0),
+                    "complex {m} x {n}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn singular_values_of_special_matrices() {
+        // Zero matrix: all zero. Rank deficient: trailing zeros.
+        assert_eq!(
+            Matrix::<f64>::zeros(3, 2).singular_values().unwrap(),
+            vec![0.0, 0.0]
+        );
+        let rank_one =
+            Matrix::<f64>::new(3, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 3.0, 6.0, 9.0]).unwrap();
+        let sigma = rank_one.singular_values().unwrap();
+        assert!(
+            (sigma[0] - 14.0).abs() < 1e-12 && sigma[1] < 1e-14 && sigma[2] < 1e-14,
+            "{sigma:?}"
+        );
+        // Tiny singular values keep their relative accuracy, as with `svd_full`.
+        let h = 1e-150;
+        let sigma = Matrix::<f64>::new(2, 2, vec![1.0, 1.0, 0.0, h])
+            .unwrap()
+            .singular_values()
+            .unwrap();
+        let min = h / f64::hypot(2f64.sqrt(), h);
+        assert!(((sigma[1] - min) / min).abs() < 1e-13, "{sigma:?}");
+    }
+
+    // ------------------------------------------------------------------------------
+    // Empty and degenerate shapes
+    // ------------------------------------------------------------------------------
+
+    /// Shapes with a zero dimension or a single row or column, on both sides of the QR
+    /// crossover and through the transpose for wide matrices.
+    const DEGENERATE_SHAPES: [(usize, usize); 13] = [
+        (0, 0),
+        (0, 1),
+        (1, 0),
+        (0, 5),
+        (5, 0),
+        (1, 1),
+        (1, 2),
+        (2, 1),
+        (1, 7),
+        (7, 1),
+        (2, 2),
+        (2, 3),
+        (3, 2),
+    ];
+
+    #[test]
+    fn svd_full_handles_empty_and_degenerate_shapes() {
+        let mut rng = Lcg(9001);
+        for (m, n) in DEGENERATE_SHAPES {
+            // `svd_real` and `svd_complex` check that U is m x m and V is n x n, and
+            // `assert_valid_svd` that there are min(m, n) descending, non-negative singular
+            // values, that U and V are unitary, and that U S Vᴴ is A.
+            let a = rng.real(m * n);
+            let (u, s, v) = svd_real(m, n, &a);
+            assert_valid_svd(&a, m, n, &u, &s, &v);
+
+            let z = rng.complex(m * n);
+            let (u, s, v) = svd_complex(m, n, &z);
+            assert_valid_svd(&z, m, n, &u, &s, &v);
+
+            // An all-zero matrix of the same shape: all singular values are exactly 0.
+            let zeros = vec![0.0; m * n];
+            let (u, s, v) = svd_real(m, n, &zeros);
+            assert_valid_svd(&zeros, m, n, &u, &s, &v);
+            assert!(s.iter().all(|x| *x == 0.0), "{m} x {n}: {s:?}");
+        }
+    }
+
+    #[test]
+    fn empty_matrices_have_no_singular_values() {
+        for (m, n) in [(0, 0), (0, 4), (4, 0)] {
+            let Svd {
+                u,
+                singular_values,
+                v,
+            } = Matrix::<f64>::zeros(m, n).svd_full().unwrap();
+            assert!(singular_values.is_empty());
+            // With nothing to decompose, the factors are identities of the right orders.
+            assert_eq!(u, Matrix::identity(m));
+            assert_eq!(v, Matrix::identity(n));
+            assert!(Matrix::<f64>::zeros(m, n)
+                .singular_values()
+                .unwrap()
+                .is_empty());
+
+            let Svd {
+                u,
+                singular_values,
+                v,
+            } = Matrix::<Complex64>::zeros(m, n).svd_full().unwrap();
+            assert!(singular_values.is_empty());
+            assert_eq!(u, Matrix::identity(m));
+            assert_eq!(v, Matrix::identity(n));
+            assert!(Matrix::<Complex64>::zeros(m, n)
+                .singular_values()
+                .unwrap()
+                .is_empty());
+            // `svd_form_s` builds the matching empty-diagonal m x n S.
+            assert_eq!(svd_form_s::<f64>(&[], m, n), Matrix::zeros(m, n));
+        }
+    }
+
+    #[test]
+    fn singular_values_handle_degenerate_shapes() {
+        let mut rng = Lcg(77);
+        for (m, n) in DEGENERATE_SHAPES {
+            let a = Matrix::new(m, n, rng.real(m * n)).unwrap();
+            let expected = a.clone().svd_full().unwrap().singular_values;
+            assert_eq!(a.singular_values().unwrap(), expected, "{m} x {n}");
+        }
+        // A single row or column has one singular value, its norm.
+        let row = Matrix::<f64>::new(1, 3, vec![3.0, 0.0, -4.0]).unwrap();
+        assert_eq!(row.clone().singular_values().unwrap(), vec![5.0]);
+        assert_eq!(row.transpose().singular_values().unwrap(), vec![5.0]);
     }
 }
