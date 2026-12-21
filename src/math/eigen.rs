@@ -2,11 +2,7 @@ use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::RealField;
-use crate::math::householder::QrRaw;
-use crate::math::polynomials::solve_quadratic;
-use crate::math::schur::{
-    negligible_subdiagonal, Schur, MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION,
-};
+use crate::math::schur::Schur;
 use crate::utilities::internal_functions::norm2;
 use num::complex::ComplexFloat;
 use num::{Complex, One, Zero};
@@ -111,82 +107,13 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// assert_eq!(matrix.into_complex().eigenvalues().unwrap().len(), 2);
     /// ```
     pub fn eigenvalues(self) -> Result<Vec<Complex<R>>, TensorErrors> {
-        let ord = self.square_order()?;
-        if ord <= 1 {
-            return Ok(self.elements.clone());
-        }
-
-        let mut h = self.upper_hessenberg_h()?.h;
-        let mut m = ord;
-        let mut iters_since_deflation = 0;
-
-        let mut eigenvalues = Vec::with_capacity(ord);
-        let buf = eigenvalues.spare_capacity_mut();
-
-        while m > 1 {
-            // Check if we can deflate
-            if negligible_subdiagonal(&h, m - 1, m) {
-                buf[m - 1].write(h[(m - 1, m - 1)]);
-                m -= 1;
-                iters_since_deflation = 0;
-                continue;
-            }
-
-            // Fail if we have not converged
-            if iters_since_deflation >= MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION {
-                return Err(TensorErrors::EigenDecompositionDidNotConverge);
-            }
-
-            iters_since_deflation += 1;
-
-            // Calculate the Wilkinson shift
-            // SAFETY: `m > 1` and `m` never exceeds the square matrix order.
-            let bottom_right_mat =
-                unsafe { h.slice_unchecked(m - 2..m, m - 2..m) }.clone_into_matrix();
-            let bottom_right = h[(m - 1, m - 1)];
-
-            let trace = bottom_right_mat.trace()?;
-            let roots = solve_quadratic(&[bottom_right_mat.det()?, -trace, Complex::one()])?;
-
-            let dist0 = (roots[0] - bottom_right).abs();
-            let dist1 = (roots[1] - bottom_right).abs();
-
-            let mut ws = roots[0];
-
-            if dist1 < dist0 {
-                ws = roots[1]
-            }
-
-            // SAFETY: `m` is bounded by the square matrix order.
-            let mut shifted = unsafe { h.slice_unchecked(0..m, 0..m) }.clone_into_matrix();
-            for i in 0..m {
-                shifted[(i, i)] -= ws;
-            }
-            let QrRaw {
-                r: mut rs,
-                reflectors,
-            } = shifted.householder_r();
-            // SAFETY: The reflectors were built from this `m × m` matrix.
-            unsafe { reflectors.apply_right_unchecked(rs.as_matrix_slice_mut()) };
-            for i in 0..m {
-                rs[(i, i)] += ws;
-            }
-
-            // We only need to update h[0:m, 0:m] as we only
-            // need the diagonal entries to be correct.
-            // SAFETY: `m` is bounded by the square matrix order.
-            unsafe { h.slice_unchecked_mut(0..m, 0..m) }.set_all(&rs)?;
-        }
-
-        // At this point we must have converged on all eigenvalues
-        buf[0].write(h[(0, 0)]);
-
-        // SAFETY: Every element below the new length is initialized before the vector is exposed.
-        unsafe {
-            eigenvalues.set_len(ord);
-        }
-
-        Ok(eigenvalues)
+        // Only the diagonal of the triangular form is needed, so the Schur vectors are skipped.
+        let t = self.schur_iteration::<false>()?.t;
+        Ok((0..t.rows)
+            .map(|i|
+                // SAFETY: `i < t.rows` and `t` is square.
+                unsafe { *t.get_unchecked((i, i)) })
+            .collect())
     }
 }
 

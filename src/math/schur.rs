@@ -10,7 +10,7 @@ use crate::{
     math::polynomials::solve_quadratic,
 };
 
-pub(crate) const MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION: usize = 30;
+const MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION: usize = 30;
 
 /// Whether the subdiagonal entry `h[(k, k - 1)]` of the upper Hessenberg matrix `h` is small
 /// enough to be set to zero, splitting the active block `h[0..end, 0..end]` in two.
@@ -22,11 +22,7 @@ pub(crate) const MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION: usize = 30;
 /// neighbouring subdiagonal entries are used as the scale instead. Entries below
 /// `n * min_positive / eps` always count as negligible, so that underflow cannot stall the
 /// iteration.
-pub(crate) fn negligible_subdiagonal<R: RealField>(
-    h: &Matrix<Complex<R>>,
-    k: usize,
-    end: usize,
-) -> bool {
+fn negligible_subdiagonal<R: RealField>(h: &Matrix<Complex<R>>, k: usize, end: usize) -> bool {
     let tol = Tol {
         rel: R::epsilon(),
         abs: R::min_positive_value() * (real::<R>(h.rows) / R::epsilon()),
@@ -66,6 +62,15 @@ pub struct Schur<T> {
     pub t: Matrix<T>,
 }
 
+/// The result of [`Matrix::schur_iteration`]: the diagonal of `t` holds the eigenvalues, and with
+/// `FULL_SCHUR` the whole of `t` and `z` form the Schur decomposition `A = ZTZ*`.
+pub(crate) struct SchurIteration<T> {
+    /// Upper triangular with `FULL_SCHUR`; otherwise only its diagonal is meaningful.
+    pub(crate) t: Matrix<T>,
+    /// `Some(Z)` exactly when `FULL_SCHUR`.
+    pub(crate) z: Option<Matrix<T>>,
+}
+
 impl<R: RealField> Matrix<Complex<R>> {
     /// Returns the [`Schur`] decomposition for a given matrix A,
     /// i.e. `z` and `t` where A = ZTZ*, with Z unitary and T upper triangular.
@@ -98,21 +103,50 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
     /// ```
     pub fn schur_decompose(self) -> Result<Schur<Complex<R>>, TensorErrors> {
+        let SchurIteration { t, z } = self.schur_iteration::<true>()?;
+        Ok(Schur {
+            z: z.expect("the full Schur iteration always computes Z"),
+            t,
+        })
+    }
+
+    /// Runs the shifted QR iteration that reduces this matrix to triangular form, as used by
+    /// [`Matrix::schur_decompose`] and [`Matrix::eigenvalues`]. Either way the diagonal of the
+    /// returned `t` holds the eigenvalues.
+    ///
+    /// With `FULL_SCHUR`, this computes the whole Schur decomposition `A = ZTZ*`: `t` is upper
+    /// triangular and `z` is `Some(Z)`. Without it, only what the eigenvalues need is computed:
+    /// `Q` is never formed from the Hessenberg reduction, `Z` is not accumulated (so `z` is
+    /// `None`), and each QR step only updates the active block of `T`, so the entries of `t` above
+    /// the diagonal outside that block are left unfinished.
+    ///
+    /// This fails if the matrix is not square, or if the iteration does not converge, with
+    /// [`TensorErrors::SchurDecompositionDidNotConverge`] or
+    /// [`TensorErrors::EigenDecompositionDidNotConverge`] respectively.
+    pub(crate) fn schur_iteration<const FULL_SCHUR: bool>(
+        self,
+    ) -> Result<SchurIteration<Complex<R>>, TensorErrors> {
         let ord = self.square_order()?;
         if ord <= 1 {
-            return Ok(Schur {
-                z: Matrix::identity(ord),
+            return Ok(SchurIteration {
                 t: self,
+                z: FULL_SCHUR.then(|| Matrix::identity(ord)),
             });
         }
 
-        let Hessenberg { h: mut t, q: mut z } = self.upper_hessenberg()?;
+        let (mut t, mut z) = if FULL_SCHUR {
+            let Hessenberg { h, q } = self.upper_hessenberg()?;
+            (h, Some(q))
+        } else {
+            (self.upper_hessenberg_h()?.h, None)
+        };
         let mut m = ord;
         let mut iters_since_deflation = 0;
 
         // The leading m-by-m Hessenberg block is active; trailing eigenvalues are converged.
         while m > 1 {
-            // A negligible subdiagonal isolates the final eigenvalue of the active block.
+            // A negligible subdiagonal isolates the final eigenvalue of the active block. Once
+            // deflated, that eigenvalue's diagonal entry is never changed again.
             if negligible_subdiagonal(&t, m - 1, m) {
                 t[(m - 1, m - 2)] = Complex::zero();
                 m -= 1;
@@ -122,7 +156,11 @@ impl<R: RealField> Matrix<Complex<R>> {
 
             // Fail if we have not converged
             if iters_since_deflation >= MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION {
-                return Err(TensorErrors::SchurDecompositionDidNotConverge);
+                return Err(if FULL_SCHUR {
+                    TensorErrors::SchurDecompositionDidNotConverge
+                } else {
+                    TensorErrors::EigenDecompositionDidNotConverge
+                });
             }
 
             iters_since_deflation += 1;
@@ -161,24 +199,32 @@ impl<R: RealField> Matrix<Complex<R>> {
             // SAFETY: The reflectors were built from this `m × m` matrix.
             unsafe { reflectors.apply_right_unchecked(rs.as_matrix_slice_mut()) };
 
-            // Apply the embedded QR similarity to T and Z together, preserving A = Z T Z*.
-            // Update T so that T[0:m, 0:m] = RQ + ws * I, T[0:m, m:ord] = Q* (T[0:m, m:ord])
-            rs += Matrix::identity(m) * ws;
+            // Apply the embedded QR similarity Q* T Q, so that T[0:m, 0:m] = RQ + ws * I.
+            for i in 0..m {
+                rs[(i, i)] += ws;
+            }
             // SAFETY: `m` is bounded by the square matrix order.
             unsafe { t.slice_unchecked_mut(0..m, 0..m) }.set_all(&rs)?;
-            // SAFETY: Both slices have `m` rows and the same column extent.
-            let remaining_columns = unsafe { t.slice_unchecked_mut(0..m, m..ord) };
-            // SAFETY: Reflectors operate on the matching `m`-row slice.
-            unsafe { reflectors.apply_conj_transpose_left_unchecked(remaining_columns) };
 
-            // Update Z <- ZQ
-            // SAFETY: The `ord × m` slice matches the reflector order.
-            let z_slice = unsafe { z.slice_unchecked_mut(0..ord, 0..m) };
-            // SAFETY: The slice has `ord` rows and the reflector order is `m`.
-            unsafe { reflectors.apply_right_unchecked(z_slice) };
+            if FULL_SCHUR {
+                // Keep the rest of T consistent, i.e. T[0:m, m:ord] = Q* (T[0:m, m:ord]). The
+                // eigenvalues only depend on the active block, so this is skipped otherwise.
+                // SAFETY: Both slices have `m` rows and the same column extent.
+                let remaining_columns = unsafe { t.slice_unchecked_mut(0..m, m..ord) };
+                // SAFETY: Reflectors operate on the matching `m`-row slice.
+                unsafe { reflectors.apply_conj_transpose_left_unchecked(remaining_columns) };
+            }
+
+            // Update Z <- ZQ, preserving A = Z T Z*.
+            if let Some(z) = &mut z {
+                // SAFETY: The `ord × m` slice matches the reflector order.
+                let z_slice = unsafe { z.slice_unchecked_mut(0..ord, 0..m) };
+                // SAFETY: The slice has `ord` rows and the reflector order is `m`.
+                unsafe { reflectors.apply_right_unchecked(z_slice) };
+            }
         }
 
-        Ok(Schur { z, t })
+        Ok(SchurIteration { t, z })
     }
 }
 
