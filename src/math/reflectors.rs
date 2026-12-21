@@ -40,6 +40,20 @@ pub(crate) fn householder_vector<T: Scalar>(x: &mut [T]) -> Option<T> {
     Some(alpha)
 }
 
+/// The number of entries of a block below which [`reflect_left`] and [`reflect_right`] use the
+/// single-threaded kernels.
+pub(crate) const REFLECT_PARALLEL_THRESHOLD: usize = 1 << 16;
+
+/// Whether a reflection of a block with this many entries should run on multiple threads.
+fn reflect_in_parallel(rows: usize, cols: usize) -> bool {
+    // A reflection does about 4 operations per entry, so a small block finishes faster than the
+    // thread pool can hand its rows out: below the threshold, dispatching to other threads
+    // costs more than it saves. The threshold (65536 entries, a 256 x 256 block) was chosen on
+    // the bidiagonal benchmarks: smaller ones were slower up to 256 x 256, and larger ones were
+    // slower for complex 512 x 512, whose entries cost about 4 times as much.
+    rows * cols >= REFLECT_PARALLEL_THRESHOLD
+}
+
 /// B ← (I − 2uu*) B, in place. `w` is scratch with len >= B.cols(), and `uc` is reusable
 /// scratch for conj(u) (only used for complex values, as conj(u) = u for real values).
 ///
@@ -59,15 +73,27 @@ pub(crate) unsafe fn reflect_left<T: Scalar>(
         b.shape()
     );
     let w = w.get_unchecked_mut(..b.cols());
-    if T::IS_REAL {
-        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(u, w); // w = uᵀB
+    let parallel = reflect_in_parallel(b.rows(), b.cols());
+    let uh: &[T] = if T::IS_REAL {
+        u
     } else {
         uc.clear();
         uc.extend(u.iter().map(|x| x.conj()));
-        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uc, w); // w = u*B
+        uc
+    };
+    // w = u*B (uᵀB for real values)
+    if parallel {
+        b.as_immut().vec_mat_mul_unchecked_mt_into_slice(uh, w);
+    } else {
+        b.as_immut().vec_mat_mul_unchecked_into_slice(uh, w);
     }
+    // B −= 2u·w  (no conj)
     let minus_two = T::from_real(-real::<T::Real>(2.0));
-    b.rank1_update_unchecked_mt(minus_two, u, w, T::one()); // B −= 2u·w  (no conj)
+    if parallel {
+        b.rank1_update_unchecked_mt(minus_two, u, w, T::one());
+    } else {
+        b.rank1_update_unchecked(minus_two, u, w, T::one());
+    }
 }
 
 /// B ← B (I − 2uu*), in place. `y` is scratch with len >= B.rows(), and `uc` is reusable
@@ -89,14 +115,26 @@ pub(crate) unsafe fn reflect_right<T: Scalar>(
         b.shape()
     );
     let y = &mut y[..b.rows()];
-    b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = Bu
-    let minus_two = T::from_real(-real::<T::Real>(2.0));
-    if T::IS_REAL {
-        b.rank1_update_unchecked_mt(minus_two, y, u, T::one()); // B −= 2y·uᵀ
+    let parallel = reflect_in_parallel(b.rows(), b.cols());
+    // y = Bu
+    if parallel {
+        b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y);
+    } else {
+        b.as_immut().mat_vec_mul_unchecked_into_slice(u, y);
+    }
+    let uh: &[T] = if T::IS_REAL {
+        u
     } else {
         uc.clear();
         uc.extend(u.iter().map(|x| x.conj()));
-        b.rank1_update_unchecked_mt(minus_two, y, uc, T::one()); // B −= 2y·u*
+        uc
+    };
+    // B −= 2y·u* (2y·uᵀ for real values)
+    let minus_two = T::from_real(-real::<T::Real>(2.0));
+    if parallel {
+        b.rank1_update_unchecked_mt(minus_two, y, uh, T::one());
+    } else {
+        b.rank1_update_unchecked(minus_two, y, uh, T::one());
     }
 }
 
