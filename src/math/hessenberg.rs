@@ -248,80 +248,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
     pub fn upper_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
-        let ord = self.square_order()?;
-
-        // All 0x0, 1x1 and 2x2 matrices are trivially upper Hessenberg
-        if ord < 3 {
-            return Ok(HessenbergRaw {
-                h: self,
-                reflectors: HessenbergReflectors {
-                    vectors: Vec::new(),
-                    rows: ord,
-                },
-            });
-        }
-
-        let (mut h, mut vectors) = (self, Vec::with_capacity(ord - 2));
-        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(ord));
-        let mut w = vec![T::zero(); ord];
-        let mut y = vec![T::zero(); ord];
-
-        for i in 0..ord - 2 {
-            let s = i + 1;
-            let mut u: Vec<T> = (s..ord).map(|r| h[(r, i)]).collect();
-            let norm = norm2(u.iter().copied());
-            let x0 = u[0];
-            // Choosing alpha opposite x0's phase (its sign for real values) makes x0 - alpha
-            // add magnitudes, avoiding cancellation when forming the reflector vector.
-            let phase = if x0 == T::zero() {
-                T::one()
-            } else if T::IS_REAL {
-                T::from_real(x0.re().signum())
-            } else {
-                x0 / x0.abs()
-            };
-            let alpha = -phase * norm;
-            u[0] -= alpha;
-            let vnorm = norm2(u.iter().copied());
-            // As in LAPACK's `larfg`, the reflection is only skipped when the column is exactly 0.
-            // Any other column, however small, gives a unit vector `u` and so a stable reflection.
-            if vnorm == T::Real::zero() {
-                vectors.push(Matrix::zeros(0, 0)); // an empty no-op reflector
-                continue;
-            }
-            u.iter_mut().for_each(|x| *x /= vnorm);
-
-            // Together these applications perform Q* H Q for the reflector embedded
-            // in rows and columns s.., eliminating the entries below this column.
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                // right: H[:, s..] <- H[:, s..] (I - 2uu*)
-                let mut right = h.slice_unchecked_mut(0..ord, s..ord);
-                reflect_right(&mut right, &u, &mut uc, &mut y);
-            }
-
-            // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
-            unsafe {
-                // left: H[s.., s..] <- (I - 2uu*) H[s.., s..]
-                let mut left = h.slice_unchecked_mut(s..ord, s..ord);
-                reflect_left(&mut left, &u, &mut uc, &mut w);
-            }
-            // Restore the analytically known column exactly to avoid roundoff below the subdiagonal.
-            h[(s, i)] = alpha; // column i is known exactly
-            for r in s + 1..ord {
-                h[(r, i)] = T::zero();
-            }
-
-            vectors.push(Matrix {
-                rows: ord - s,
-                cols: 1,
-                elements: u,
-            });
-        }
-        Ok(HessenbergRaw {
-            h,
-            reflectors: HessenbergReflectors { vectors, rows: ord },
-        })
+        self.hessenberg_reduce::<false>()
     }
 
     /// Computes the lower Hessenberg form for square matrices.
@@ -350,11 +277,10 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!((h.rows(), q.cols()), (2, 2));
     /// ```
     pub fn lower_hessenberg(self) -> Result<Hessenberg<T>, TensorErrors> {
-        // Note that Q_l = Q_u and H_l = (H_u) ^ * (just the transpose for real values)
-        let Hessenberg { h, q } = self.conj_transpose_mt().upper_hessenberg()?;
+        let HessenbergRaw { h, reflectors } = self.lower_hessenberg_h()?;
         Ok(Hessenberg {
-            h: h.conj_transpose_mt(),
-            q,
+            h,
+            q: reflectors.accumulate_q(),
         })
     }
 
@@ -388,18 +314,133 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
     pub fn lower_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
-        // Note that Q_l = Q_u so reflectors are the same and H_l = (H_u) ^ * (just the transpose
-        // for real values)
-        let HessenbergRaw { h, reflectors } = self.conj_transpose_mt().upper_hessenberg_h()?;
+        self.hessenberg_reduce::<true>()
+    }
+
+    /// Reduces this matrix to upper Hessenberg form, or to lower Hessenberg form with `LOWER`, by
+    /// Householder similarity transformations `H = Q* A Q`.
+    ///
+    /// Step `i` builds a reflector `P = I - 2uu*` from the entries past the first off-diagonal:
+    /// column `i` below the subdiagonal (upper), or the conjugate of row `i` right of the
+    /// superdiagonal (lower). The lower reduction is the mirror image of the upper reduction of
+    /// `A*`: it builds the same reflectors, so `Q` is the same, and produces `H_lower = (H_upper)*`,
+    /// but it works on `A` directly instead of conjugate-transposing it before and after.
+    pub(crate) fn hessenberg_reduce<const LOWER: bool>(
+        self,
+    ) -> Result<HessenbergRaw<T>, TensorErrors> {
+        let ord = self.square_order()?;
+
+        // All 0x0, 1x1 and 2x2 matrices are trivially upper and lower Hessenberg
+        if ord < 3 {
+            return Ok(HessenbergRaw {
+                h: self,
+                reflectors: HessenbergReflectors {
+                    vectors: Vec::new(),
+                    rows: ord,
+                },
+            });
+        }
+
+        let (mut h, mut vectors) = (self, Vec::with_capacity(ord - 2));
+        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(ord));
+        let mut w = vec![T::zero(); ord];
+        let mut y = vec![T::zero(); ord];
+
+        for i in 0..ord - 2 {
+            let s = i + 1;
+            // The vector to reduce to a multiple of e1: column i below the diagonal for the
+            // upper form, or the conjugate of row i right of the diagonal for the lower form.
+            let mut u: Vec<T> = if LOWER {
+                (s..ord).map(|c| h[(i, c)].conj()).collect()
+            } else {
+                (s..ord).map(|r| h[(r, i)]).collect()
+            };
+            let norm = norm2(u.iter().copied());
+            let x0 = u[0];
+            // Choosing alpha opposite x0's phase (its sign for real values) makes x0 - alpha
+            // add magnitudes, avoiding cancellation when forming the reflector vector.
+            let phase = if x0 == T::zero() {
+                T::one()
+            } else if T::IS_REAL {
+                T::from_real(x0.re().signum())
+            } else {
+                x0 / x0.abs()
+            };
+            let alpha = -phase * norm;
+            u[0] -= alpha;
+            let vnorm = norm2(u.iter().copied());
+            // As in LAPACK's `larfg`, the reflection is only skipped when the vector is exactly 0.
+            // Any other vector, however small, gives a unit vector `u` and so a stable reflection.
+            if vnorm == T::Real::zero() {
+                vectors.push(Matrix::zeros(0, 0)); // an empty no-op reflector
+                continue;
+            }
+            u.iter_mut().for_each(|x| *x /= vnorm);
+
+            // Together these applications perform P H P for the reflector embedded in rows and
+            // columns s... Entries that are already zero are skipped: for the upper form, the
+            // columns before i in rows s..; for the lower form, the rows before i in columns s...
+            // Column i (upper) or row i (lower) is then set to its known value below.
+            if LOWER {
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe {
+                    // left: H[s.., :] <- (I - 2uu*) H[s.., :]
+                    let mut left = h.slice_unchecked_mut(s..ord, 0..ord);
+                    reflect_left(&mut left, &u, &mut uc, &mut w);
+                }
+
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe {
+                    // right: H[s.., s..] <- H[s.., s..] (I - 2uu*)
+                    let mut right = h.slice_unchecked_mut(s..ord, s..ord);
+                    reflect_right(&mut right, &u, &mut uc, &mut y);
+                }
+
+                // Restore the analytically known row exactly to avoid roundoff right of the
+                // superdiagonal: row i of H P is (P x)* = (alpha e1)*.
+                h[(i, s)] = alpha.conj();
+                for c in s + 1..ord {
+                    h[(i, c)] = T::zero();
+                }
+            } else {
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe {
+                    // right: H[:, s..] <- H[:, s..] (I - 2uu*)
+                    let mut right = h.slice_unchecked_mut(0..ord, s..ord);
+                    reflect_right(&mut right, &u, &mut uc, &mut y);
+                }
+
+                // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
+                unsafe {
+                    // left: H[s.., s..] <- (I - 2uu*) H[s.., s..]
+                    let mut left = h.slice_unchecked_mut(s..ord, s..ord);
+                    reflect_left(&mut left, &u, &mut uc, &mut w);
+                }
+
+                // Restore the analytically known column exactly to avoid roundoff below the
+                // subdiagonal.
+                h[(s, i)] = alpha;
+                for r in s + 1..ord {
+                    h[(r, i)] = T::zero();
+                }
+            }
+
+            vectors.push(Matrix {
+                rows: ord - s,
+                cols: 1,
+                elements: u,
+            });
+        }
         Ok(HessenbergRaw {
-            h: h.conj_transpose_mt(),
-            reflectors,
+            h,
+            reflectors: HessenbergReflectors { vectors, rows: ord },
         })
     }
 }
 
 #[cfg(test)]
 mod hessenberg_tests {
+    use crate::definitions::traits::Scalar;
     use crate::math::hessenberg::Hessenberg;
     use crate::math::hessenberg::HessenbergRaw;
     use num::complex::{Complex64, ComplexFloat};
@@ -1094,6 +1135,59 @@ mod hessenberg_tests {
             .unwrap()
             .approx_eq(&ac, tol));
         assert!(h[(2, 0)].approx_eq(&Complex32::ZERO, tol));
+    }
+
+    #[test]
+    fn direct_lower_hessenberg_matches_conjugate_transposed_upper_reduction() {
+        fn check<T: Scalar + std::fmt::Debug>(a: Matrix<T>, tol: T::Real) {
+            // The lower form is defined as the mirror of the upper reduction of A*.
+            let Hessenberg {
+                h: upper,
+                q: upper_q,
+            } = a.clone().conj_transpose().upper_hessenberg().unwrap();
+            let Hessenberg { h, q } = a.clone().lower_hessenberg().unwrap();
+            assert!(h.approx_eq(&upper.conj_transpose(), Tol::absolute(tol)));
+            assert!(q.approx_eq(&upper_q, Tol::absolute(tol)));
+
+            let HessenbergRaw {
+                h: h_raw,
+                reflectors,
+            } = a.lower_hessenberg_h().unwrap();
+            assert_eq!(h_raw, h);
+            assert_eq!(reflectors.accumulate_q(), q);
+            // Entries right of the superdiagonal are set to exactly zero.
+            for row in 0..h.rows() {
+                for col in row + 2..h.cols() {
+                    assert!(h[(row, col)] == T::zero());
+                }
+            }
+        }
+
+        for n in [3, 4, 7, 33, 150] {
+            let real = Matrix::<f64>::rand(n, n);
+            check(real.clone(), 1e-9);
+            let complex =
+                real.into_complex() + Matrix::<f64>::rand(n, n).into_complex() * Complex64::I;
+            check(complex, 1e-9);
+        }
+
+        // Rows 0 and 1 are zero beyond column 1. Step 0's reflector only flips the sign of row
+        // and column 1, so row 1 stays exactly zero right of the superdiagonal and step 1's
+        // reflector is skipped, between two real reflections.
+        let zero_row = Matrix::<f64>::new(
+            5,
+            5,
+            vec![
+                1.0, 2.0, 0.0, 0.0, 0.0, 3.0, 4.0, 0.0, 0.0, 0.0, 2.0, 1.0, 5.0, 1.0, 1.0, 3.0,
+                1.0, 2.0, 4.0, 4.0, 1.0, -1.0, 3.0, 4.0, -2.0,
+            ],
+        )
+        .unwrap();
+        let HessenbergRaw { reflectors, .. } = zero_row.clone().lower_hessenberg_h().unwrap();
+        let skipped: Vec<bool> = reflectors.vectors.iter().map(|u| u.rows == 0).collect();
+        assert_eq!(skipped, [false, true, false]);
+        check(zero_row.clone(), 1e-10);
+        check(zero_row.into_complex(), 1e-10);
     }
 
     #[test]

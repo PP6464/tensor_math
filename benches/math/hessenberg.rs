@@ -14,7 +14,7 @@ fn bench_f64_upper_hessenberg(c: &mut Criterion) {
 
         let label = format!("{ord}x{ord}");
 
-        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
                 let r = a
                     .clone()
@@ -102,7 +102,7 @@ fn bench_f64_upper_hessenberg_h(c: &mut Criterion) {
 
         let label = format!("{ord}x{ord}");
 
-        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
                 let r = a
                     .clone()
@@ -192,7 +192,7 @@ fn bench_f64_upper_hessenberg_accumulate_q(c: &mut Criterion) {
 
         let label = format!("{ord}x{ord}");
 
-        group.bench_with_input(BenchmarkId::new("c64", &label), &label, |bench, _| {
+        group.bench_with_input(BenchmarkId::new("f64", &label), &label, |bench, _| {
             bench.iter(|| {
                 let r = reflectors.accumulate_q();
                 black_box(r);
