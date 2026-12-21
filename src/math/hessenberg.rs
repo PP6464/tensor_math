@@ -69,9 +69,10 @@ fn conj_scratch_capacity<T: Scalar>(len: usize) -> usize {
 ///
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::hessenberg::HessenbergRaw;
 ///
 /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-/// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
+/// let HessenbergRaw { reflectors, .. } = matrix.upper_hessenberg_h().unwrap();
 /// let q = reflectors.accumulate_q();
 /// assert_eq!((q.rows(), q.cols()), (2, 2));
 /// ```
@@ -89,19 +90,21 @@ impl<T: Scalar> HessenbergReflectors<T> {
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::HessenbergRaw;
     ///
     /// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
-    /// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// let HessenbergRaw { reflectors, .. } = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (3, 3));
     /// ```
     ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::HessenbergRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::ONE]).unwrap();
-    /// let (_, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// let HessenbergRaw { reflectors, .. } = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
     pub fn accumulate_q(&self) -> Matrix<T> {
@@ -126,22 +129,70 @@ impl<T: Scalar> HessenbergReflectors<T> {
 
 /*
 --------------------------------------------
+* Hessenberg results
+--------------------------------------------
+*/
+
+/// The Hessenberg decomposition `A = QHQ*` given by [`Matrix::upper_hessenberg`] and
+/// [`Matrix::lower_hessenberg`].
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::hessenberg::Hessenberg;
+///
+/// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
+/// let Hessenberg { h, q } = matrix.upper_hessenberg().unwrap();
+/// assert_eq!((h.rows(), q.cols()), (3, 3));
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct Hessenberg<T> {
+    /// The (upper or lower) Hessenberg form.
+    pub h: Matrix<T>,
+    /// The unitary factor.
+    pub q: Matrix<T>,
+}
+
+/// The Hessenberg decomposition `A = QHQ*` given by [`Matrix::upper_hessenberg_h`] and
+/// [`Matrix::lower_hessenberg_h`], with `Q` kept as the Householder reflectors that it is the
+/// product of. `Q` can be formed with [`HessenbergReflectors::accumulate_q`] when it is needed.
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::hessenberg::HessenbergRaw;
+///
+/// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
+/// let HessenbergRaw { h, reflectors } = matrix.upper_hessenberg_h().unwrap();
+/// assert_eq!((h.rows(), reflectors.accumulate_q().cols()), (3, 3));
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct HessenbergRaw<T> {
+    /// The (upper or lower) Hessenberg form.
+    pub h: Matrix<T>,
+    /// The reflectors that `Q` is the product of.
+    pub reflectors: HessenbergReflectors<T>,
+}
+
+/*
+--------------------------------------------
 * Hessenberg methods
 --------------------------------------------
 */
 
 impl<T: Scalar> Matrix<T> {
     /// Computes the upper Hessenberg form for square matrices.
-    /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
-    /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
+    /// Returns a [`Hessenberg`] with the Hessenberg form `h` and a unitary matrix `q` such that
+    /// `q.mat_mul(h).mat_mul(q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::Hessenberg;
     ///
     /// let matrix = Matrix::new(3, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]).unwrap();
-    /// let (h, q) = matrix.upper_hessenberg().unwrap();
+    /// let Hessenberg { h, q } = matrix.upper_hessenberg().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (3, 3));
     /// assert_eq!((q.rows(), q.cols()), (3, 3));
     /// ```
@@ -149,32 +200,38 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::Hessenberg;
     ///
     /// let matrix = Matrix::new(2, 2, vec![
     ///     Complex64::new(1.0, 1.0), Complex64::new(2.0, 0.0),
     ///     Complex64::new(3.0, -1.0), Complex64::new(4.0, 0.0),
     /// ]).unwrap();
-    /// let (h, q) = matrix.upper_hessenberg().unwrap();
+    /// let Hessenberg { h, q } = matrix.upper_hessenberg().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((q.rows(), q.cols()), (2, 2));
     /// ```
-    pub fn upper_hessenberg(self) -> Result<(Matrix<T>, Matrix<T>), TensorErrors> {
-        let (h, reflectors) = self.upper_hessenberg_h()?;
-        Ok((h, reflectors.accumulate_q()))
+    pub fn upper_hessenberg(self) -> Result<Hessenberg<T>, TensorErrors> {
+        let HessenbergRaw { h, reflectors } = self.upper_hessenberg_h()?;
+        Ok(Hessenberg {
+            h,
+            q: reflectors.accumulate_q(),
+        })
     }
 
     /// Computes the upper Hessenberg form for square matrices.
-    /// Returns (H, reflectors) where H is the Hessenberg form and reflectors is something
-    /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
-    /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
+    /// Returns a [`HessenbergRaw`] with the Hessenberg form `h` and the `reflectors` that `Q` is
+    /// the product of. `Q` is a unitary matrix, formed with
+    /// [`HessenbergReflectors::accumulate_q`], such that
+    /// `Q.mat_mul(h).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::HessenbergRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (h, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// let HessenbergRaw { h, reflectors } = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
@@ -182,25 +239,26 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::HessenbergRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
-    /// let (h, reflectors) = matrix.upper_hessenberg_h().unwrap();
+    /// let HessenbergRaw { h, reflectors } = matrix.upper_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
-    pub fn upper_hessenberg_h(self) -> Result<(Matrix<T>, HessenbergReflectors<T>), TensorErrors> {
+    pub fn upper_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
         let ord = self.square_order()?;
 
         // All 0x0, 1x1 and 2x2 matrices are trivially upper Hessenberg
         if ord < 3 {
-            return Ok((
-                self.clone(),
-                HessenbergReflectors {
+            return Ok(HessenbergRaw {
+                h: self,
+                reflectors: HessenbergReflectors {
                     vectors: Vec::new(),
                     rows: ord,
                 },
-            ));
+            });
         }
 
         let (mut h, mut vectors) = (self, Vec::with_capacity(ord - 2));
@@ -260,50 +318,60 @@ impl<T: Scalar> Matrix<T> {
                 elements: u,
             });
         }
-        Ok((h, HessenbergReflectors { vectors, rows: ord }))
+        Ok(HessenbergRaw {
+            h,
+            reflectors: HessenbergReflectors { vectors, rows: ord },
+        })
     }
 
     /// Computes the lower Hessenberg form for square matrices.
-    /// Returns (H, Q) where H is the Hessenberg form and Q is a unitary matrix such that
-    /// `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
+    /// Returns a [`Hessenberg`] with the Hessenberg form `h` and a unitary matrix `q` such that
+    /// `q.mat_mul(h).mat_mul(q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::Hessenberg;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (h, q) = matrix.lower_hessenberg().unwrap();
+    /// let Hessenberg { h, q } = matrix.lower_hessenberg().unwrap();
     /// assert_eq!((h.rows(), q.cols()), (2, 2));
     /// ```
     ///
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::Hessenberg;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
-    /// let (h, q) = matrix.lower_hessenberg().unwrap();
+    /// let Hessenberg { h, q } = matrix.lower_hessenberg().unwrap();
     /// assert_eq!((h.rows(), q.cols()), (2, 2));
     /// ```
-    pub fn lower_hessenberg(self) -> Result<(Matrix<T>, Matrix<T>), TensorErrors> {
+    pub fn lower_hessenberg(self) -> Result<Hessenberg<T>, TensorErrors> {
         // Note that Q_l = Q_u and H_l = (H_u) ^ * (just the transpose for real values)
-        let (h_u, q) = self.conj_transpose_mt().upper_hessenberg()?;
-        Ok((h_u.conj_transpose_mt(), q))
+        let Hessenberg { h, q } = self.conj_transpose_mt().upper_hessenberg()?;
+        Ok(Hessenberg {
+            h: h.conj_transpose_mt(),
+            q,
+        })
     }
 
     /// Computes the lower Hessenberg form for square matrices.
-    /// Returns (H, reflectors) where H is the Hessenberg form and reflectors is something
-    /// that can be accumulated to construct Q (with the provided method), where Q is a unitary
-    /// matrix such that `Q.mat_mul(H).mat_mul(Q.conj_transpose()) == self`.
+    /// Returns a [`HessenbergRaw`] with the Hessenberg form `h` and the `reflectors` that `Q` is
+    /// the product of. `Q` is a unitary matrix, formed with
+    /// [`HessenbergReflectors::accumulate_q`], such that
+    /// `Q.mat_mul(h).mat_mul(Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::HessenbergRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (h, reflectors) = matrix.lower_hessenberg_h().unwrap();
+    /// let HessenbergRaw { h, reflectors } = matrix.lower_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
@@ -311,31 +379,43 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::hessenberg::HessenbergRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
-    /// let (h, reflectors) = matrix.lower_hessenberg_h().unwrap();
+    /// let HessenbergRaw { h, reflectors } = matrix.lower_hessenberg_h().unwrap();
     /// assert_eq!((h.rows(), h.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
-    pub fn lower_hessenberg_h(self) -> Result<(Matrix<T>, HessenbergReflectors<T>), TensorErrors> {
+    pub fn lower_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
         // Note that Q_l = Q_u so reflectors are the same and H_l = (H_u) ^ * (just the transpose
         // for real values)
-        let (h_u, reflectors) = self.conj_transpose_mt().upper_hessenberg_h()?;
-        Ok((h_u.conj_transpose_mt(), reflectors))
+        let HessenbergRaw { h, reflectors } = self.conj_transpose_mt().upper_hessenberg_h()?;
+        Ok(HessenbergRaw {
+            h: h.conj_transpose_mt(),
+            reflectors,
+        })
     }
 }
 
 #[cfg(test)]
 mod hessenberg_tests {
+    use crate::math::hessenberg::Hessenberg;
+    use crate::math::hessenberg::HessenbergRaw;
     use num::complex::{Complex64, ComplexFloat};
     use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
 
     fn assert_f64_hessenberg_surfaces(input: Matrix<f64>) {
-        let (upper, upper_q) = input.clone().upper_hessenberg().unwrap();
-        let (upper_from_reflectors, upper_reflectors) = input.clone().upper_hessenberg_h().unwrap();
+        let Hessenberg {
+            h: upper,
+            q: upper_q,
+        } = input.clone().upper_hessenberg().unwrap();
+        let HessenbergRaw {
+            h: upper_from_reflectors,
+            reflectors: upper_reflectors,
+        } = input.clone().upper_hessenberg_h().unwrap();
         let upper_q_from_reflectors = upper_reflectors.accumulate_q();
         assert!(upper
             .clone()
@@ -351,8 +431,14 @@ mod hessenberg_tests {
             }
         }
 
-        let (lower, lower_q) = input.clone().lower_hessenberg().unwrap();
-        let (lower_from_reflectors, lower_reflectors) = input.clone().lower_hessenberg_h().unwrap();
+        let Hessenberg {
+            h: lower,
+            q: lower_q,
+        } = input.clone().lower_hessenberg().unwrap();
+        let HessenbergRaw {
+            h: lower_from_reflectors,
+            reflectors: lower_reflectors,
+        } = input.clone().lower_hessenberg_h().unwrap();
         let lower_q_from_reflectors = lower_reflectors.accumulate_q();
         assert!(lower
             .clone()
@@ -382,8 +468,14 @@ mod hessenberg_tests {
     }
 
     fn assert_complex_hessenberg_surfaces(input: Matrix<Complex64>) {
-        let (upper, upper_q) = input.clone().upper_hessenberg().unwrap();
-        let (upper_from_reflectors, upper_reflectors) = input.clone().upper_hessenberg_h().unwrap();
+        let Hessenberg {
+            h: upper,
+            q: upper_q,
+        } = input.clone().upper_hessenberg().unwrap();
+        let HessenbergRaw {
+            h: upper_from_reflectors,
+            reflectors: upper_reflectors,
+        } = input.clone().upper_hessenberg_h().unwrap();
         let upper_q_from_reflectors = upper_reflectors.accumulate_q();
         assert!(upper
             .clone()
@@ -399,8 +491,14 @@ mod hessenberg_tests {
             }
         }
 
-        let (lower, lower_q) = input.clone().lower_hessenberg().unwrap();
-        let (lower_from_reflectors, lower_reflectors) = input.clone().lower_hessenberg_h().unwrap();
+        let Hessenberg {
+            h: lower,
+            q: lower_q,
+        } = input.clone().lower_hessenberg().unwrap();
+        let HessenbergRaw {
+            h: lower_from_reflectors,
+            reflectors: lower_reflectors,
+        } = input.clone().lower_hessenberg_h().unwrap();
         let lower_q_from_reflectors = lower_reflectors.accumulate_q();
         assert!(lower
             .clone()
@@ -447,7 +545,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        let (h1, q1) = m1.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h: h1, q: q1 } = m1.clone().upper_hessenberg().unwrap();
         let h1_ans = Matrix::<Complex64>::new(
             3,
             3,
@@ -501,7 +599,7 @@ mod hessenberg_tests {
         )
         .unwrap();
 
-        let (h2, q2) = m2.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h: h2, q: q2 } = m2.clone().upper_hessenberg().unwrap();
         let h2_ans = Matrix::<f64>::new(
             4,
             4,
@@ -556,7 +654,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        let (h1, q1) = m1.clone().lower_hessenberg().unwrap();
+        let Hessenberg { h: h1, q: q1 } = m1.clone().lower_hessenberg().unwrap();
         let h1_ans = Matrix::<Complex64>::new(
             3,
             3,
@@ -619,7 +717,7 @@ mod hessenberg_tests {
         )
         .unwrap();
 
-        let (h2, q2) = m2.clone().lower_hessenberg().unwrap();
+        let Hessenberg { h: h2, q: q2 } = m2.clone().lower_hessenberg().unwrap();
         let h2_ans = Matrix::<f64>::new(
             4,
             4,
@@ -736,15 +834,15 @@ mod hessenberg_tests {
         let m1 = Matrix::<f64>::rand(2, 2);
         let m2 = Matrix::<f64>::rand(1, 1);
 
-        assert_eq!(m1.clone().upper_hessenberg().unwrap().0, m1);
-        assert_eq!(m2.clone().upper_hessenberg().unwrap().0, m2);
+        assert_eq!(m1.clone().upper_hessenberg().unwrap().h, m1);
+        assert_eq!(m2.clone().upper_hessenberg().unwrap().h, m2);
     }
 
     #[test]
     fn hessenberg_of_zero() {
         let m1 = Matrix::<f64>::zeros(5, 5);
 
-        let (h, q) = m1.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h, q } = m1.clone().upper_hessenberg().unwrap();
 
         assert_eq!(h, Matrix::zeros(5, 5));
         assert_eq!(q, Matrix::eye(5));
@@ -753,10 +851,10 @@ mod hessenberg_tests {
     #[test]
     fn hessenberg_of_zero_by_zero() {
         let m1 = Matrix::<f64>::zeros(0, 0);
-        let (h, q) = m1.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h, q } = m1.clone().upper_hessenberg().unwrap();
         assert_eq!(h, Matrix::zeros(0, 0));
         assert_eq!(q, Matrix::eye(0));
-        let (h, q) = m1.clone().lower_hessenberg().unwrap();
+        let Hessenberg { h, q } = m1.clone().lower_hessenberg().unwrap();
         assert_eq!(h, Matrix::zeros(0, 0));
         assert_eq!(q, Matrix::eye(0));
     }
@@ -772,7 +870,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        let (h1, q1) = m1.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h: h1, q: q1 } = m1.clone().upper_hessenberg().unwrap();
         for i in 0..h1.rows() {
             for j in 0..h1.cols() {
                 if i > j + 1 {
@@ -791,7 +889,7 @@ mod hessenberg_tests {
         ));
         assert!(!q1.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
 
-        let (h1, q1) = m1.clone().transpose_mt().lower_hessenberg().unwrap();
+        let Hessenberg { h: h1, q: q1 } = m1.clone().transpose_mt().lower_hessenberg().unwrap();
         for i in 0..h1.rows() {
             for j in 0..h1.cols() {
                 if j > i + 1 {
@@ -842,7 +940,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        let (h2, q2) = m2.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h: h2, q: q2 } = m2.clone().upper_hessenberg().unwrap();
         for i in 0..h2.rows() {
             for j in 0..h2.cols() {
                 if i > j + 1 {
@@ -861,7 +959,8 @@ mod hessenberg_tests {
         ));
         assert!(!q2.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
 
-        let (h2, q2) = m2.clone().conj_transpose_mt().upper_hessenberg().unwrap();
+        let Hessenberg { h: h2, q: q2 } =
+            m2.clone().conj_transpose_mt().upper_hessenberg().unwrap();
         for i in 0..h2.rows() {
             for j in 0..h2.cols() {
                 if i > j + 1 {
@@ -955,7 +1054,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        let (h, q) = a.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h, q } = a.clone().upper_hessenberg().unwrap();
         assert!(q
             .clone()
             .mat_mul(h.clone())
@@ -986,7 +1085,7 @@ mod hessenberg_tests {
             ],
         )
         .unwrap();
-        let (h, q) = ac.clone().upper_hessenberg().unwrap();
+        let Hessenberg { h, q } = ac.clone().upper_hessenberg().unwrap();
         assert!(q
             .clone()
             .mat_mul(h.clone())
@@ -1009,7 +1108,7 @@ mod hessenberg_tests {
         .unwrap();
         for scale in [1e-30, 1e30] {
             let scaled = a.clone() * scale;
-            let (h, q) = scaled.clone().upper_hessenberg().unwrap();
+            let Hessenberg { h, q } = scaled.clone().upper_hessenberg().unwrap();
             assert!(q
                 .clone()
                 .mat_mul(h.clone())
@@ -1029,7 +1128,7 @@ mod hessenberg_tests {
         let a = Matrix::<f64>::new(4, 4, elements.clone()).unwrap();
         for scale in [1e-200, 1e200] {
             let scaled = a.clone() * scale;
-            let (h, q) = scaled.clone().upper_hessenberg().unwrap();
+            let Hessenberg { h, q } = scaled.clone().upper_hessenberg().unwrap();
             assert!(q
                 .clone()
                 .mat_mul(h.clone())
@@ -1043,7 +1142,7 @@ mod hessenberg_tests {
         let a = Matrix::<f32>::new(4, 4, elements.iter().map(|&x| x as f32).collect()).unwrap();
         for scale in [1e-25, 1e25] {
             let scaled = a.clone() * scale;
-            let (h, q) = scaled.clone().upper_hessenberg().unwrap();
+            let Hessenberg { h, q } = scaled.clone().upper_hessenberg().unwrap();
             assert!(q
                 .clone()
                 .mat_mul(h.clone())

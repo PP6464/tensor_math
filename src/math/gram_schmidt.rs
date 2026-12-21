@@ -1,6 +1,7 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
+use crate::math::householder::Qr;
 
 /// Computes the Gram-Schmidt orthogonalisation of a set of vectors.
 /// The matrix `vectors` is expected to be a 2D array where each column represents a vector.
@@ -41,7 +42,7 @@ pub fn gram_schmidt<T: Scalar>(vectors: Matrix<T>) -> Result<Matrix<T>, TensorEr
         return Ok(vectors);
     }
 
-    let (tol, scale) = vectors.rank_tolerance();
+    let tolerance = vectors.rank_tolerance();
 
     // Gram-Schmidt computes the QR decomposition A = QR whose R has a positive real diagonal,
     // and that decomposition is unique when the columns of A are independent. Any other QR
@@ -49,7 +50,7 @@ pub fn gram_schmidt<T: Scalar>(vectors: Matrix<T>) -> Result<Matrix<T>, TensorEr
     // d_k = r'_kk / |r'_kk|, multiplying column k of Q' by d_k (and row k of R' by conj(d_k)) makes
     // the diagonal of R positive, giving the Gram-Schmidt vectors. Note that the columns of Q' are
     // already unit vectors, so they do not need to be normalised.
-    let (mut q, r) = vectors.householder();
+    let Qr { mut q, r } = vectors.householder();
 
     for k in 0..ord {
         // SAFETY: `k < ord` and `r` is `ord × ord`.
@@ -57,7 +58,7 @@ pub fn gram_schmidt<T: Scalar>(vectors: Matrix<T>) -> Result<Matrix<T>, TensorEr
 
         // |r_kk| is the distance from the k-th vector to the span of the vectors before it, so
         // the vectors are linearly dependent if it is negligible.
-        if tol.negligible(r_kk.abs(), scale) {
+        if tolerance.negligible(r_kk.abs()) {
             return Err(TensorErrors::DeterminantZero);
         }
 

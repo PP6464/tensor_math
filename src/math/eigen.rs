@@ -2,8 +2,11 @@ use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::RealField;
+use crate::math::householder::QrRaw;
 use crate::math::polynomials::solve_quadratic;
-use crate::math::schur::{negligible_subdiagonal, MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION};
+use crate::math::schur::{
+    negligible_subdiagonal, Schur, MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION,
+};
 use crate::utilities::internal_functions::norm2;
 use num::complex::ComplexFloat;
 use num::{Complex, One, Zero};
@@ -14,8 +17,28 @@ use num::{Complex, One, Zero};
 --------------------------------------------
 */
 
+/// The eigendecomposition given by [`Matrix::eigendecompose`]: column `i` of `vectors` is an
+/// eigenvector for the eigenvalue `values[i]`.
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::eigen::Eigen;
+///
+/// let matrix = Matrix::new(2, 2, vec![2.0, 0.0, 0.0, 3.0]).unwrap().into_complex();
+/// let Eigen { values, vectors } = matrix.eigendecompose().unwrap();
+/// assert_eq!((values.len(), vectors.cols()), (2, 2));
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct Eigen<T> {
+    /// The eigenvalues.
+    pub values: Vec<T>,
+    /// An n-by-n matrix whose column `i` is an eigenvector for `values[i]`.
+    pub vectors: Matrix<T>,
+}
+
 impl<R: RealField> Matrix<Complex<R>> {
-    /// Returns the eigendecomposition for a matrix in the form `(values, vectors)`
+    /// Returns the [`Eigen`] decomposition for a matrix, with `values` and `vectors`
     /// where `vectors` is an n-by-n matrix and column `i` is an eigenvector
     /// corresponding to `values[i]`. Defective repeated eigenvalues may cause
     /// columns to repeat an earlier eigenvector for that eigenvalue.
@@ -28,34 +51,36 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::eigen::Eigen;
     ///
     /// let matrix = Matrix::new(2, 2, vec![
     ///     Complex64::new(2.0, 0.0), Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::new(3.0, 0.0),
     /// ]).unwrap();
-    /// let (values, vectors) = matrix.eigendecompose().unwrap();
+    /// let Eigen { values, vectors } = matrix.eigendecompose().unwrap();
     /// assert_eq!(values.len(), 2);
     /// assert_eq!((vectors.rows(), vectors.cols()), (2, 2));
     /// ```
     ///
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::eigen::Eigen;
     ///
     /// let matrix = Matrix::new(2, 2, vec![2.0, 0.0, 0.0, 3.0]).unwrap();
-    /// let (values, vectors) = matrix.into_complex().eigendecompose().unwrap();
+    /// let Eigen { values, vectors } = matrix.into_complex().eigendecompose().unwrap();
     /// assert_eq!(values.len(), 2);
     /// assert_eq!((vectors.rows(), vectors.cols()), (2, 2));
     /// ```
-    pub fn eigendecompose(self) -> Result<(Vec<Complex<R>>, Matrix<Complex<R>>), TensorErrors> {
-        let (q, h) = self.schur_decompose()?;
-        let eigenvalues = (0..h.rows)
+    pub fn eigendecompose(self) -> Result<Eigen<Complex<R>>, TensorErrors> {
+        let Schur { z, t } = self.schur_decompose()?;
+        let values = (0..t.rows)
             .map(|i|
                 // SAFETY: The index is valid by the surrounding bounds checks or bounded iteration.
-                unsafe { *h.get_unchecked((i, i)) })
+                unsafe { *t.get_unchecked((i, i)) })
             .collect::<Vec<_>>();
 
-        let eigenvectors = eigenvectors_from_schur_form(&h, &q, &eigenvalues)?;
-        Ok((eigenvalues, eigenvectors))
+        let vectors = eigenvectors_from_schur_form(&t, &z, &values)?;
+        Ok(Eigen { values, vectors })
     }
 
     /// Returns the eigenvalues for a matrix.
@@ -91,7 +116,7 @@ impl<R: RealField> Matrix<Complex<R>> {
             return Ok(self.elements.clone());
         }
 
-        let (mut h, _) = self.upper_hessenberg_h()?;
+        let mut h = self.upper_hessenberg_h()?.h;
         let mut m = ord;
         let mut iters_since_deflation = 0;
 
@@ -137,7 +162,10 @@ impl<R: RealField> Matrix<Complex<R>> {
             for i in 0..m {
                 shifted[(i, i)] -= ws;
             }
-            let (mut rs, reflectors) = shifted.householder_r();
+            let QrRaw {
+                r: mut rs,
+                reflectors,
+            } = shifted.householder_r();
             // SAFETY: The reflectors were built from this `m × m` matrix.
             unsafe { reflectors.apply_right_unchecked(rs.as_matrix_slice_mut()) };
             for i in 0..m {
@@ -255,6 +283,7 @@ mod eigen_tests {
     use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
     use tensor_math::definitions::errors::TensorErrors;
     use tensor_math::definitions::matrix::Matrix;
+    use tensor_math::math::eigen::Eigen;
 
     fn assert_eigenvalues_match(mut actual: Vec<Complex64>, expected: &[Complex64]) {
         assert_eq!(actual.len(), expected.len());
@@ -278,7 +307,10 @@ mod eigen_tests {
     #[test]
     fn zero_by_zero_case() {
         let m = Matrix::<Complex64>::new(0, 0, vec![]).unwrap();
-        let (vals, vecs) = m.clone().eigendecompose().unwrap();
+        let Eigen {
+            values: vals,
+            vectors: vecs,
+        } = m.clone().eigendecompose().unwrap();
         assert!(vals.is_empty());
         assert_eq!(vecs.rows(), 0);
         assert_eq!(vecs.cols(), 0);
@@ -292,7 +324,10 @@ mod eigen_tests {
         let m1 = Matrix::<f64>::new(1, 1, vec![1.0]).unwrap();
         let mc = m1.clone().map(Complex64::from);
 
-        let (vals, vecs) = mc.clone().eigendecompose().unwrap();
+        let Eigen {
+            values: vals,
+            vectors: vecs,
+        } = mc.clone().eigendecompose().unwrap();
         assert_eq!(vals, vec![Complex64::ONE]);
         assert_eq!(vecs, Matrix::eye(1));
 
@@ -336,7 +371,10 @@ mod eigen_tests {
         ];
 
         for m in ms {
-            let (vals, vecs) = m.clone().eigendecompose().unwrap();
+            let Eigen {
+                values: vals,
+                vectors: vecs,
+            } = m.clone().eigendecompose().unwrap();
             let vals_only = m.clone().eigenvalues().unwrap();
             assert_eq!(vals.len(), vals_only.len());
             for (&v1, &v2) in vals.iter().zip(vals_only.iter()) {
@@ -364,7 +402,10 @@ mod eigen_tests {
     #[test]
     fn eigendecompose_handles_nonsymmetric_non_orthogonal_f64_matrices() {
         let m = Matrix::<f64>::new(2, 2, vec![-1.0, 2.0, -4.0, 5.0]).unwrap();
-        let (vals, vecs) = m.clone().into_complex().eigendecompose().unwrap();
+        let Eigen {
+            values: vals,
+            vectors: vecs,
+        } = m.clone().into_complex().eigendecompose().unwrap();
         let complex_m = m.clone().map(Complex64::from);
 
         assert_eigenvalues_match(
@@ -393,7 +434,10 @@ mod eigen_tests {
             ],
         )
         .unwrap();
-        let (vals, vecs) = m.clone().eigendecompose().unwrap();
+        let Eigen {
+            values: vals,
+            vectors: vecs,
+        } = m.clone().eigendecompose().unwrap();
 
         assert_eq!(vals.len(), 2);
         assert_eq!(vecs.rows(), 2);
@@ -422,7 +466,10 @@ mod eigen_tests {
             ],
         )
         .unwrap();
-        let (vals, vecs) = m.clone().eigendecompose().unwrap();
+        let Eigen {
+            values: vals,
+            vectors: vecs,
+        } = m.clone().eigendecompose().unwrap();
 
         assert_eigenvalues_match(
             vals.clone(),
@@ -546,7 +593,7 @@ mod eigen_tests {
             vec![c(4.0, 0.0), c(2.0, -1.0), c(2.0, 1.0), c(4.0, 0.0)],
         )
         .unwrap();
-        let (values, vectors) = a.clone().eigendecompose().unwrap();
+        let Eigen { values, vectors } = a.clone().eigendecompose().unwrap();
         // This Hermitian matrix has eigenvalues 4 ± √5.
         let mut sorted = values.iter().map(|x| x.re).collect::<Vec<f32>>();
         sorted.sort_by(f32::total_cmp);
@@ -605,7 +652,7 @@ mod eigen_tests {
             .unwrap()
             .into_complex();
 
-        let (values, vectors) = m.clone().eigendecompose().unwrap();
+        let Eigen { values, vectors } = m.clone().eigendecompose().unwrap();
         assert_eq!(vectors.clone().transformation_rank(), 3);
         for (i, value) in values.iter().enumerate() {
             let v = vectors.slice(0..3, i..i + 1).unwrap().clone_into_matrix();

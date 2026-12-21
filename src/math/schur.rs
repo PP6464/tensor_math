@@ -1,5 +1,7 @@
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::traits::{real, RealField};
+use crate::math::hessenberg::Hessenberg;
+use crate::math::householder::QrRaw;
 use num::complex::ComplexFloat;
 use num::{Complex, One, Zero};
 
@@ -44,9 +46,29 @@ pub(crate) fn negligible_subdiagonal<R: RealField>(
     tol.negligible(h[(k, k - 1)].abs(), scale)
 }
 
+/// The Schur decomposition `A = ZTZ*` given by [`Matrix::schur_decompose`], where `*` denotes
+/// the conjugate transpose.
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::schur::Schur;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 0.0, 3.0]).unwrap().into_complex();
+/// let Schur { z, t } = matrix.schur_decompose().unwrap();
+/// assert_eq!((z.rows(), t.cols()), (2, 2));
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct Schur<T> {
+    /// The unitary factor.
+    pub z: Matrix<T>,
+    /// The upper triangular factor, whose diagonal holds the eigenvalues of `A`.
+    pub t: Matrix<T>,
+}
+
 impl<R: RealField> Matrix<Complex<R>> {
-    /// Returns the Schur decomposition for a given matrix A.,
-    /// i.e (Z, T) where A = ZTZ* and Z unitary, T upper triangular.
+    /// Returns the [`Schur`] decomposition for a given matrix A,
+    /// i.e. `z` and `t` where A = ZTZ*, with Z unitary and T upper triangular.
     /// This fails if the input matrix is not square.
     ///
     /// This is only defined for complex matrices: convert a real matrix with
@@ -62,7 +84,7 @@ impl<R: RealField> Matrix<Complex<R>> {
     ///     Complex64::new(1.0, 0.0), Complex64::new(2.0, 0.0),
     ///     Complex64::ZERO, Complex64::new(3.0, 0.0),
     /// ]).unwrap();
-    /// let (_unitary, triangular) = matrix.schur_decompose().unwrap();
+    /// let triangular = matrix.schur_decompose().unwrap().t;
     /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
     /// let rectangular = Matrix::new(1, 2, vec![Complex64::ZERO; 2]).unwrap();
     /// assert!(matches!(rectangular.schur_decompose(), Err(TensorErrors::NonSquareMatrix)));
@@ -72,16 +94,19 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// use tensor_math::definitions::matrix::Matrix;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 0.0, 3.0]).unwrap();
-    /// let (_unitary, triangular) = matrix.into_complex().schur_decompose().unwrap();
+    /// let triangular = matrix.into_complex().schur_decompose().unwrap().t;
     /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
     /// ```
-    pub fn schur_decompose(self) -> Result<(Matrix<Complex<R>>, Matrix<Complex<R>>), TensorErrors> {
+    pub fn schur_decompose(self) -> Result<Schur<Complex<R>>, TensorErrors> {
         let ord = self.square_order()?;
         if ord <= 1 {
-            return Ok((Matrix::identity(ord), self));
+            return Ok(Schur {
+                z: Matrix::identity(ord),
+                t: self,
+            });
         }
 
-        let (mut t, mut z) = self.upper_hessenberg()?;
+        let Hessenberg { h: mut t, q: mut z } = self.upper_hessenberg()?;
         let mut m = ord;
         let mut iters_since_deflation = 0;
 
@@ -127,7 +152,10 @@ impl<R: RealField> Matrix<Complex<R>> {
             for i in 0..m {
                 shifted[(i, i)] -= ws;
             }
-            let (mut rs, reflectors) = shifted.householder_r();
+            let QrRaw {
+                r: mut rs,
+                reflectors,
+            } = shifted.householder_r();
 
             // Right apply the reflector to R to get rs=RQ
             // SAFETY: The reflectors were built from this `m × m` matrix.
@@ -150,7 +178,7 @@ impl<R: RealField> Matrix<Complex<R>> {
             unsafe { reflectors.apply_right_unchecked(z_slice) };
         }
 
-        Ok((z, t))
+        Ok(Schur { z, t })
     }
 }
 
@@ -160,9 +188,10 @@ mod schur_decompose_tests {
     use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
 
     use crate::definitions::{errors::TensorErrors, matrix::Matrix};
+    use crate::math::schur::Schur;
 
     fn assert_schur_decomposition(input: Matrix<Complex64>) {
-        let (z, t) = input.clone().schur_decompose().unwrap();
+        let Schur { z, t } = input.clone().schur_decompose().unwrap();
         let margin = Tol::absolute(1e-9);
 
         assert_eq!(z.shape(), input.shape());
@@ -229,9 +258,9 @@ mod schur_decompose_tests {
             .into_complex()
             .schur_decompose()
             .unwrap();
-        assert_eq!(real_empty.0, Matrix::eye(0));
+        assert_eq!(real_empty.z, Matrix::eye(0));
         assert_eq!(
-            real_empty.1,
+            real_empty.t,
             Matrix::<Complex64>::new(0, 0, vec![]).unwrap()
         );
 
@@ -240,8 +269,8 @@ mod schur_decompose_tests {
             .into_complex()
             .schur_decompose()
             .unwrap();
-        assert_eq!(real_singleton.0, Matrix::eye(1));
-        assert_eq!(real_singleton.1, complex_matrix(1, 1, &[(-3.0, 0.0)]));
+        assert_eq!(real_singleton.z, Matrix::eye(1));
+        assert_eq!(real_singleton.t, complex_matrix(1, 1, &[(-3.0, 0.0)]));
     }
 
     #[test]
@@ -362,7 +391,7 @@ mod schur_decompose_tests {
             ],
         )
         .unwrap();
-        let (z, t) = a.clone().schur_decompose().unwrap();
+        let Schur { z, t } = a.clone().schur_decompose().unwrap();
         assert!(z
             .clone()
             .mat_mul(t.clone())
@@ -384,7 +413,7 @@ mod schur_decompose_tests {
 
         // Real matrices go through `into_complex`.
         let real = Matrix::<f32>::new(2, 2, vec![0.0, -1.0, 1.0, 0.0]).unwrap();
-        let (z, t) = real.clone().into_complex().schur_decompose().unwrap();
+        let Schur { z, t } = real.clone().into_complex().schur_decompose().unwrap();
         assert!(z
             .clone()
             .mat_mul(t)
@@ -401,7 +430,7 @@ mod schur_decompose_tests {
             .into_complex();
         for scale in [1e-30, 1e-12, 1e12, 1e30] {
             let scaled = a.clone() * Complex64::new(scale, 0.0);
-            let (z, t) = scaled.clone().schur_decompose().unwrap();
+            let Schur { z, t } = scaled.clone().schur_decompose().unwrap();
             assert!(z
                 .clone()
                 .mat_mul(t.clone())

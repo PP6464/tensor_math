@@ -70,9 +70,10 @@ fn conj_scratch_capacity<T: Scalar>(len: usize) -> usize {
 ///
 /// ```
 /// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::householder::QrRaw;
 ///
 /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-/// let (_, reflectors) = matrix.householder_r();
+/// let QrRaw { reflectors, .. } = matrix.householder_r();
 /// let q = reflectors.accumulate_q();
 /// assert_eq!((q.rows(), q.cols()), (2, 2));
 /// ```
@@ -90,9 +91,10 @@ impl<T: Scalar> HouseholderReflectors<T> {
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::QrRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (_, reflectors) = matrix.householder_r();
+    /// let QrRaw { reflectors, .. } = matrix.householder_r();
     /// let q = reflectors.accumulate_q();
     /// assert_eq!((q.rows(), q.cols()), (2, 2));
     /// ```
@@ -100,10 +102,11 @@ impl<T: Scalar> HouseholderReflectors<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::QrRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::ONE]).unwrap();
-    /// let (_, reflectors) = matrix.householder_r();
+    /// let QrRaw { reflectors, .. } = matrix.householder_r();
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
     pub fn accumulate_q(&self) -> Matrix<T> {
@@ -176,21 +179,68 @@ impl<T: Scalar> HouseholderReflectors<T> {
 
 /*
 --------------------------------------------
+* Householder results
+--------------------------------------------
+*/
+
+/// The QR decomposition `A = QR` given by [`Matrix::householder`].
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::householder::Qr;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+/// let Qr { q, r } = matrix.householder();
+/// assert_eq!((q.rows(), r.cols()), (2, 2));
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct Qr<T> {
+    /// The unitary factor, of shape (rows, rows).
+    pub q: Matrix<T>,
+    /// The upper triangular factor, of the same shape as `A`.
+    pub r: Matrix<T>,
+}
+
+/// The QR decomposition `A = QR` given by [`Matrix::householder_r`], with `Q` kept as the
+/// Householder reflectors that it is the product of. `Q` can be formed with
+/// [`HouseholderReflectors::accumulate_q`] when it is needed.
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::householder::QrRaw;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+/// let QrRaw { r, reflectors } = matrix.householder_r();
+/// assert_eq!((r.rows(), reflectors.accumulate_q().cols()), (2, 2));
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct QrRaw<T> {
+    /// The upper triangular factor, of the same shape as `A`.
+    pub r: Matrix<T>,
+    /// The reflectors that `Q` is the product of.
+    pub reflectors: HouseholderReflectors<T>,
+}
+
+/*
+--------------------------------------------
 * Householder methods
 --------------------------------------------
 */
 
 impl<T: Scalar> Matrix<T> {
-    /// Computes the Householder transformation for the given matrix `t` (of shape (rows, cols)).
-    /// Returns (Q, R), where Q is a unitary matrix of shape (rows, rows)
-    /// and R is an upper triangle matrix of shape (rows, cols) such that `Q.mat_mul(R) == t`.
+    /// Computes the QR decomposition of this matrix `A` (of shape (rows, cols)) with Householder
+    /// reflections. Returns a [`Qr`] with a unitary matrix `q` of shape (rows, rows) and an upper
+    /// triangular matrix `r` of shape (rows, cols) such that `q.mat_mul(r) == A`.
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::Qr;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (q, r) = matrix.householder();
+    /// let Qr { q, r } = matrix.householder();
     /// assert_eq!((q.rows(), q.cols()), (2, 2));
     /// assert_eq!((r.rows(), r.cols()), (2, 2));
     /// ```
@@ -198,31 +248,37 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::Qr;
     ///
     /// let matrix = Matrix::new(2, 2, vec![
     ///     Complex64::new(1.0, 1.0), Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::new(2.0, -1.0),
     /// ]).unwrap();
-    /// let (q, r) = matrix.householder();
+    /// let Qr { q, r } = matrix.householder();
     /// assert_eq!((q.rows(), q.cols()), (2, 2));
     /// assert_eq!((r.rows(), r.cols()), (2, 2));
     /// ```
-    pub fn householder(self) -> (Matrix<T>, Matrix<T>) {
-        let (r, reflectors) = self.householder_r();
-        (reflectors.accumulate_q(), r)
+    pub fn householder(self) -> Qr<T> {
+        let QrRaw { r, reflectors } = self.householder_r();
+        Qr {
+            q: reflectors.accumulate_q(),
+            r,
+        }
     }
 
-    /// Computes the Householder transformation for the given matrix `t` (of shape (rows, cols)).
-    /// Returns (R, reflectors) where R is an upper triangle matrix of shape (rows, cols) and
-    /// reflectors is something that can be accumulated to construct Q (with the provided method),
-    /// where Q is a unitary matrix of shape (rows, rows) such that `Q.mat_mul(R) == t`.
+    /// Computes the QR decomposition of this matrix `A` (of shape (rows, cols)) with Householder
+    /// reflections, without forming `Q`. Returns a [`QrRaw`] with an upper triangular matrix `r`
+    /// of shape (rows, cols) and the `reflectors` that `Q` is the product of. `Q` is a unitary
+    /// matrix of shape (rows, rows), formed with [`HouseholderReflectors::accumulate_q`], such that
+    /// `Q.mat_mul(r) == A`.
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::QrRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (r, reflectors) = matrix.householder_r();
+    /// let QrRaw { r, reflectors } = matrix.householder_r();
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// assert_eq!((r.rows(), r.cols()), (2, 2));
     /// ```
@@ -230,14 +286,15 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::QrRaw;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::ZERO,
     ///     Complex64::ZERO, Complex64::new(2.0, 0.0)]).unwrap();
-    /// let (r, reflectors) = matrix.householder_r();
+    /// let QrRaw { r, reflectors } = matrix.householder_r();
     /// assert_eq!((r.rows(), r.cols()), (2, 2));
     /// assert_eq!((reflectors.accumulate_q().rows(), reflectors.accumulate_q().cols()), (2, 2));
     /// ```
-    pub fn householder_r(mut self) -> (Matrix<T>, HouseholderReflectors<T>) {
+    pub fn householder_r(mut self) -> QrRaw<T> {
         let (rows, cols) = (self.rows, self.cols);
         let mut vectors = Vec::with_capacity(min(rows, cols));
         let mut w = vec![T::zero(); cols];
@@ -292,7 +349,10 @@ impl<T: Scalar> Matrix<T> {
             }
         }
 
-        (self, HouseholderReflectors { vectors, rows })
+        QrRaw {
+            r: self,
+            reflectors: HouseholderReflectors { vectors, rows },
+        }
     }
 }
 
@@ -303,13 +363,17 @@ mod householder_tests {
     use tensor_math::definitions::matrix::Matrix;
     use tensor_math::definitions::tensor::Tensor;
     use tensor_math::definitions::traits::TryIntoMatrix;
+    use tensor_math::math::householder::{Qr, QrRaw};
     use tensor_math::shape;
 
     fn assert_f64_qr(input: Matrix<f64>) {
-        let (r, reflectors) = input.clone().householder_r();
+        let QrRaw { r, reflectors } = input.clone().householder_r();
         let q = reflectors.accumulate_q();
         let margin = Tol::absolute(1e-10);
-        let (q_from_householder, r_from_householder) = input.clone().householder();
+        let Qr {
+            q: q_from_householder,
+            r: r_from_householder,
+        } = input.clone().householder();
 
         assert_eq!(q.shape(), shape![input.rows(), input.rows()]);
         assert_eq!(r.shape(), input.shape());
@@ -334,10 +398,13 @@ mod householder_tests {
     }
 
     fn assert_complex_qr(input: Matrix<Complex64>) {
-        let (r, reflectors) = input.clone().householder_r();
+        let QrRaw { r, reflectors } = input.clone().householder_r();
         let q = reflectors.accumulate_q();
         let margin = Tol::absolute(1e-10);
-        let (q_from_householder, r_from_householder) = input.clone().householder();
+        let Qr {
+            q: q_from_householder,
+            r: r_from_householder,
+        } = input.clone().householder();
 
         assert_eq!(q.shape(), shape![input.rows(), input.rows()]);
         assert_eq!(r.shape(), input.shape());
@@ -365,7 +432,7 @@ mod householder_tests {
     fn test_householder() {
         let m1 = Matrix::new(3, 3, vec![4.0, 1.0, 1.0, 1.0, 3.0, 0.0, 1.0, 0.0, 2.0]).unwrap();
 
-        let (q1, r1) = m1.clone().householder();
+        let Qr { q: q1, r: r1 } = m1.clone().householder();
 
         for i in 0..r1.shape()[0] {
             if i >= r1.shape()[1] - 1 {
@@ -397,7 +464,7 @@ mod householder_tests {
         .unwrap()
         .try_into_matrix()
         .unwrap();
-        let (q2, r2) = m2.clone().householder();
+        let Qr { q: q2, r: r2 } = m2.clone().householder();
 
         for i in 0..r2.shape()[0] {
             if i >= r2.shape()[1] - 1 {
@@ -429,7 +496,7 @@ mod householder_tests {
         .unwrap()
         .try_into_matrix()
         .unwrap();
-        let (q3, r3) = m3.clone().householder();
+        let Qr { q: q3, r: r3 } = m3.clone().householder();
 
         for i in 0..(r3.shape()[0] - 1) {
             if i >= r3.shape()[1] - 1 {
@@ -452,8 +519,20 @@ mod householder_tests {
         let m1 = Matrix::<f64>::zeros(3, 3);
         let m2 = Matrix::<Complex64>::zeros(3, 3);
 
-        assert_eq!(m1.clone().householder(), (Matrix::eye(3), m1));
-        assert_eq!(m2.clone().householder(), (Matrix::eye(3), m2));
+        assert_eq!(
+            m1.clone().householder(),
+            Qr {
+                q: Matrix::eye(3),
+                r: m1
+            }
+        );
+        assert_eq!(
+            m2.clone().householder(),
+            Qr {
+                q: Matrix::eye(3),
+                r: m2
+            }
+        );
     }
 
     #[test]
@@ -464,7 +543,7 @@ mod householder_tests {
             vec![1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0],
         )
         .unwrap();
-        let (q1, r1) = m1.clone().householder();
+        let Qr { q: q1, r: r1 } = m1.clone().householder();
 
         for i in 0..r1.rows() {
             if i >= r1.cols() - 1 {
@@ -500,7 +579,7 @@ mod householder_tests {
             ],
         )
         .unwrap();
-        let (q2, r2) = m2.clone().householder();
+        let Qr { q: q2, r: r2 } = m2.clone().householder();
 
         for i in 0..r2.shape()[0] {
             if i >= r2.shape()[1] - 1 {
@@ -521,17 +600,17 @@ mod householder_tests {
     #[test]
     fn householder_empty_matrices() {
         let m1 = Matrix::<f64>::zeros(0, 0);
-        let (q1, r1) = m1.clone().householder();
+        let Qr { q: q1, r: r1 } = m1.clone().householder();
         assert_eq!(q1, Matrix::eye(0));
         assert_eq!(r1, m1);
 
         let m2 = Matrix::<f64>::zeros(3, 0);
-        let (q2, r2) = m2.clone().householder();
+        let Qr { q: q2, r: r2 } = m2.clone().householder();
         assert_eq!(q2, Matrix::eye(3));
         assert_eq!(r2, m2);
 
         let m3 = Matrix::<f64>::zeros(0, 3);
-        let (q3, r3) = m3.clone().householder();
+        let Qr { q: q3, r: r3 } = m3.clone().householder();
         assert_eq!(q3, Matrix::eye(0));
         assert_eq!(r3, m3);
     }
@@ -589,8 +668,11 @@ mod householder_tests {
     #[test]
     fn householder_matches_householder_r_and_accumulates_noop_reflectors() {
         let real = Matrix::new(3, 2, vec![0.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
-        let (q, r) = real.clone().householder();
-        let (r_from_r, reflectors) = real.householder_r();
+        let Qr { q, r } = real.clone().householder();
+        let QrRaw {
+            r: r_from_r,
+            reflectors,
+        } = real.householder_r();
         assert_eq!(r, r_from_r);
         assert!(q.approx_eq(&reflectors.accumulate_q(), Tol::absolute(1e-10)));
 
@@ -607,8 +689,11 @@ mod householder_tests {
             ],
         )
         .unwrap();
-        let (q, r) = complex.clone().householder();
-        let (r_from_r, reflectors) = complex.householder_r();
+        let Qr { q, r } = complex.clone().householder();
+        let QrRaw {
+            r: r_from_r,
+            reflectors,
+        } = complex.householder_r();
         assert_eq!(r, r_from_r);
         assert!(q.approx_eq(&reflectors.accumulate_q(), Tol::absolute(1e-10)));
 
@@ -627,7 +712,7 @@ mod householder_tests {
     #[test]
     fn complex_reflectors_apply_to_mutable_matrix_slices() {
         let complex = |re, im| Complex64::new(re, im);
-        let (_, reflectors) = Matrix::new(
+        let QrRaw { reflectors, .. } = Matrix::new(
             3,
             3,
             vec![
@@ -712,7 +797,7 @@ mod householder_tests {
 
         let tol = Tol::absolute(1e-4);
         let a = Matrix::<f32>::new(3, 2, vec![1.0, 2.0, -3.0, 4.0, 5.0, -6.0]).unwrap();
-        let (q, r) = a.clone().householder();
+        let Qr { q, r } = a.clone().householder();
         assert!(q.clone().mat_mul(r.clone()).unwrap().approx_eq(&a, tol));
         assert!(q
             .clone()
@@ -730,7 +815,7 @@ mod householder_tests {
             vec![c(1.0, 1.0), c(2.0, -1.0), c(0.0, 3.0), c(-1.0, 0.5)],
         )
         .unwrap();
-        let (q, r) = ac.clone().householder();
+        let Qr { q, r } = ac.clone().householder();
         assert!(q.clone().mat_mul(r.clone()).unwrap().approx_eq(&ac, tol));
         assert!(q
             .clone()
@@ -746,7 +831,7 @@ mod householder_tests {
         let a = Matrix::<f64>::new(3, 2, vec![1.0, 2.0, -3.0, 4.0, 5.0, -6.0]).unwrap();
         for scale in [1e-30, 1e30] {
             let scaled = a.clone() * scale;
-            let (q, r) = scaled.clone().householder();
+            let Qr { q, r } = scaled.clone().householder();
             assert!(q
                 .clone()
                 .mat_mul(r.clone())
@@ -767,7 +852,7 @@ mod householder_tests {
         let a = Matrix::<f64>::new(3, 2, vec![1.0, 2.0, -3.0, 4.0, 5.0, -6.0]).unwrap();
         for scale in [1e-200, 1e200] {
             let scaled = a.clone() * scale;
-            let (q, r) = scaled.clone().householder();
+            let Qr { q, r } = scaled.clone().householder();
             assert!(q
                 .clone()
                 .mat_mul(r.clone())
@@ -779,7 +864,7 @@ mod householder_tests {
         let a = Matrix::<f32>::new(3, 2, vec![1.0, 2.0, -3.0, 4.0, 5.0, -6.0]).unwrap();
         for scale in [1e-25, 1e25] {
             let scaled = a.clone() * scale;
-            let (q, r) = scaled.clone().householder();
+            let Qr { q, r } = scaled.clone().householder();
             assert!(q
                 .clone()
                 .mat_mul(r.clone())

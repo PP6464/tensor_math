@@ -1,8 +1,51 @@
 use crate::definitions::approx_eq::{ApproxEq, Tol};
 use crate::definitions::matrix::Matrix;
-use crate::definitions::traits::Scalar;
+use crate::definitions::traits::{RealField, Scalar};
 use num::traits::float::TotalOrder;
 use num::{Float, One, Zero};
+
+/*
+--------------------------------------------
+* Row echelon results
+--------------------------------------------
+*/
+
+/// The tolerance used to decide whether an entry is zero when computing or checking row echelon
+/// forms: an entry `x` is treated as zero if `tol.negligible(|x|, scale)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RankTolerance<R> {
+    pub(crate) tol: Tol<R>,
+    /// The size of the matrix that entries are compared against.
+    pub(crate) scale: R,
+}
+
+impl<R: RealField> RankTolerance<R> {
+    /// Whether `magnitude` is negligible next to `scale`, i.e. should be treated as zero.
+    pub(crate) fn negligible(&self, magnitude: R) -> bool {
+        self.tol.negligible(magnitude, self.scale)
+    }
+}
+
+/// A row echelon form, along with what is needed to reuse the elimination.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowEchelon<T> {
+    /// The row echelon form.
+    pub(crate) form: Matrix<T>,
+    /// The sign of the row permutation (`1` or `-1`), i.e. the factor that the row swaps
+    /// multiplied the determinant by.
+    pub(crate) sign: i32,
+    /// The (row, column) position of each pivot, in order.
+    pub(crate) pivots: Vec<(usize, usize)>,
+}
+
+/// A reduced row echelon form, along with the positions of its pivots.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ReducedRowEchelon<T> {
+    /// The reduced row echelon form.
+    pub(crate) form: Matrix<T>,
+    /// The (row, column) position of each pivot, in order.
+    pub(crate) pivots: Vec<(usize, usize)>,
+}
 
 /*
 --------------------------------------------
@@ -27,8 +70,11 @@ impl<T: Scalar> Matrix<T> {
     /// checking row echelon forms. Following the convention of MATLAB's `rref`, an entry is
     /// treated as zero if it is at most `max(rows, cols) * eps * ||A||_inf`, which is the size of
     /// the rounding errors that Gaussian elimination can introduce.
-    pub(crate) fn rank_tolerance(&self) -> (Tol<T::Real>, T::Real) {
-        (Tol::eps(self.rows.max(self.cols) as f64), self.norm_inf())
+    pub(crate) fn rank_tolerance(&self) -> RankTolerance<T::Real> {
+        RankTolerance {
+            tol: Tol::eps(self.rows.max(self.cols) as f64),
+            scale: self.norm_inf(),
+        }
     }
 
     /// Gives whether the matrix is in row echelon form or not.
@@ -53,8 +99,8 @@ impl<T: Scalar> Matrix<T> {
     /// assert!(matrix.is_row_echelon());
     /// ```
     pub fn is_row_echelon(&self) -> bool {
-        let (tol, scale) = self.rank_tolerance();
-        let is_zero = |x: &T| tol.negligible(x.abs(), scale);
+        let tolerance = self.rank_tolerance();
+        let is_zero = |x: &T| tolerance.negligible(x.abs());
         let mut all_zero_rows = false;
         let mut prev_pivot_col: i32 = -1;
 
@@ -105,8 +151,8 @@ impl<T: Scalar> Matrix<T> {
     /// assert!(matrix.is_reduced_row_echelon());
     /// ```
     pub fn is_reduced_row_echelon(&self) -> bool {
-        let (tol, scale) = self.rank_tolerance();
-        let is_zero = |x: &T| tol.negligible(x.abs(), scale);
+        let tolerance = self.rank_tolerance();
+        let is_zero = |x: &T| tolerance.negligible(x.abs());
         let mut pivot = (0, 0);
 
         while pivot.0 < self.rows && pivot.1 < self.cols {
@@ -187,8 +233,8 @@ impl<T: Scalar> Matrix<T> {
             }
 
             // The pivot value must also be normalised
-            if !pivot_val.re().approx_eq(&T::Real::one(), tol)
-                || !tol.negligible(pivot_val.im(), T::Real::one())
+            if !pivot_val.re().approx_eq(&T::Real::one(), tolerance.tol)
+                || !tolerance.tol.negligible(pivot_val.im(), T::Real::one())
             {
                 return false;
             }
@@ -202,21 +248,20 @@ impl<T: Scalar> Matrix<T> {
 
     /// Computes the REF form of a matrix.
     /// As this is REF the leading entries will not be normalised.
-    pub(crate) fn tracked_row_echelon(self) -> (Matrix<T>, i32, Vec<(usize, usize)>) {
-        let (tol, scale) = self.rank_tolerance();
-        self.tracked_row_echelon_with_tolerance(tol, scale)
+    pub(crate) fn tracked_row_echelon(self) -> RowEchelon<T> {
+        let tolerance = self.rank_tolerance();
+        self.tracked_row_echelon_with_tolerance(tolerance)
     }
 
-    /// Computes the REF form of a matrix, treating a pivot as zero if it is negligible next to
-    /// `scale` (see [`Matrix::rank_tolerance`]). This is useful when only some of the columns
-    /// are being eliminated, e.g. for `[A | I]`, where the tolerance should come from `A` alone.
-    /// As this is REF the leading entries will not be normalised.
+    /// Computes the REF form of a matrix, treating a pivot as zero if it is negligible according
+    /// to `tolerance` (see [`Matrix::rank_tolerance`]). This is useful when only some of the
+    /// columns are being eliminated, e.g. for `[A | I]`, where the tolerance should come from `A`
+    /// alone. As this is REF the leading entries will not be normalised.
     pub(crate) fn tracked_row_echelon_with_tolerance(
         mut self,
-        tol: Tol<T::Real>,
-        scale: T::Real,
-    ) -> (Matrix<T>, i32, Vec<(usize, usize)>) {
-        let mut det_scale = 1;
+        tolerance: RankTolerance<T::Real>,
+    ) -> RowEchelon<T> {
+        let mut sign = 1;
         let mut pivot = (0usize, 0usize);
         let mut pivots = Vec::with_capacity(self.rows);
 
@@ -232,7 +277,7 @@ impl<T: Scalar> Matrix<T> {
                     .unwrap();
 
             // If the entire column is 0 we skip to the next column.
-            if tol.negligible(value.abs(), scale) {
+            if tolerance.negligible(value.abs()) {
                 pivot.1 += 1;
                 continue;
             }
@@ -244,7 +289,7 @@ impl<T: Scalar> Matrix<T> {
                 unsafe {
                     self.swap_rows_unchecked(pivot.0, pivot.0 + row);
                 }
-                det_scale *= -1;
+                sign *= -1;
             }
 
             pivots.push(pivot);
@@ -272,7 +317,11 @@ impl<T: Scalar> Matrix<T> {
             pivot = (pivot.0 + 1, pivot.1 + 1);
         }
 
-        (self, det_scale, pivots)
+        RowEchelon {
+            form: self,
+            sign,
+            pivots,
+        }
     }
 
     /// Computes the row echelon form of a matrix.
@@ -295,7 +344,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert!(matrix.row_echelon().is_row_echelon());
     /// ```
     pub fn row_echelon(self) -> Matrix<T> {
-        self.tracked_row_echelon().0
+        self.tracked_row_echelon().form
     }
 
     /// Computes the reduced row echelon form of a matrix.
@@ -321,20 +370,23 @@ impl<T: Scalar> Matrix<T> {
     /// assert!(matrix.reduced_row_echelon().is_reduced_row_echelon());
     /// ```
     pub fn reduced_row_echelon(self) -> Matrix<T> {
-        let (tol, scale) = self.rank_tolerance();
-        self.tracked_reduced_row_echelon_with_tolerance(tol, scale)
-            .0
+        let tolerance = self.rank_tolerance();
+        self.tracked_reduced_row_echelon_with_tolerance(tolerance)
+            .form
     }
 
     /// Computes the reduced row echelon form of a matrix and the positions of its pivots,
-    /// treating a pivot as zero if it is negligible next to `scale` (see
+    /// treating a pivot as zero if it is negligible according to `tolerance` (see
     /// [`Matrix::tracked_row_echelon_with_tolerance`]).
     pub(crate) fn tracked_reduced_row_echelon_with_tolerance(
         self,
-        tol: Tol<T::Real>,
-        scale: T::Real,
-    ) -> (Matrix<T>, Vec<(usize, usize)>) {
-        let (mut ref_form, _, pivots) = self.tracked_row_echelon_with_tolerance(tol, scale);
+        tolerance: RankTolerance<T::Real>,
+    ) -> ReducedRowEchelon<T> {
+        let RowEchelon {
+            form: mut ref_form,
+            pivots,
+            ..
+        } = self.tracked_row_echelon_with_tolerance(tolerance);
         let cols = ref_form.cols;
 
         // Go backwards through the pivots: normalise row and eliminate above
@@ -373,7 +425,10 @@ impl<T: Scalar> Matrix<T> {
             }
         }
 
-        (ref_form, pivots)
+        ReducedRowEchelon {
+            form: ref_form,
+            pivots,
+        }
     }
 }
 

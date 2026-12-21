@@ -1,6 +1,7 @@
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::{real, RealField, Scalar};
+use crate::math::householder::Qr;
 use crate::utilities::internal_functions::{norm2, sum_of_squares};
 use num::{Float, One, Zero};
 use std::cmp::Ordering;
@@ -13,9 +14,35 @@ pub(crate) const SVD_MAX_SWEEPS: usize = 30;
 --------------------------------------------
 */
 
+/// The singular value decomposition `A = USVᴴ` given by [`Matrix::svd_full`], where `S` is the
+/// diagonal matrix formed from the singular values by [`svd_form_s`].
+///
+/// Note that `v` is `V` itself, not its conjugate transpose `Vᴴ` (which, for example, NumPy's
+/// `svd` returns instead).
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::svd::Svd;
+///
+/// let input = Matrix::<f64>::new(2, 3, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+/// let Svd { u, singular_values, v } = input.svd_full();
+/// assert_eq!((u.rows(), singular_values.len(), v.rows()), (2, 2, 3));
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Svd<T: Scalar> {
+    /// The unitary matrix of left singular vectors (as columns), of shape m x m.
+    pub u: Matrix<T>,
+    /// The `min(m, n)` singular values, in descending order.
+    pub singular_values: Vec<T::Real>,
+    /// The unitary matrix of right singular vectors (as columns), of shape n x n.
+    pub v: Matrix<T>,
+}
+
 impl<T: Scalar> Matrix<T> {
-    /// Returns `(U, singular_values, V)` such that `self = U * S * V^T`,
-    /// where `S` is formed by [`svd_form_s`] using the returned singular values.
+    /// Returns the [`Svd`] of this matrix, with `u`, `singular_values` and `v` such that
+    /// `self = U * S * Vᴴ`, where `S` is formed by [`svd_form_s`] using the returned singular
+    /// values and `Vᴴ` is the conjugate transpose of `v` (just the transpose for real values).
     ///
     /// If `self` is m x n, then `U` is m x m, `S` is m x n, and `V` is n x n.
     /// Singular values are returned in descending order.
@@ -23,10 +50,10 @@ impl<T: Scalar> Matrix<T> {
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
-    /// use tensor_math::math::svd::svd_form_s;
+    /// use tensor_math::math::svd::{svd_form_s, Svd};
     ///
     /// let input = Matrix::<f64>::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (u, singular_values, v) = input.clone().svd_full();
+    /// let Svd { u, singular_values, v } = input.clone().svd_full();
     /// let s = svd_form_s(&singular_values, 2, 2);
     /// let reconstructed = u
     ///     .clone()
@@ -43,10 +70,11 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::svd::Svd;
     ///
     /// let c = |re, im| Complex64::new(re, im);
     /// let input = Matrix::new(2, 2, vec![c(1.0, 1.0), c(2.0, 0.0), c(3.0, 0.0), c(0.0, -1.0)]).unwrap();
-    /// let (u, singular_values, v) = input.clone().svd_full();
+    /// let Svd { u, singular_values, v } = input.clone().svd_full();
     /// let s = Matrix::new(
     ///     2,
     ///     2,
@@ -58,19 +86,24 @@ impl<T: Scalar> Matrix<T> {
     ///     (actual - expected).norm() < 1e-10
     /// ));
     /// ```
-    pub fn svd_full(self) -> (Matrix<T>, Vec<T::Real>, Matrix<T>) {
+    pub fn svd_full(self) -> Svd<T> {
         let (m, n) = (self.rows, self.cols);
 
         if m < n {
-            let (v, s, u) = self.conj_transpose_mt().svd_full();
-            return (u, s, v);
+            // If Aᴴ = USVᴴ then A = VSUᴴ, so the roles of U and V swap.
+            let transposed = self.conj_transpose_mt().svd_full();
+            return Svd {
+                u: transposed.v,
+                singular_values: transposed.singular_values,
+                v: transposed.u,
+            };
         }
 
-        let (reflectors, r) = self.householder();
+        let Qr { q, r } = self.householder();
 
-        // SAFETY: The slices are within bounds of the reflectors matrix as it is m x m.
-        let q1 = unsafe { reflectors.slice_unchecked(0..m, 0..n) };
-        let q2 = unsafe { reflectors.slice_unchecked(0..m, n..m) };
+        // SAFETY: The slices are within bounds of `q` as it is m x m.
+        let q1 = unsafe { q.slice_unchecked(0..m, 0..n) };
+        let q2 = unsafe { q.slice_unchecked(0..m, n..m) };
 
         // This just takes r[0..n, 0..n] and conjugate transposes it to form V.
         // It is done this way to avoid allocating a new matrix and copying data.
@@ -249,7 +282,11 @@ impl<T: Scalar> Matrix<T> {
                 .concat_along_rows_unchecked(q2.clone_into_matrix())
         };
 
-        (u, sigma_values, uw)
+        Svd {
+            u,
+            singular_values: sigma_values,
+            v: uw,
+        }
     }
 }
 
@@ -455,7 +492,11 @@ mod svd_tests {
     // ---- thin wrappers: Matrix in, raw vectors out ---------------------------------
 
     fn svd_real(m: usize, n: usize, data: &[f64]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-        let (u, s, v) = Matrix::new(m, n, data.to_vec()).unwrap().svd_full();
+        let Svd {
+            u,
+            singular_values: s,
+            v,
+        } = Matrix::new(m, n, data.to_vec()).unwrap().svd_full();
         assert_eq!((u.rows(), u.cols()), (m, m));
         assert_eq!((v.rows(), v.cols()), (n, n));
         (u.elements().to_vec(), s, v.elements().to_vec())
@@ -466,7 +507,11 @@ mod svd_tests {
         n: usize,
         data: &[Complex64],
     ) -> (Vec<Complex64>, Vec<f64>, Vec<Complex64>) {
-        let (u, s, v) = Matrix::new(m, n, data.to_vec()).unwrap().svd_full();
+        let Svd {
+            u,
+            singular_values: s,
+            v,
+        } = Matrix::new(m, n, data.to_vec()).unwrap().svd_full();
         assert_eq!((u.rows(), u.cols()), (m, m));
         assert_eq!((v.rows(), v.cols()), (n, n));
         (u.elements().to_vec(), s, v.elements().to_vec())
@@ -839,7 +884,11 @@ mod svd_tests {
 
         let tol = Tol::absolute(1e-4);
         let a = Matrix::<f32>::new(2, 3, vec![3.0, 2.0, 2.0, 2.0, 3.0, -2.0]).unwrap();
-        let (u, s, v) = a.clone().svd_full();
+        let Svd {
+            u,
+            singular_values: s,
+            v,
+        } = a.clone().svd_full();
         // The singular values of this matrix are 5 and 3.
         assert!(s[0].approx_eq(&5.0, tol) && s[1].approx_eq(&3.0, tol));
         assert!(u
@@ -856,7 +905,11 @@ mod svd_tests {
             vec![c(1.0, 1.0), c(2.0, 0.0), c(3.0, 0.0), c(0.0, -1.0)],
         )
         .unwrap();
-        let (u, s, v) = ac.clone().svd_full();
+        let Svd {
+            u,
+            singular_values: s,
+            v,
+        } = ac.clone().svd_full();
         assert!(s[0] >= s[1] && s[1] >= 0.0);
         let s = svd_form_s(&s, 2, 2).map(|x| c(x, 0.0));
         assert!(u
@@ -874,7 +927,11 @@ mod svd_tests {
         let tol = Tol::absolute(1e-5);
         let a =
             Matrix::<f32>::new(3, 3, vec![1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 0.0, 1.0]).unwrap();
-        let (u, s, v) = a.clone().svd_full();
+        let Svd {
+            u,
+            singular_values: s,
+            v,
+        } = a.clone().svd_full();
         assert!(s[2].approx_eq(&0.0, Tol::absolute(1e-5)));
         assert!(u
             .clone()

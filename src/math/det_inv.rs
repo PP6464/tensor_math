@@ -1,6 +1,7 @@
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::{real, Scalar};
+use crate::math::row_echelon::{ReducedRowEchelon, RowEchelon};
 use num::{One, Zero};
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -34,14 +35,14 @@ impl<T: Scalar> Matrix<T> {
         if ord == 0 {
             return Ok(T::one());
         }
-        let (ref_form, det_scale, _) = self.tracked_row_echelon();
+        let RowEchelon { form, sign, .. } = self.tracked_row_echelon();
         let mut res = T::one();
 
         for i in 0..ord {
-            res *= ref_form[(i, i)];
+            res *= form[(i, i)];
         }
 
-        Ok(res * T::from_real(real::<T::Real>(det_scale)))
+        Ok(res * T::from_real(real::<T::Real>(sign)))
     }
 
     /// Computes the inverse of a matrix.
@@ -74,12 +75,14 @@ impl<T: Scalar> Matrix<T> {
         }
 
         // Pivots are judged against the size of `A` alone, not of `[A | I]`.
-        let (tol, scale) = self.rank_tolerance();
-        let (a_i_rref, pivots) =
-
+        let tolerance = self.rank_tolerance();
+        let ReducedRowEchelon {
+            form: a_i_rref,
+            pivots,
+        } =
             // SAFETY: The selected ranges are within the dimensions established by the surrounding checks and loop bounds.
             unsafe { self.concat_along_rows_unchecked(Matrix::identity(ord)) }
-                .tracked_reduced_row_echelon_with_tolerance(tol, scale);
+                .tracked_reduced_row_echelon_with_tolerance(tolerance);
 
         // A is invertible exactly when every column of A has a pivot, in which case the left half
         // has been reduced to I.

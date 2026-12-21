@@ -4,6 +4,7 @@ use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Through
 use num::complex::Complex64;
 use std::hint::black_box;
 use tensor_math::definitions::matrix::Matrix;
+use tensor_math::math::hessenberg::HessenbergRaw;
 
 fn bench_f64_upper_hessenberg(c: &mut Criterion) {
     let mut group = c.benchmark_group("upper_hessenberg");
@@ -185,7 +186,8 @@ fn bench_f64_upper_hessenberg_accumulate_q(c: &mut Criterion) {
     let mut group = c.benchmark_group("upper_hessenberg_accumulate_q");
     for ord in [32, 64, 128, 256, 512, 1024] {
         let a = Matrix::<f64>::rand(ord, ord);
-        let (_, reflectors) = a.upper_hessenberg_h().expect("hessenberg must succeed");
+        let HessenbergRaw { reflectors, .. } =
+            a.upper_hessenberg_h().expect("hessenberg must succeed");
         group.throughput(Throughput::Elements((ord * ord) as u64));
 
         let label = format!("{ord}x{ord}");
@@ -206,7 +208,8 @@ fn bench_c64_upper_hessenberg_accumulate_q(c: &mut Criterion) {
         let a = Matrix::<f64>::rand(ord, ord).into_complex();
         let b = Matrix::<f64>::rand(ord, ord).into_complex();
         let c = a + b * Complex64::I;
-        let (_, reflectors) = c.upper_hessenberg_h().expect("hessenberg must succeed");
+        let HessenbergRaw { reflectors, .. } =
+            c.upper_hessenberg_h().expect("hessenberg must succeed");
         group.throughput(Throughput::Elements((ord * ord) as u64));
 
         let label = format!("{ord}x{ord}");
@@ -225,7 +228,8 @@ fn bench_f64_lower_hessenberg_accumulate_q(c: &mut Criterion) {
     let mut group = c.benchmark_group("lower_hessenberg_accumulate_q");
     for ord in [32, 64, 128, 256, 512, 1024] {
         let a = Matrix::<f64>::rand(ord, ord);
-        let (_, reflectors) = a.lower_hessenberg_h().expect("hessenberg must succeed");
+        let HessenbergRaw { reflectors, .. } =
+            a.lower_hessenberg_h().expect("hessenberg must succeed");
         group.throughput(Throughput::Elements((ord * ord) as u64));
 
         let label = format!("{ord}x{ord}");
@@ -246,7 +250,8 @@ fn bench_c64_lower_hessenberg_accumulate_q(c: &mut Criterion) {
         let a = Matrix::<f64>::rand(ord, ord).into_complex();
         let b = Matrix::<f64>::rand(ord, ord).into_complex();
         let c = a + b * Complex64::I;
-        let (_, reflectors) = c.lower_hessenberg_h().expect("hessenberg must succeed");
+        let HessenbergRaw { reflectors, .. } =
+            c.lower_hessenberg_h().expect("hessenberg must succeed");
         group.throughput(Throughput::Elements((ord * ord) as u64));
 
         let label = format!("{ord}x{ord}");

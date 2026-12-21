@@ -23,7 +23,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!(matrix.transformation_rank(), 1);
     /// ```
     pub fn transformation_rank(self) -> usize {
-        self.tracked_row_echelon().2.len()
+        self.tracked_row_echelon().pivots.len()
     }
 }
 

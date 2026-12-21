@@ -4,6 +4,7 @@ use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Through
 use num::complex::Complex64;
 use std::hint::black_box;
 use tensor_math::definitions::matrix::Matrix;
+use tensor_math::math::householder::QrRaw;
 
 fn bench_f64_householder(c: &mut Criterion) {
     let mut group = c.benchmark_group("householder");
@@ -171,7 +172,7 @@ fn bench_f64_householder_accumulate_q(c: &mut Criterion) {
         (128, 256),
     ] {
         let a = Matrix::<f64>::rand(rows, cols);
-        let (_, reflectors) = a.householder_r();
+        let QrRaw { reflectors, .. } = a.householder_r();
         group.throughput(Throughput::Elements((rows * cols) as u64));
 
         let label = format!(
@@ -211,7 +212,7 @@ fn bench_c64_householder_accumulate_q(c: &mut Criterion) {
         let a = Matrix::<f64>::rand(rows, cols).into_complex();
         let b = Matrix::<f64>::rand(rows, cols).into_complex();
         let c = a + b * Complex64::I;
-        let (_, reflectors) = c.householder_r();
+        let QrRaw { reflectors, .. } = c.householder_r();
         group.throughput(Throughput::Elements((rows * cols) as u64));
 
         let label = format!(

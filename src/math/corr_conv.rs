@@ -22,12 +22,18 @@ struct TensorCorrelationLayout {
     first_correlated_axis: usize,
 }
 
+/// The transpose that moves the correlated axes to the end, and the transpose that undoes it.
+struct CorrelationTransposes {
+    perm: Transpose,
+    inverse: Transpose,
+}
+
 fn correlation_transposes<T>(
     input: &Tensor<T>,
     other: &Tensor<T>,
     axes: &HashSet<usize>,
     op: &'static str,
-) -> Result<(Transpose, Transpose), TensorErrors> {
+) -> Result<CorrelationTransposes, TensorErrors> {
     if input.rank() != other.rank() {
         return Err(TensorErrors::RanksDoNotMatch(input.rank(), other.rank()));
     }
@@ -62,9 +68,9 @@ fn correlation_transposes<T>(
     }
     permutation.extend(axes.iter().copied());
 
-    let transpose = Transpose::new(&permutation)?;
-    let inverse = transpose.clone().inverse();
-    Ok((transpose, inverse))
+    let perm = Transpose::new(&permutation)?;
+    let inverse = perm.clone().inverse();
+    Ok(CorrelationTransposes { perm, inverse })
 }
 
 fn tensor_correlation_layout(
@@ -134,7 +140,10 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
         other: Tensor<T>,
         axes: &HashSet<usize>,
     ) -> Result<Tensor<T>, TensorErrors> {
-        let (perm, inv_perm) = correlation_transposes(&self, &other, axes, "corr_axes")?;
+        let CorrelationTransposes {
+            perm,
+            inverse: inv_perm,
+        } = correlation_transposes(&self, &other, axes, "corr_axes")?;
         let rank = self.rank();
         let self_perm = self.transpose(&perm)?;
         let other_perm = other.transpose(&perm)?;
@@ -344,7 +353,10 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
     where
         T: Send + Sync,
     {
-        let (perm, inv_perm) = correlation_transposes(&self, &other, axes, "corr_axes_mt")?;
+        let CorrelationTransposes {
+            perm,
+            inverse: inv_perm,
+        } = correlation_transposes(&self, &other, axes, "corr_axes_mt")?;
         let rank = self.rank();
         let self_perm = self.transpose(&perm)?;
         let other_perm = other.transpose(&perm)?;

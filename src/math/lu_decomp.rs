@@ -9,10 +9,34 @@ use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 --------------------------------------------
 */
 
+/// The LU decomposition `PA = LU` with partial pivoting given by [`Matrix::lu_decomp`].
+///
+/// Note the convention: `P` is applied to `A`, so `A = PᵀLU` (whereas, for example, SciPy's `lu`
+/// returns the transposed permutation, with `A = PLU`).
+///
+/// # Examples
+/// ```
+/// use tensor_math::definitions::matrix::Matrix;
+/// use tensor_math::math::lu_decomp::Lu;
+///
+/// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+/// let Lu { p, l, u } = matrix.clone().lu_decomp().unwrap();
+/// assert_eq!(p.mat_mul(matrix).unwrap(), l.mat_mul(u).unwrap());
+/// ```
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct Lu<T> {
+    /// The permutation matrix recording the row swaps, such that `PA = LU`.
+    pub p: Matrix<T>,
+    /// The unit lower triangular factor.
+    pub l: Matrix<T>,
+    /// The upper triangular factor.
+    pub u: Matrix<T>,
+}
+
 impl<T: Scalar> Matrix<T> {
-    /// Returns `(P, L, U)` given a matrix `A`, where `L` is a lower
-    /// triangular matrix and `U` is an upper triangular matrix
-    /// such that `LU = PA`. Note that `P` is a permutation matrix used
+    /// Returns the [`Lu`] decomposition of a matrix `A`, where `l` is a unit lower
+    /// triangular matrix and `u` is an upper triangular matrix
+    /// such that `LU = PA`. Note that `p` is a permutation matrix used
     /// to keep track of row swaps during the decomposition. In fact,
     /// we also have `A = P^T LU`, where `P^T` is the transpose of `P`.
     ///
@@ -22,9 +46,10 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     /// use tensor_math::definitions::errors::TensorErrors;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::lu_decomp::Lu;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-    /// let (p, l, u) = matrix.lu_decomp().unwrap();
+    /// let Lu { p, l, u } = matrix.lu_decomp().unwrap();
     /// assert_eq!((p.rows(), l.rows(), u.rows()), (2, 2, 2));
     /// assert_eq!((p.cols(), l.cols(), u.cols()), (2, 2, 2));
     ///
@@ -39,9 +64,10 @@ impl<T: Scalar> Matrix<T> {
     /// use num::complex::Complex64;
     /// use tensor_math::definitions::errors::TensorErrors;
     /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::lu_decomp::Lu;
     ///
     /// let matrix = Matrix::new(2, 2, vec![Complex64::ONE, Complex64::new(2.0, 0.0), Complex64::new(3.0, 0.0), Complex64::new(4.0, 0.0)]).unwrap();
-    /// let (p, l, u) = matrix.lu_decomp().unwrap();
+    /// let Lu { p, l, u } = matrix.lu_decomp().unwrap();
     /// assert_eq!((p.rows(), l.rows(), u.rows()), (2, 2, 2));
     /// assert_eq!((p.cols(), l.cols(), u.cols()), (2, 2, 2));
     ///
@@ -51,7 +77,7 @@ impl<T: Scalar> Matrix<T> {
     ///     Err(TensorErrors::NonSquareMatrix)
     /// ));
     /// ```
-    pub fn lu_decomp(mut self) -> Result<(Matrix<T>, Matrix<T>, Matrix<T>), TensorErrors> {
+    pub fn lu_decomp(mut self) -> Result<Lu<T>, TensorErrors> {
         let ord = self.square_order()?;
 
         let mut k = 0;
@@ -123,7 +149,7 @@ impl<T: Scalar> Matrix<T> {
             k += 1;
         }
 
-        Ok((p, l, self))
+        Ok(Lu { p, l, u: self })
     }
 }
 
@@ -139,9 +165,10 @@ mod lu_decomp_tests {
     use tensor_math::definitions::approx_eq::{ApproxEq, Tol};
 
     use crate::definitions::{errors::TensorErrors, matrix::Matrix};
+    use crate::math::lu_decomp::Lu;
 
     fn assert_f64_decomposition(matrix: Matrix<f64>) {
-        let (p, l, u) = matrix.clone().lu_decomp().unwrap();
+        let Lu { p, l, u } = matrix.clone().lu_decomp().unwrap();
         let pa = p.mat_mul(matrix.clone()).unwrap();
         let lu = l.clone().mat_mul(u.clone()).unwrap();
         assert!(
@@ -161,7 +188,7 @@ mod lu_decomp_tests {
     }
 
     fn assert_complex_decomposition(matrix: Matrix<Complex64>) {
-        let (p, l, u) = matrix.clone().lu_decomp().unwrap();
+        let Lu { p, l, u } = matrix.clone().lu_decomp().unwrap();
         let pa = p.mat_mul(matrix.clone()).unwrap();
         let lu = l.clone().mat_mul(u.clone()).unwrap();
         assert!(
@@ -281,7 +308,7 @@ mod lu_decomp_tests {
 
     #[test]
     fn decompositions_handle_empty_square_matrices() {
-        let (p, l, u) = Matrix::<f64>::new(0, 0, vec![])
+        let Lu { p, l, u } = Matrix::<f64>::new(0, 0, vec![])
             .unwrap()
             .lu_decomp()
             .unwrap();
@@ -289,7 +316,7 @@ mod lu_decomp_tests {
         assert_eq!(l, Matrix::new(0, 0, vec![]).unwrap());
         assert_eq!(u, Matrix::new(0, 0, vec![]).unwrap());
 
-        let (p, l, u) = Matrix::<Complex64>::new(0, 0, vec![])
+        let Lu { p, l, u } = Matrix::<Complex64>::new(0, 0, vec![])
             .unwrap()
             .lu_decomp()
             .unwrap();
@@ -305,7 +332,7 @@ mod lu_decomp_tests {
         let tol = Tol::absolute(1e-5);
         let m =
             Matrix::<f32>::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0]).unwrap();
-        let (p, l, u) = m.clone().lu_decomp().unwrap();
+        let Lu { p, l, u } = m.clone().lu_decomp().unwrap();
         assert!(p.mat_mul(m).unwrap().approx_eq(&l.mat_mul(u).unwrap(), tol));
 
         let c = Complex32::new;
@@ -315,7 +342,7 @@ mod lu_decomp_tests {
             vec![c(0.0, 1.0), c(2.0, 0.0), c(1.0, -1.0), c(3.0, 2.0)],
         )
         .unwrap();
-        let (p, l, u) = mc.clone().lu_decomp().unwrap();
+        let Lu { p, l, u } = mc.clone().lu_decomp().unwrap();
         assert!(p
             .mat_mul(mc)
             .unwrap()
@@ -328,7 +355,7 @@ mod lu_decomp_tests {
             Matrix::<f64>::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0]).unwrap();
         for scale in [1e-30, 1e30] {
             let scaled = m.clone() * scale;
-            let (p, l, u) = scaled.clone().lu_decomp().unwrap();
+            let Lu { p, l, u } = scaled.clone().lu_decomp().unwrap();
             assert!(p
                 .mat_mul(scaled)
                 .unwrap()
