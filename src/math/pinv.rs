@@ -113,6 +113,7 @@ impl<T: Scalar> Matrix<T> {
         Ok(pinv)
     }
 }
+
 #[cfg(test)]
 mod pseudoinv_tests {
     use super::*;

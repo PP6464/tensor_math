@@ -49,7 +49,7 @@ impl<T: Scalar> Matrix<T> {
     ///
     /// If `self` is m x n, then `U` is m x m, `S` is m x n, and `V` is n x n.
     /// Singular values are returned in descending order.
-    /// 
+    ///
     /// This only fails if the iteration does not converge, in which
     /// case [`TensorErrors::SVDDidNotConverge`] is returned.
     ///
