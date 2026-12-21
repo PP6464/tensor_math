@@ -215,6 +215,12 @@ impl<T> Matrix<T> {
 
     /// Gets the element at the specified indices without bounds checking.
     pub(crate) unsafe fn get_unchecked(&self, indices: (usize, usize)) -> &T {
+        debug_assert!(
+            indices.0 < self.rows && indices.1 < self.cols,
+            "Matrix::get_unchecked: index {indices:?} out of bounds for shape ({}, {})",
+            self.rows,
+            self.cols
+        );
         self.elements.get_unchecked(mat_addr!(indices, self.cols))
     }
 
@@ -242,6 +248,12 @@ impl<T> Matrix<T> {
 
     /// Gets a mutable reference to the element at the specified indices without bounds checking.
     pub(crate) unsafe fn get_unchecked_mut(&mut self, indices: (usize, usize)) -> &mut T {
+        debug_assert!(
+            indices.0 < self.rows && indices.1 < self.cols,
+            "Matrix::get_unchecked_mut: index {indices:?} out of bounds for shape ({}, {})",
+            self.rows,
+            self.cols
+        );
         self.elements
             .get_unchecked_mut(mat_addr!(indices, self.cols))
     }
@@ -263,7 +275,7 @@ impl<T> Matrix<T> {
         self.elements.into_par_iter()
     }
 
-    /// Swaps two rows in the matrix.
+    /// Swaps two rows in the matrix. Swapping a row with itself does nothing.
     ///
     /// # Examples
     /// ```
@@ -288,7 +300,7 @@ impl<T> Matrix<T> {
         Ok(())
     }
 
-    /// Swaps two rows in the matrix without bounds checking.
+    /// Swaps two rows in the matrix without bounds checking. Swapping a row with itself does nothing.
     pub(crate) unsafe fn swap_rows_unchecked(&mut self, row1: usize, row2: usize) {
         debug_assert!(
             row1 < self.rows && row2 < self.rows,
@@ -743,6 +755,12 @@ mod matrix_definition_tests {
     fn swap_rows_swaps_distinct_valid_rows_and_checks_zero_column_rows() {
         let mut matrix = Matrix::new(3, 2, vec![1, 2, 3, 4, 5, 6]).unwrap();
         matrix.swap_rows(0, 2).unwrap();
+        assert_eq!(matrix.elements(), &[5, 6, 3, 4, 1, 2]);
+
+        // Swapping a row with itself is a no-op, for every row including the first and last.
+        for row in 0..3 {
+            matrix.swap_rows(row, row).unwrap();
+        }
         assert_eq!(matrix.elements(), &[5, 6, 3, 4, 1, 2]);
 
         let mut zero_columns = Matrix::<i32>::new(2, 0, vec![]).unwrap();

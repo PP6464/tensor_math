@@ -126,6 +126,16 @@ impl<T> TensorSlice<'_, T> {
 
     /// Gets a reference to the element at the specified indices in the tensor slice without bounds checking.
     pub(crate) unsafe fn get_unchecked(&self, indices: &[usize]) -> &T {
+        debug_assert!(
+            indices.len() == self.start.len()
+                && indices
+                    .iter()
+                    .zip(self.start.iter().zip(self.end.iter()))
+                    .all(|(i, (s, e))| s + i < *e),
+            "TensorSlice::get_unchecked: index {indices:?} out of bounds for slice {:?}..{:?}",
+            self.start,
+            self.end
+        );
         self.orig.get_unchecked(
             &indices
                 .iter()

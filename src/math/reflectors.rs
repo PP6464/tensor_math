@@ -51,6 +51,13 @@ pub(crate) unsafe fn reflect_left<T: Scalar>(
     uc: &mut Vec<T>,
     w: &mut [T],
 ) {
+    debug_assert!(
+        u.len() == b.rows() && w.len() >= b.cols(),
+        "reflect_left: u has length {} and w {}, but B has shape {:?}",
+        u.len(),
+        w.len(),
+        b.shape()
+    );
     let w = w.get_unchecked_mut(..b.cols());
     if T::IS_REAL {
         b.as_immut().vec_mat_mul_unchecked_mt_into_slice(u, w); // w = uᵀB
@@ -74,6 +81,13 @@ pub(crate) unsafe fn reflect_right<T: Scalar>(
     uc: &mut Vec<T>,
     y: &mut [T],
 ) {
+    debug_assert!(
+        u.len() == b.cols() && y.len() >= b.rows(),
+        "reflect_right: u has length {} and y {}, but B has shape {:?}",
+        u.len(),
+        y.len(),
+        b.shape()
+    );
     let y = &mut y[..b.rows()];
     b.as_immut().mat_vec_mul_unchecked_mt_into_slice(u, y); // y = Bu
     let minus_two = T::from_real(-real::<T::Real>(2.0));
@@ -226,6 +240,12 @@ impl<T: Scalar> HouseholderReflectors<T> {
     /// # Safety
     /// `b` must have at least `self.rows` rows.
     pub(crate) unsafe fn apply_conj_transpose_left_unchecked<'a>(&self, b: MatrixSliceMut<'a, T>) {
+        debug_assert!(
+            b.rows() >= self.rows,
+            "apply_conj_transpose_left_unchecked: B has {} rows, fewer than {}",
+            b.rows(),
+            self.rows
+        );
         if self.vectors.is_empty() {
             return;
         }
@@ -257,6 +277,12 @@ impl<T: Scalar> HouseholderReflectors<T> {
     /// # Safety
     /// `b` must have at least `self.rows` columns.
     pub(crate) unsafe fn apply_right_unchecked<'a>(&self, b: MatrixSliceMut<'a, T>) {
+        debug_assert!(
+            b.cols() >= self.rows,
+            "apply_right_unchecked: B has {} columns, fewer than {}",
+            b.cols(),
+            self.rows
+        );
         if self.vectors.is_empty() {
             return;
         }

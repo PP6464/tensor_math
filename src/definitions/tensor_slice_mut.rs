@@ -163,6 +163,16 @@ impl<T> TensorSliceMut<'_, T> {
 
     /// Gets a reference to the element at the specified indices in the tensor slice without bounds checking.
     pub(crate) unsafe fn get_unchecked(&self, indices: &[usize]) -> &T {
+        debug_assert!(
+            indices.len() == self.start.len()
+                && indices
+                    .iter()
+                    .zip(self.start.iter().zip(self.end.iter()))
+                    .all(|(i, (s, e))| s + i < *e),
+            "TensorSliceMut::get_unchecked: index {indices:?} out of bounds for slice {:?}..{:?}",
+            self.start,
+            self.end
+        );
         self.orig.get_unchecked(
             &indices
                 .iter()
@@ -209,6 +219,16 @@ impl<T> TensorSliceMut<'_, T> {
 
     /// Gets a mutable reference to the element at the specified indices in the tensor slice without bounds checking.
     pub(crate) unsafe fn get_unchecked_mut(&mut self, indices: &[usize]) -> &mut T {
+        debug_assert!(
+            indices.len() == self.start.len()
+                && indices
+                    .iter()
+                    .zip(self.start.iter().zip(self.end.iter()))
+                    .all(|(i, (s, e))| s + i < *e),
+            "TensorSliceMut::get_unchecked_mut: index {indices:?} out of bounds for slice {:?}..{:?}",
+            self.start,
+            self.end
+        );
         self.orig.get_unchecked_mut(
             &indices
                 .iter()

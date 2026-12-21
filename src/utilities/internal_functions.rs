@@ -99,6 +99,8 @@ pub(crate) fn dot_vectors<T: AddAssign + Mul<Output = T> + Zero + Clone>(
     vec1: &[T],
     vec2: &[T],
 ) -> T {
+    debug_assert_eq!(vec1.len(), vec2.len(), "dot_vectors: length mismatch");
+
     // Use accumulators so that the compiler can optimise this when possible
     let mut acc: [T; DOT_PRODUCT_UNROLL_FACTOR] = std::array::from_fn(|_| T::zero());
 
@@ -126,6 +128,8 @@ pub(crate) fn dot_vectors_mt<T: AddAssign + Mul<Output = T> + Zero + Clone + Sen
     vec1: &[T],
     vec2: &[T],
 ) -> T {
+    debug_assert_eq!(vec1.len(), vec2.len(), "dot_vectors_mt: length mismatch");
+
     vec1.par_chunks(DOT_PRODUCT_PAR_CHUNK_SIZE)
         .zip(vec2.par_chunks(DOT_PRODUCT_PAR_CHUNK_SIZE))
         .map(|(chunk1, chunk2)| dot_vectors(chunk1, chunk2))

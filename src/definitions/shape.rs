@@ -144,6 +144,11 @@ impl Shape {
 
     /// This gives the address for a corresponding shape index and trusts validity
     pub(crate) unsafe fn address_unchecked(&self, index: &[usize]) -> usize {
+        debug_assert!(
+            index.len() == self.rank() && index.iter().zip(self.0.iter()).all(|(i, d)| i < d),
+            "Shape::address_unchecked: index {index:?} invalid for shape {:?}",
+            self.0
+        );
         dot_vectors(&Strides::from_shape(self).0, index)
     }
 
@@ -171,6 +176,11 @@ impl Shape {
 
     /// Computes the tensor index for a given address and trusts validity.
     pub(crate) unsafe fn tensor_index_unchecked(&self, address: usize) -> Vec<usize> {
+        debug_assert!(
+            address < self.element_count(),
+            "Shape::tensor_index_unchecked: address {address} out of bounds for shape {:?}",
+            self.0
+        );
         let mut index_vec = Vec::with_capacity(self.rank());
         let mut remainder = address;
         let strides = Strides::from_shape(self);

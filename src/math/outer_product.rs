@@ -167,6 +167,13 @@ impl<T> Matrix<T> {
     where
         T: Mul<Output = T> + Clone + AddAssign + Zero + One + PartialEq,
     {
+        debug_assert!(
+            v1.len() == self.rows() && v2.len() == self.cols(),
+            "rank1_update_unchecked: vectors of lengths ({}, {}) do not match shape {:?}",
+            v1.len(),
+            v2.len(),
+            self.shape()
+        );
         if self.rows == 0 || self.cols == 0 {
             return;
         }
@@ -223,6 +230,13 @@ impl<T> Matrix<T> {
     where
         T: Mul<Output = T> + Clone + AddAssign + Zero + One + PartialEq + Send + Sync,
     {
+        debug_assert!(
+            v1.len() == self.rows() && v2.len() == self.cols(),
+            "rank1_update_unchecked_mt: vectors of lengths ({}, {}) do not match shape {:?}",
+            v1.len(),
+            v2.len(),
+            self.shape()
+        );
         if self.rows == 0 || self.cols == 0 {
             return;
         }
@@ -296,6 +310,13 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Mul<Output = T> + Clone + AddAssign + Zero + One + PartialEq,
     {
+        debug_assert!(
+            v1.len() == self.rows() && v2.len() == self.cols(),
+            "rank1_update_unchecked: vectors of lengths ({}, {}) do not match shape {:?}",
+            v1.len(),
+            v2.len(),
+            self.shape()
+        );
         if self.rows() == 0 || self.cols() == 0 {
             return;
         }
@@ -354,6 +375,13 @@ impl<T> MatrixSliceMut<'_, T> {
     where
         T: Mul<Output = T> + Clone + AddAssign + Zero + One + PartialEq + Send + Sync,
     {
+        debug_assert!(
+            v1.len() == self.rows() && v2.len() == self.cols(),
+            "rank1_update_unchecked_mt: vectors of lengths ({}, {}) do not match shape {:?}",
+            v1.len(),
+            v2.len(),
+            self.shape()
+        );
         if self.rows() == 0 || self.cols() == 0 {
             return;
         }

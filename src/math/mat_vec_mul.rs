@@ -131,6 +131,12 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.cols(),
+            "mat_vec_mul_unchecked: vector length {} does not match {} columns",
+            v.len(),
+            self.cols()
+        );
         let mut res: Vec<T> = Vec::with_capacity(self.rows);
 
         self.iter_rows()
@@ -166,6 +172,12 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.cols(),
+            "mat_vec_mul_unchecked_mt: vector length {} does not match {} columns",
+            v.len(),
+            self.cols()
+        );
         let mut res: Vec<T> = Vec::with_capacity(self.rows);
         let buf = res.spare_capacity_mut();
 
@@ -210,6 +222,12 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.rows(),
+            "vec_mat_mul_unchecked: vector length {} does not match {} rows",
+            v.len(),
+            self.rows()
+        );
         let mut res = vec![T::zero(); self.cols];
         accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols, &mut res);
         res
@@ -243,6 +261,12 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.rows(),
+            "vec_mat_mul_unchecked_mt: vector length {} does not match {} rows",
+            v.len(),
+            self.rows()
+        );
         let mut res = vec![T::zero(); self.cols];
         par_accumulate_scaled_rows(v, &self.as_matrix_slice(), &mut res);
         res
@@ -277,6 +301,13 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.cols() && out.len() == self.rows(),
+            "mat_vec_mul_unchecked_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         out.iter_mut()
             .zip(self.iter_rows())
             .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(chunk, v));
@@ -312,6 +343,13 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.cols() && out.len() == self.rows(),
+            "mat_vec_mul_unchecked_mt_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         self.par_iter_rows()
             .zip(out.par_iter_mut())
             .for_each(|(chunk, out)| {
@@ -349,6 +387,13 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.rows() && out.len() == self.cols(),
+            "vec_mat_mul_unchecked_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols, out);
     }
 
@@ -382,6 +427,13 @@ impl<T> Matrix<T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.rows() && out.len() == self.cols(),
+            "vec_mat_mul_unchecked_mt_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         par_accumulate_scaled_rows(v, &self.as_matrix_slice(), out);
     }
 }
@@ -422,6 +474,12 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.cols(),
+            "mat_vec_mul_unchecked: vector length {} does not match {} columns",
+            v.len(),
+            self.cols()
+        );
         let mut res: Vec<T> = Vec::with_capacity(self.rows());
 
         self.iter_rows()
@@ -459,6 +517,12 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.cols(),
+            "mat_vec_mul_unchecked_mt: vector length {} does not match {} columns",
+            v.len(),
+            self.cols()
+        );
         let mut res: Vec<T> = Vec::with_capacity(self.rows());
         let buf = res.spare_capacity_mut();
 
@@ -505,6 +569,12 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.rows(),
+            "vec_mat_mul_unchecked: vector length {} does not match {} rows",
+            v.len(),
+            self.rows()
+        );
         let mut res = vec![T::zero(); self.cols()];
         accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols(), &mut res);
         res
@@ -539,6 +609,12 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.rows(),
+            "vec_mat_mul_unchecked_mt: vector length {} does not match {} rows",
+            v.len(),
+            self.rows()
+        );
         let mut res = vec![T::zero(); self.cols()];
         par_accumulate_scaled_rows(v, self, &mut res);
         res
@@ -575,6 +651,13 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.cols() && out.len() == self.rows(),
+            "mat_vec_mul_unchecked_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         out.iter_mut()
             .zip(self.iter_rows())
             .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(chunk, v));
@@ -611,6 +694,13 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.cols() && out.len() == self.rows(),
+            "mat_vec_mul_unchecked_mt_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         self.par_iter_rows()
             .zip(out.par_iter_mut())
             .for_each(|(chunk, out)| {
@@ -649,6 +739,13 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
+        debug_assert!(
+            v.len() == self.rows() && out.len() == self.cols(),
+            "vec_mat_mul_unchecked_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols(), out);
     }
 
@@ -683,6 +780,13 @@ impl<T> MatrixSlice<'_, T> {
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            v.len() == self.rows() && out.len() == self.cols(),
+            "vec_mat_mul_unchecked_mt_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
+            v.len(),
+            out.len(),
+            self.shape()
+        );
         par_accumulate_scaled_rows(v, self, out);
     }
 }

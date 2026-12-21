@@ -145,6 +145,11 @@ impl Transpose {
 
     /// Swaps two axes without bounds checking.
     pub(crate) unsafe fn swap_axes_unchecked(mut self, axis1: usize, axis2: usize) -> Self {
+        debug_assert!(
+            axis1 < self.permutation.len() && axis2 < self.permutation.len(),
+            "Transpose::swap_axes_unchecked: axes ({axis1}, {axis2}) out of bounds for rank {}",
+            self.permutation.len()
+        );
         self.permutation.swap(axis1, axis2);
 
         Transpose {
@@ -184,6 +189,11 @@ impl Transpose {
 
     /// Returns this transpose applied to `old_shape`, without validity checking.
     pub(crate) unsafe fn new_shape_unchecked(&self, mut old_shape: Shape) -> Shape {
+        debug_assert_eq!(
+            old_shape.0.len(),
+            self.permutation.len(),
+            "Transpose::new_shape_unchecked: rank does not match permutation length"
+        );
         for &(i0, i1) in self.two_cycles.iter() {
             old_shape.0.swap(i0, i1);
         }
@@ -210,6 +220,11 @@ impl Transpose {
 
     /// Returns the old shape that would have been transformed into `new_shape` by this transpose, without validity checking.
     pub(crate) unsafe fn old_shape_unchecked(&self, mut new_shape: Shape) -> Shape {
+        debug_assert_eq!(
+            new_shape.0.len(),
+            self.permutation.len(),
+            "Transpose::old_shape_unchecked: rank does not match permutation length"
+        );
         for &(i0, i1) in self.two_cycles.iter().rev() {
             new_shape.0.swap(i0, i1);
         }
@@ -245,6 +260,11 @@ impl Transpose {
 
     /// Returns this transpose applied to `old_index`, without validity checking.
     pub(crate) unsafe fn new_index_unchecked(&self, mut old_index: Vec<usize>) -> Vec<usize> {
+        debug_assert_eq!(
+            old_index.len(),
+            self.permutation.len(),
+            "Transpose::new_index_unchecked: rank does not match permutation length"
+        );
         for &(i0, i1) in self.two_cycles.iter() {
             old_index.swap(i0, i1);
         }
@@ -271,6 +291,11 @@ impl Transpose {
 
     /// Returns the old index that would have been transformed into `new_index` by this transpose, without validity checking.
     pub(crate) unsafe fn old_index_unchecked(&self, mut new_index: Vec<usize>) -> Vec<usize> {
+        debug_assert_eq!(
+            new_index.len(),
+            self.permutation.len(),
+            "Transpose::old_index_unchecked: rank does not match permutation length"
+        );
         for &(i0, i1) in self.two_cycles.iter().rev() {
             new_index.swap(i0, i1);
         }

@@ -251,6 +251,11 @@ impl<T> Matrix<T> {
 
     /// Reshapes the tensor without checking compatibility of shapes.
     pub(crate) unsafe fn reshape_unchecked(self, new_rows: usize, new_cols: usize) -> Matrix<T> {
+        debug_assert_eq!(
+            new_rows * new_cols,
+            self.elements.len(),
+            "Matrix::reshape_unchecked: element count mismatch"
+        );
         Matrix {
             elements: self.elements,
             rows: new_rows,
@@ -526,6 +531,15 @@ impl<T> Matrix<T> {
         rows_range: Range<usize>,
         cols_range: Range<usize>,
     ) -> MatrixSlice<'_, T> {
+        debug_assert!(
+            rows_range.start <= rows_range.end
+                && rows_range.end <= self.rows
+                && cols_range.start <= cols_range.end
+                && cols_range.end <= self.cols,
+            "Matrix::slice_unchecked: ranges ({rows_range:?}, {cols_range:?}) invalid for shape ({}, {})",
+            self.rows,
+            self.cols
+        );
         MatrixSlice {
             orig: self,
             start: (rows_range.start, cols_range.start),
@@ -583,6 +597,15 @@ impl<T> Matrix<T> {
         rows_range: Range<usize>,
         cols_range: Range<usize>,
     ) -> MatrixSliceMut<'_, T> {
+        debug_assert!(
+            rows_range.start <= rows_range.end
+                && rows_range.end <= self.rows
+                && cols_range.start <= cols_range.end
+                && cols_range.end <= self.cols,
+            "Matrix::slice_unchecked_mut: ranges ({rows_range:?}, {cols_range:?}) invalid for shape ({}, {})",
+            self.rows,
+            self.cols
+        );
         MatrixSliceMut {
             orig: self,
             start: (rows_range.start, cols_range.start),
@@ -935,6 +958,10 @@ impl<T> Matrix<T> {
 
     /// Concatenates two matrices along the columns without checking for shape compatibility.
     pub(crate) unsafe fn concat_along_cols_unchecked(mut self, other: Matrix<T>) -> Matrix<T> {
+        debug_assert_eq!(
+            self.cols, other.cols,
+            "Matrix::concat_along_cols_unchecked: column counts differ"
+        );
         self.elements.extend(other.elements);
 
         Matrix {
@@ -976,6 +1003,10 @@ impl<T> Matrix<T> {
 
     /// Concatenates two matrices along the rows without checking for shape compatibility.
     pub(crate) unsafe fn concat_along_rows_unchecked(self, other: Matrix<T>) -> Matrix<T> {
+        debug_assert_eq!(
+            self.rows, other.rows,
+            "Matrix::concat_along_rows_unchecked: row counts differ"
+        );
         let mut new_elements = Vec::with_capacity(self.elements.len() + other.elements.len());
         let mut self_iter = self.elements.into_iter();
         let mut other_iter = other.elements.into_iter();

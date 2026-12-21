@@ -77,6 +77,14 @@ impl<T> Tensor<T> {
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero,
     {
+        debug_assert!(
+            self.rank() == 0
+                || other.rank() == 0
+                || self.shape()[self.rank() - 1] == other.shape()[0],
+            "contract_mul_unchecked: contracted axes of {:?} and {:?} differ",
+            self.shape(),
+            other.shape()
+        );
         let self_shape = self.shape().0;
         let self_rank = self.rank();
         let other_shape = other.shape().0;
@@ -177,6 +185,14 @@ impl<T> Tensor<T> {
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
     {
+        debug_assert!(
+            self.rank() == 0
+                || other.rank() == 0
+                || self.shape()[self.rank() - 1] == other.shape()[0],
+            "contract_mul_unchecked_mt: contracted axes of {:?} and {:?} differ",
+            self.shape(),
+            other.shape()
+        );
         let self_shape = self.shape().0;
         let self_rank = self.rank();
         let other_shape = other.shape().0;
@@ -262,6 +278,12 @@ impl<T> Matrix<T> {
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero,
     {
+        debug_assert!(
+            self.cols() == other.rows(),
+            "mat_mul_unchecked: incompatible shapes {:?} and {:?}",
+            self.shape(),
+            other.shape()
+        );
         let mut elements = Vec::with_capacity(self.rows * other.cols);
         let other_transpose = other.transpose();
 
@@ -312,6 +334,12 @@ impl<T> Matrix<T> {
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
     {
+        debug_assert!(
+            self.cols() == other.rows(),
+            "mat_mul_unchecked_mt: incompatible shapes {:?} and {:?}",
+            self.shape(),
+            other.shape()
+        );
         let mut elements = Vec::with_capacity(self.rows * other.cols);
         let buf = elements.spare_capacity_mut();
         let other_transpose = other.transpose_mt();

@@ -167,6 +167,12 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Gets the element at the specified indices without bounds checking.
     pub(crate) unsafe fn get_unchecked(&self, indices: (usize, usize)) -> &T {
+        debug_assert!(
+            indices.0 < self.rows() && indices.1 < self.cols(),
+            "MatrixSliceMut::get_unchecked: index {indices:?} out of bounds for slice shape ({}, {})",
+            self.rows(),
+            self.cols()
+        );
         self.orig
             .get_unchecked((indices.0 + self.start.0, indices.1 + self.start.1))
     }
@@ -194,6 +200,12 @@ impl<T> MatrixSliceMut<'_, T> {
 
     /// Gets a mutable reference to the element at the specified indices without bounds checking.
     pub(crate) unsafe fn get_unchecked_mut(&mut self, indices: (usize, usize)) -> &mut T {
+        debug_assert!(
+            indices.0 < self.rows() && indices.1 < self.cols(),
+            "MatrixSliceMut::get_unchecked_mut: index {indices:?} out of bounds for slice shape ({}, {})",
+            self.rows(),
+            self.cols()
+        );
         self.orig
             .get_unchecked_mut((indices.0 + self.start.0, indices.1 + self.start.1))
     }

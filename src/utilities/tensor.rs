@@ -194,6 +194,11 @@ impl<T> Tensor<T> {
 
     /// Reshapes the tensor without checking compatibility of shapes.
     pub(crate) unsafe fn reshape_unchecked(self, new_shape: Shape) -> Tensor<T> {
+        debug_assert_eq!(
+            new_shape.element_count(),
+            self.elements.len(),
+            "Tensor::reshape_unchecked: element count mismatch"
+        );
         Tensor {
             strides: Strides::from_shape(&new_shape),
             shape: new_shape,
@@ -519,6 +524,15 @@ impl<T> Tensor<T> {
 
     /// Slices the tensor without checking bounds.
     pub(crate) unsafe fn slice_unchecked(&self, indices: &[Range<usize>]) -> TensorSlice<'_, T> {
+        debug_assert!(
+            indices.len() == self.rank()
+                && indices
+                    .iter()
+                    .zip(self.shape.0.iter())
+                    .all(|(r, &d)| r.start <= r.end && r.end <= d),
+            "Tensor::slice_unchecked: ranges {indices:?} invalid for shape {:?}",
+            self.shape.0
+        );
         let (start, end) = indices.iter().map(|range| (range.start, range.end)).unzip();
 
         TensorSlice {
@@ -595,6 +609,15 @@ impl<T> Tensor<T> {
         &'_ mut self,
         indices: &[Range<usize>],
     ) -> TensorSliceMut<'_, T> {
+        debug_assert!(
+            indices.len() == self.rank()
+                && indices
+                    .iter()
+                    .zip(self.shape.0.iter())
+                    .all(|(r, &d)| r.start <= r.end && r.end <= d),
+            "Tensor::slice_unchecked_mut: ranges {indices:?} invalid for shape {:?}",
+            self.shape.0
+        );
         let (start, end) = indices.iter().map(|range| (range.start, range.end)).unzip();
 
         TensorSliceMut {
@@ -652,6 +675,11 @@ impl<T> Tensor<T> {
 
     /// Flips the tensor along a single axis without bounds checking the axis.
     pub(crate) unsafe fn flip_axis_unchecked(mut self, axis: usize) -> Tensor<T> {
+        debug_assert!(
+            axis < self.rank(),
+            "Tensor::flip_axis_unchecked: axis {axis} out of bounds for rank {}",
+            self.rank()
+        );
         if self.elements.is_empty() {
             return self;
         }
@@ -710,6 +738,11 @@ impl<T> Tensor<T> {
     where
         T: Send + Sync,
     {
+        debug_assert!(
+            axis < self.rank(),
+            "Tensor::flip_axis_unchecked_mt: axis {axis} out of bounds for rank {}",
+            self.rank()
+        );
         if self.elements.is_empty() {
             return self;
         }
@@ -758,6 +791,11 @@ impl<T> Tensor<T> {
 
     /// Flips the tensor along the specified axes without bounds checking the axes.
     pub(crate) unsafe fn flip_axes_unchecked(mut self, axes: &HashSet<usize>) -> Tensor<T> {
+        debug_assert!(
+            axes.iter().all(|&a| a < self.rank()),
+            "Tensor::flip_axes_unchecked: axes {axes:?} out of bounds for rank {}",
+            self.rank()
+        );
         for &axis in axes.iter() {
             // SAFETY: This unsafe function's caller must provide axes below `rank`.
             unsafe {
@@ -798,6 +836,11 @@ impl<T> Tensor<T> {
     where
         T: Send + Sync,
     {
+        debug_assert!(
+            axes.iter().all(|&a| a < self.rank()),
+            "Tensor::flip_axes_unchecked_mt: axes {axes:?} out of bounds for rank {}",
+            self.rank()
+        );
         for &axis in axes.iter() {
             // SAFETY: This unsafe function's caller must provide axes below `rank`.
             unsafe {
@@ -883,6 +926,11 @@ impl<T> Tensor<T> {
 
     /// Transposes a tensor without checking the rank of the transpose.
     pub(crate) unsafe fn transpose_unchecked(self, transpose: &Transpose) -> Tensor<T> {
+        debug_assert_eq!(
+            transpose.permutation().len(),
+            self.rank(),
+            "Tensor::transpose_unchecked: permutation length does not match rank"
+        );
         let mut new_elements = Vec::with_capacity(self.shape().element_count());
         let buf = new_elements.spare_capacity_mut();
 
@@ -950,6 +998,11 @@ impl<T> Tensor<T> {
     where
         T: Send + Sync,
     {
+        debug_assert_eq!(
+            transpose.permutation().len(),
+            self.rank(),
+            "Tensor::transpose_unchecked_mt: permutation length does not match rank"
+        );
         struct ThreadSafePtr<O>(*mut O);
 
         impl<O> ThreadSafePtr<O> {
@@ -1061,6 +1114,14 @@ impl<T> Tensor<T> {
 
     /// Concatenates a tensor with another tensor along the specified axis without validation.
     pub(crate) unsafe fn concat_unchecked(self, other: Tensor<T>, axis: usize) -> Tensor<T> {
+        debug_assert!(
+            self.rank() == other.rank()
+                && axis < self.rank()
+                && (0..self.rank()).all(|i| i == axis || self.shape[i] == other.shape[i]),
+            "Tensor::concat_unchecked: shapes {:?} and {:?} incompatible along axis {axis}",
+            self.shape.0,
+            other.shape.0
+        );
         let mut resultant_shape: Vec<usize> = self.shape.0.clone();
         resultant_shape[axis] += other.shape[axis];
 
@@ -1089,6 +1150,12 @@ impl<T> Tensor<T> {
                 new_elements.extend(other_iter.by_ref().take(inner));
             }
         }
+
+        debug_assert_eq!(
+            new_elements.len(),
+            resultant_shape.element_count(),
+            "Tensor::concat_unchecked: produced the wrong number of elements"
+        );
 
         Tensor {
             strides: Strides::from_shape(&resultant_shape),

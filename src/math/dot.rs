@@ -48,6 +48,12 @@ impl<T> Tensor<T> {
     where
         T: AddAssign + Clone + Mul<Output = T> + Zero,
     {
+        debug_assert!(
+            self.shape() == other.shape(),
+            "dot_unchecked: shapes {:?} and {:?} differ",
+            self.shape(),
+            other.shape()
+        );
         dot_vectors(self.elements(), other.elements())
     }
 
@@ -86,6 +92,12 @@ impl<T> Tensor<T> {
     where
         T: AddAssign + Clone + Add<Output = T> + Mul<Output = T> + Zero + Send + Sync,
     {
+        debug_assert!(
+            self.shape() == other.shape(),
+            "dot_unchecked_mt: shapes {:?} and {:?} differ",
+            self.shape(),
+            other.shape()
+        );
         dot_vectors_mt(self.elements(), other.elements())
     }
 }
@@ -132,6 +144,12 @@ impl<T> Matrix<T> {
     where
         T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign,
     {
+        debug_assert!(
+            self.shape() == other.shape(),
+            "dot_unchecked: shapes {:?} and {:?} differ",
+            self.shape(),
+            other.shape()
+        );
         dot_vectors(self.elements(), other.elements())
     }
 
@@ -169,6 +187,12 @@ impl<T> Matrix<T> {
     where
         T: AddAssign + Clone + Add<Output = T> + Mul<Output = T> + Send + Sync + Zero,
     {
+        debug_assert!(
+            self.shape() == other.shape(),
+            "dot_unchecked_mt: shapes {:?} and {:?} differ",
+            self.shape(),
+            other.shape()
+        );
         dot_vectors_mt(self.elements(), other.elements())
     }
 }

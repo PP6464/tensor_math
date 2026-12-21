@@ -101,6 +101,13 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
         m2: Matrix<T>,
         beta: T,
     ) {
+        debug_assert!(
+            m1.cols() == m2.rows() && m1.rows() == self.rows() && m2.cols() == self.cols(),
+            "gemm_unchecked: incompatible shapes {:?} = {:?} x {:?}",
+            self.shape(),
+            m1.shape(),
+            m2.shape()
+        );
         let beta_kind = Beta::of(&beta);
 
         if alpha.is_zero() {
@@ -181,6 +188,13 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     ) where
         T: Send + Sync,
     {
+        debug_assert!(
+            m1.cols() == m2.rows() && m1.rows() == self.rows() && m2.cols() == self.cols(),
+            "gemm_unchecked_mt: incompatible shapes {:?} = {:?} x {:?}",
+            self.shape(),
+            m1.shape(),
+            m2.shape()
+        );
         let beta_kind = Beta::of(&beta);
 
         if alpha.is_zero() {
@@ -254,6 +268,13 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
         m2: Matrix<T>,
         beta: T,
     ) {
+        debug_assert!(
+            m1.cols() == m2.rows() && m1.rows() == self.rows() && m2.cols() == self.cols(),
+            "gemm_unchecked: incompatible shapes {:?} = {:?} x {:?}",
+            self.shape(),
+            m1.shape(),
+            m2.shape()
+        );
         let beta_kind = Beta::of(&beta);
 
         if alpha.is_zero() {
@@ -326,6 +347,13 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     ) where
         T: Send + Sync,
     {
+        debug_assert!(
+            m1.cols() == m2.rows() && m1.rows() == self.rows() && m2.cols() == self.cols(),
+            "gemm_unchecked_mt: incompatible shapes {:?} = {:?} x {:?}",
+            self.shape(),
+            m1.shape(),
+            m2.shape()
+        );
         let beta_kind = Beta::of(&beta);
 
         if alpha.is_zero() {

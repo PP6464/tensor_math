@@ -221,6 +221,12 @@ impl<T> Tensor<T> {
 
     /// Gets the element at the specified indices without bounds checking.
     pub(crate) unsafe fn get_unchecked(&self, indices: &[usize]) -> &T {
+        debug_assert!(
+            indices.len() == self.rank()
+                && indices.iter().zip(self.shape.0.iter()).all(|(i, d)| i < d),
+            "Tensor::get_unchecked: index {indices:?} invalid for shape {:?}",
+            self.shape.0
+        );
         self.elements
             .get_unchecked(dot_vectors(&self.strides.0, indices))
     }
@@ -253,6 +259,12 @@ impl<T> Tensor<T> {
 
     /// Gets a mutable reference to the element at the specified indices without bounds checking.
     pub(crate) unsafe fn get_unchecked_mut(&mut self, indices: &[usize]) -> &mut T {
+        debug_assert!(
+            indices.len() == self.rank()
+                && indices.iter().zip(self.shape.0.iter()).all(|(i, d)| i < d),
+            "Tensor::get_unchecked_mut: index {indices:?} invalid for shape {:?}",
+            self.shape.0
+        );
         self.elements
             .get_unchecked_mut(dot_vectors(&self.strides.0, indices))
     }
