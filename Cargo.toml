@@ -2,7 +2,14 @@
 name = "tensor_math"
 version = "0.1.0"
 edition = "2021"
-exclude = ["profile/"]
+rust-version = "1.87"
+description = "N-dimensional tensors and dense matrices: linear algebra, matrix decompositions (LU, QR, SVD, eigen), FFT and convolution, with optional multi-threading via rayon"
+license = "Apache-2.0"
+repository = "https://github.com/PP6464/tensor_math"
+readme = "README.md"
+keywords = ["tensor", "matrix", "linear-algebra", "fft", "svd"]
+categories = ["mathematics", "science"]
+exclude = ["profile/", ".github/"]
 
 [dependencies]
 thiserror = "2.0.16"
