@@ -54,6 +54,7 @@ fn squared_abs<T: Scalar>(x: T) -> T::Real {
 --------------------------------------------
 */
 
+/// Conversion to complex, and activation functions (real tensors only).
 impl<R: RealField + Scalar> Tensor<R> {
     /// Converts this into a tensor of complex values, with zero imaginary parts.
     ///
@@ -142,6 +143,7 @@ impl<R: RealField + Scalar> Tensor<R> {
 --------------------------------------------
 */
 
+/// Real and imaginary parts (complex tensors only).
 impl<R: RealField> Tensor<Complex<R>> {
     /// Gives the real parts of all the elements
     ///
@@ -182,6 +184,7 @@ impl<R: RealField> Tensor<Complex<R>> {
 --------------------------------------------
 */
 
+/// Element-wise maths functions, magnitudes and normalisation.
 impl<T: Scalar> Tensor<T> {
     /// Exponentiates each element in the tensor
     ///
@@ -994,6 +997,7 @@ impl<T: Scalar> Tensor<T> {
 --------------------------------------------
 */
 
+/// Conversion to complex, and activation functions (real matrices only).
 impl<R: RealField + Scalar> Matrix<R> {
     /// Converts this into a matrix of complex values, with zero imaginary parts.
     ///
@@ -1076,6 +1080,7 @@ impl<R: RealField + Scalar> Matrix<R> {
 --------------------------------------------
 */
 
+/// Real and imaginary parts (complex matrices only).
 impl<R: RealField> Matrix<Complex<R>> {
     /// Gives the real parts of all the elements
     ///
@@ -1114,6 +1119,7 @@ impl<R: RealField> Matrix<Complex<R>> {
 --------------------------------------------
 */
 
+/// Element-wise maths functions, magnitudes and normalisation.
 impl<T: Scalar> Matrix<T> {
     /// Exponentiates each element in the tensor
     ///

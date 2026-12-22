@@ -4,6 +4,10 @@
 //! Most fallible operations return [`TensorErrors`](crate::definitions::errors::TensorErrors)
 //! when shapes are incompatible or a matrix does not meet the operation's requirements.
 //!
+//! Most submodules add methods to [`Tensor`](crate::definitions::tensor::Tensor) and
+//! [`Matrix`](crate::definitions::matrix::Matrix) rather than defining free functions, so the
+//! methods are listed on those types' pages. Each submodule's page links to the methods it adds.
+//!
 //! # Examples
 //!
 //! ```

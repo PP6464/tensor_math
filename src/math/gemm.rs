@@ -1,3 +1,9 @@
+//! General matrix multiply-accumulate, as in BLAS's `gemm`: `C ← α·(A·B) + β·C`, updating `C`
+//! in place.
+//!
+//! Available on a whole matrix ([`Matrix::gemm`]) or on a region of one
+//! ([`MatrixSliceMut::gemm`]), with multi-threaded `_mt` forms.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
@@ -43,6 +49,7 @@ GEMM functions
 --------------------------------------------
 */
 
+/// Matrix multiply-accumulate (`gemm`).
 impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq + Clone> Matrix<T> {
     /// Computes the general matrix product update `self ← alpha·(m1·m2) + beta·self`, as in
     /// BLAS's `gemm`.
@@ -220,6 +227,7 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     }
 }
 
+/// Matrix multiply-accumulate (`gemm`) into a region of a matrix.
 impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq + Clone>
     MatrixSliceMut<'_, T>
 {

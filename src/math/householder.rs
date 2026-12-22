@@ -1,3 +1,10 @@
+//! QR decomposition `A = Q R` with Householder reflections, with `Q` unitary and `R` upper
+//! triangular.
+//!
+//! - [`Matrix::householder`] returns a [`Qr`] with `q` and `r`.
+//! - [`Matrix::householder_r`] returns a [`QrRaw`], which keeps the reflectors instead of forming
+//!   `q`. Use this when you only need `R`, or only some columns of `Q`.
+
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
 use crate::math::reflectors::{
@@ -57,6 +64,7 @@ pub struct QrRaw<T> {
 --------------------------------------------
 */
 
+/// QR decomposition with Householder reflections.
 impl<T: Scalar> Matrix<T> {
     /// Computes the QR decomposition of this matrix `A` (of shape (rows, cols)) with Householder
     /// reflections. Returns a [`Qr`] with a unitary matrix `q` of shape (rows, rows) and an upper

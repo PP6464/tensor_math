@@ -1,3 +1,8 @@
+//! Mapping, bulk assignment and re-slicing methods for [`MatrixSliceMut`]:
+//! [`MatrixSliceMut::map_refs`], [`MatrixSliceMut::enumerated_iter_mut`],
+//! [`MatrixSliceMut::set_all`], [`MatrixSliceMut::set_all_from_slice`] and
+//! [`MatrixSliceMut::reslice_mut`].
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
@@ -11,6 +16,7 @@ use rayon::iter::ParallelIterator;
 --------------------------------------------
 */
 
+/// Mapping, enumerated iteration and bulk assignment.
 impl<T> MatrixSliceMut<'_, T> {
     /// Applies the given function over the entire matrix elementwise by reference.
     ///
@@ -270,6 +276,7 @@ impl<T> MatrixSliceMut<'_, T> {
     }
 }
 
+/// Re-slicing.
 impl<'a, T> MatrixSliceMut<'a, T> {
     /// Converts into another mutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.

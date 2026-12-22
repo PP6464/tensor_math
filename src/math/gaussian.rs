@@ -1,3 +1,11 @@
+//! Gaussian (normal) distributions sampled onto a grid, and random sampling.
+//!
+//! - [`gaussian_pdf_single_sigma`], [`gaussian_pdf_multi_sigma`] and [`gaussian_pdf_cov_mat`]
+//!   return a tensor of probability density values centred on the grid, using one standard
+//!   deviation, one per axis, or a covariance matrix.
+//! - [`gaussian_sample`] returns a tensor of random values with a Gaussian distribution,
+//!   limited to a range `[min, max]` that is divided into 1001 evenly spaced values.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;

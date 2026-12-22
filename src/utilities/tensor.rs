@@ -1,3 +1,19 @@
+//! Construction and manipulation methods for [`Tensor`], and helper functions for pooling.
+//!
+//! - Constructors: [`Tensor::zeros`], [`Tensor::from_value`], [`Tensor::from_shape`] and
+//!   [`Tensor::rand`].
+//! - Reshaping and mapping: [`Tensor::reshape`], [`Tensor::flatten`], [`Tensor::map`],
+//!   [`Tensor::map_refs`] and their parallel `par_` forms.
+//! - Iteration and assignment: [`Tensor::enumerated_iter`], [`Tensor::enumerated_iter_mut`] and
+//!   [`Tensor::set_all`].
+//! - Slicing: [`Tensor::slice`] and [`Tensor::slice_mut`].
+//! - Rearranging: [`Tensor::transpose`], [`Tensor::flip`], [`Tensor::flip_axis`],
+//!   [`Tensor::flip_axes`] and [`Tensor::concat`].
+//! - Pooling and clipping: [`Tensor::pool`], [`Tensor::pool_indexed`] and [`Tensor::clip`], with
+//!   the pooling functions [`pool_sum`], [`pool_min`], [`pool_max`] and [`pool_avg`].
+//!
+//! Most of these also have a multi-threaded `_mt` or `par_` form.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::shape::Shape;
 use crate::definitions::strides::Strides;
@@ -52,6 +68,7 @@ fn validate_axes(axes: &HashSet<usize>, rank: usize) -> Result<(), TensorErrors>
 --------------------------------------------
 */
 
+/// Constructors.
 impl<T> Tensor<T> {
     /// Creates a tensor from a single value with specified shape.
     ///
@@ -168,6 +185,7 @@ impl<T: Default> Default for Tensor<T> {
 --------------------------------------------
 */
 
+/// Reshaping, mapping, iteration, slicing, flips, transposes, concatenation and clipping.
 impl<T> Tensor<T> {
     /// Reshapes the tensor.
     /// This fails if `new_shape.element_count() != self.shape().element_count()`.
@@ -1221,6 +1239,7 @@ impl<T> Tensor<T> {
 --------------------------------------------
 */
 
+/// Pooling.
 impl<T> Tensor<T> {
     /// Pools a `Tensor<T>` into a `Tensor<O>` using a custom pooling function.
     /// The custom function will take a `TensorSlice<T>` that corresponds to the slice

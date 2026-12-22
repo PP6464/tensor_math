@@ -1,6 +1,6 @@
 [package]
 name = "tensor_math"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.87"
 description = "N-dimensional tensors and dense matrices: linear algebra, matrix decompositions (LU, QR, SVD, eigen), FFT and convolution, with optional multi-threading via rayon"

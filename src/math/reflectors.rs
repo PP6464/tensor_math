@@ -1,3 +1,10 @@
+//! [`HouseholderReflectors`], a product of Householder reflections stored compactly.
+//!
+//! Decompositions that only need some of their unitary factor, such as
+//! [`Matrix::householder_r`](crate::definitions::matrix::Matrix::householder_r), return one of
+//! these. Form the factor with [`HouseholderReflectors::accumulate`], or only its first `k` columns
+//! with [`HouseholderReflectors::accumulate_thin`].
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
@@ -187,6 +194,7 @@ pub struct HouseholderReflectors<T> {
     offset: usize,
 }
 
+/// Forming the unitary factor from the reflectors.
 impl<T: Scalar> HouseholderReflectors<T> {
     /// An empty product (so `Q = I`) of order `rows`, with room for `capacity` reflectors, whose
     /// first reflector will act from index `offset`.

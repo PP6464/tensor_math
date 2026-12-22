@@ -1,3 +1,7 @@
+//! Moore–Penrose pseudoinverse `A⁺`, computed through the SVD, with [`Matrix::pinv`] and
+//! [`Matrix::pinv_with_tolerance`]. It exists for every matrix, including non-square and
+//! singular ones.
+
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
@@ -17,6 +21,7 @@ pub(crate) fn numerical_rank<R: RealField>(sigma: &[R], tol: Tol<R>) -> usize {
         .count()
 }
 
+/// Moore–Penrose pseudoinverse.
 impl<T: Scalar> Matrix<T> {
     /// Computes the Moore-Penrose pseudoinverse `A⁺` of this matrix `A` (of shape (m, n)), the
     /// (n, m) matrix that inverts `A` on its range and is zero on the rest. When `A` is square and

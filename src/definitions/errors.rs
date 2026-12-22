@@ -1,3 +1,7 @@
+//! [`TensorErrors`], the error type returned by fallible operations throughout the crate.
+//!
+//! It implements [`std::error::Error`], so it works with `?` and with boxed errors.
+
 use crate::definitions::shape::Shape;
 use crate::definitions::traits::RealField;
 use thiserror::Error;

@@ -1,3 +1,10 @@
+//! Traits that the rest of the crate is built on.
+//!
+//! - Conversions: [`IntoTensor`], [`TryIntoTensor`], [`IntoMatrix`] and [`TryIntoMatrix`].
+//! - Numeric element types: [`RealField`] for real numbers (`f32` and `f64`), and [`Scalar`]
+//!   for real or complex numbers (`f32`, `f64`, `Complex32` and `Complex64`). The numerical
+//!   routines, such as the decompositions, are generic over these.
+
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
 use num::complex::ComplexFloat;

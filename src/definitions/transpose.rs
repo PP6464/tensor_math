@@ -1,3 +1,9 @@
+//! [`Transpose`], a permutation of a tensor's axes, used by
+//! [`Tensor::transpose`](crate::definitions::tensor::Tensor::transpose).
+//!
+//! The [`transpose!`](crate::transpose!) macro builds one: `transpose![2, 0, 1]` moves axis 2 to
+//! the front.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::shape::Shape;
 
@@ -53,6 +59,7 @@ fn two_cycles_from_permutation(permutation: &[usize]) -> Vec<(usize, usize)> {
     cycles
 }
 
+/// Construction, and applying the permutation to shapes and indices.
 impl Transpose {
     /*
     --------------------------------------------

@@ -93,6 +93,7 @@ fn transform_tensor_axis<R: RealField, const INVERSE: bool>(
 --------------------------------------------
 */
 
+/// FFT, inverse FFT, and FFT-based correlation and convolution (complex tensors only).
 impl<R: RealField> Tensor<Complex<R>> {
     /// Computes an FFT along a single axis.
     /// Fails if the tensor is rank zero or the axis is out of bounds.
@@ -569,6 +570,7 @@ impl<R: RealField> Tensor<Complex<R>> {
 --------------------------------------------
 */
 
+/// FFT, inverse FFT, and FFT-based correlation and convolution (complex matrices only).
 impl<R: RealField> Matrix<Complex<R>> {
     /// Computes the FFT along the rows
     ///

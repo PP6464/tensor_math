@@ -1,3 +1,6 @@
+//! Kronecker products: [`Matrix::kronecker`] and [`Tensor::kronecker`] replace each element `a`
+//! of the left operand with the block `a · B`. Both have multi-threaded `_mt` forms.
+
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::definitions::strides::Strides;
@@ -14,6 +17,7 @@ use std::ops::Mul;
 --------------------------------------------
 */
 
+/// Kronecker product.
 impl<T: Clone + Mul<Output = T>> Tensor<T> {
     /// Computes the Kronecker product between the tensors.
     /// For tensors of differing ranks it pads the lower rank shape
@@ -206,6 +210,7 @@ impl<T: Clone + Mul<Output = T>> Tensor<T> {
 --------------------------------------------
 */
 
+/// Kronecker product.
 impl<T: Clone + Mul<Output = T>> Matrix<T> {
     /// Computes the Kronecker product of the matrices.
     ///

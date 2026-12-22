@@ -1,3 +1,12 @@
+//! Hessenberg reduction `A = Q H Qᴴ` of square matrices, with `Q` unitary and `H` zero below the
+//! first subdiagonal (upper) or above the first superdiagonal (lower). This is the first step of
+//! the eigenvalue algorithms.
+//!
+//! - [`Matrix::upper_hessenberg`] and [`Matrix::lower_hessenberg`] return a [`Hessenberg`] with
+//!   `h` and `q`.
+//! - [`Matrix::upper_hessenberg_h`] and [`Matrix::lower_hessenberg_h`] return a
+//!   [`HessenbergRaw`], which keeps the reflectors instead of forming `q`.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
@@ -63,6 +72,7 @@ pub struct HessenbergRaw<T> {
 --------------------------------------------
 */
 
+/// Hessenberg reduction.
 impl<T: Scalar> Matrix<T> {
     /// Computes the upper Hessenberg form for square matrices.
     /// Returns a [`Hessenberg`] with the Hessenberg form `h` and a unitary matrix `q` such that

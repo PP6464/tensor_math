@@ -1,3 +1,11 @@
+//! [`MatrixSliceMut`], a mutable view of a rectangular region of a [`Matrix`], borrowed without
+//! copying.
+//!
+//! Create one with [`Matrix::slice_mut`]. This module defines its shape queries, element access and
+//! iterators; [`utilities::matrix_slice_mut`](crate::utilities::matrix_slice_mut) adds mapping,
+//! bulk assignment and re-slicing, and [`math::gemm`](crate::math::gemm) and
+//! [`math::outer_product`](crate::math::outer_product) add in-place updates.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
@@ -29,6 +37,7 @@ pub struct MatrixSliceMut<'a, T> {
     pub(crate) end: (usize, usize),
 }
 
+/// Shape queries, element access and iteration, read-only and mutable.
 impl<T> MatrixSliceMut<'_, T> {
     /// Returns the start position of the matrix slice.
     /// # Examples
@@ -778,6 +787,7 @@ impl<T> IndexMut<&[usize; 2]> for MatrixSliceMut<'_, T> {
 --------------------------------------------
 */
 
+/// Copying the slice into an owned matrix.
 impl<T: Clone> MatrixSliceMut<'_, T> {
     /// Converts the matrix slice into a new matrix.
     /// # Examples

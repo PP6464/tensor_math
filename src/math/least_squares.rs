@@ -1,3 +1,10 @@
+//! Least-squares solutions of `A X ≈ B`, computed through the SVD.
+//!
+//! [`Matrix::least_square_solution`] returns the minimiser of `‖A X − B‖` with the smallest norm,
+//! so it handles tall, wide and rank-deficient matrices.
+//! [`Matrix::least_square_solution_with_tolerance`] lets you choose which singular values count as
+//! zero.
+
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
@@ -5,6 +12,7 @@ use crate::definitions::traits::Scalar;
 use crate::math::pinv::numerical_rank;
 use crate::math::svd::Svd;
 
+/// Least-squares solutions.
 impl<T: Scalar> Matrix<T> {
     /// Solves the linear least squares problem `min ‖A X − B‖` for this matrix `A` (of shape
     /// (m, n)) and the right-hand sides `B` (of shape (m, k), one problem per column), returning

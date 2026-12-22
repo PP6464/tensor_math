@@ -1,3 +1,11 @@
+//! The [`Matrix`] type: a dense matrix with its elements stored in row-major order.
+//!
+//! This module defines construction from a list of elements, shape queries, element access, row
+//! iteration and row swaps. The rest of `Matrix`'s methods are added by
+//! [`utilities::matrix`](crate::utilities::matrix) (constructors, reshaping, slicing, flips,
+//! transposes, ...) and by the modules in [`math`](crate::math) (products, decompositions,
+//! solvers, FFT, ...). All of them are listed on [`Matrix`]'s page.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::shape::Shape;
 use crate::definitions::strides::Strides;
@@ -85,6 +93,7 @@ mod formatting_tests {
     }
 }
 
+/// Construction from elements, shape queries, element access and row iteration.
 impl<T> Matrix<T> {
     /// Returns a new matrix with the given rows and columns and specified elements.
     /// This fails if `elements.len() != rows * cols`.

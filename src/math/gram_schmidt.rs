@@ -1,3 +1,5 @@
+//! Gram–Schmidt orthogonalisation of the columns of a matrix, with [`gram_schmidt`].
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;

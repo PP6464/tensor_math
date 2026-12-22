@@ -1,3 +1,13 @@
+//! Bidiagonal decomposition `A = U B Vᴴ`, with `U` and `V` unitary and `B` real and bidiagonal.
+//! This is the first step of the SVD.
+//!
+//! - [`Matrix::upper_bidiagonal`] and [`Matrix::lower_bidiagonal`] return a [`BiDiagonal`] with
+//!   `u`, `b` and `v` formed.
+//! - [`Matrix::upper_bidiagonal_raw`] and [`Matrix::lower_bidiagonal_raw`] return a
+//!   [`BiDiagonalRaw`], which keeps `B`'s two bands and the reflectors, and forms the factors
+//!   only when asked ([`BiDiagonalRaw::form_u`], [`BiDiagonalRaw::form_b`],
+//!   [`BiDiagonalRaw::form_v`]).
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
@@ -102,6 +112,7 @@ pub struct BiDiagonalRaw<T: Scalar> {
     pub v_phases: Vec<T>,
 }
 
+/// Forming the factors `U`, `B` and `V`.
 impl<T: Scalar> BiDiagonalRaw<T> {
     /// Forms the unitary left factor `U = Q_U · diag(u_phases)`, of shape (m, m).
     pub fn form_u(&self) -> Matrix<T> {
@@ -173,6 +184,7 @@ fn scale_leading_columns<T: Scalar>(mut q: Matrix<T>, phases: &[T]) -> Matrix<T>
 --------------------------------------------
 */
 
+/// Bidiagonal decomposition.
 impl<T: Scalar> Matrix<T> {
     /// Computes the upper bidiagonal decomposition of this matrix `A` (of shape (m, n)) with
     /// Householder reflections. Returns a [`BiDiagonal`] with unitary matrices `u` (m x m) and

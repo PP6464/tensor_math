@@ -1,3 +1,6 @@
+//! Cholesky decomposition `A = L Lᴴ` of a Hermitian (for real matrices, symmetric)
+//! positive-definite matrix, with [`Matrix::cholesky`].
+
 use crate::definitions::traits::Scalar;
 use num::Zero;
 
@@ -44,6 +47,7 @@ fn cholesky_tile<T: Scalar>(
 --------------------------------------------
 */
 
+/// Cholesky decomposition.
 impl<T: Scalar> Matrix<T> {
     /// For a given matrix `A`, returns a lower triangular
     /// matrix `L` such that `A = LL*`, with * denoting the

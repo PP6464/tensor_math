@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 No unreleased changes yet.
 
+## [0.1.1] - 2026-12-22
+
+### Changed
+
+- Improved API documentation: the crate's front page now shows the README, every module
+  describes and links to the methods it adds, and method groups on the `Matrix` and `Tensor`
+  pages are labelled by topic
+- The internal `impl_bin_op!` and `impl_assign_op!` macros are hidden from the documentation.
+  They remain exported, so existing uses still compile
+- Internal rewrite in `sum` to satisfy a new clippy lint in Rust 1.100, with no change in
+  behaviour
+
 ## [0.1.0] - 2026-12-22
 
 Initial release.
@@ -31,5 +43,6 @@ Initial release.
 - Approximate equality with configurable tolerances (`ApproxEq`, `Tol`)
 - Multi-threaded `_mt` / `par_` variants of expensive operations, using rayon
 
-[Unreleased]: https://github.com/PP6464/tensor_math/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/PP6464/tensor_math/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/PP6464/tensor_math/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/PP6464/tensor_math/releases/tag/v0.1.0

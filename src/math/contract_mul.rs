@@ -1,3 +1,12 @@
+//! Matrix multiplication and its generalisation to tensors.
+//!
+//! - [`Matrix::mat_mul`] multiplies two matrices.
+//! - [`Tensor::contract_mul`] sums over the last axis of the left tensor and the first axis of
+//!   the right one, so shapes `(a, b, c)` and `(c, d)` give `(a, b, d)`.
+//!
+//! Both have multi-threaded `_mt` forms. For `C ← α·A·B + β·C` without allocating a new
+//! matrix, see [`gemm`](crate::math::gemm).
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
@@ -17,6 +26,7 @@ use std::ops::{AddAssign, Mul};
 --------------------------------------------
 */
 
+/// Tensor contraction.
 impl<T> Tensor<T> {
     /// Perform tensor-contraction multiplication,
     /// which is a more general form of matrix multiplication.
@@ -245,6 +255,7 @@ impl<T> Tensor<T> {
 --------------------------------------------
 */
 
+/// Matrix multiplication.
 impl<T> Matrix<T> {
     /// Does matrix multiplication with another matrix.
     /// This fails if the matrices are not multiplicatively compatible.

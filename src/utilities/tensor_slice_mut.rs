@@ -1,3 +1,8 @@
+//! Mapping, bulk assignment and re-slicing methods for [`TensorSliceMut`]:
+//! [`TensorSliceMut::map_refs`], [`TensorSliceMut::enumerated_iter_mut`],
+//! [`TensorSliceMut::set_all`], [`TensorSliceMut::set_all_from_slice`] and
+//! [`TensorSliceMut::reslice_mut`].
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::errors::TensorErrors::IncompatibleShapes;
 use crate::definitions::tensor::Tensor;
@@ -11,6 +16,7 @@ use rayon::iter::ParallelIterator;
 --------------------------------------------
 */
 
+/// Mapping and enumerated iteration.
 impl<T> TensorSliceMut<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
     ///
@@ -126,6 +132,7 @@ impl<T> TensorSliceMut<'_, T> {
     }
 }
 
+/// Re-slicing, enumerated mutable iteration and bulk assignment.
 impl<'a, T> TensorSliceMut<'a, T> {
     /// Gives another immutable slice relative to the current slice.
     /// This fails if the resultant slice would be out of bounds or have a negative dimension.

@@ -1,3 +1,10 @@
+//! [`MatrixSlice`], a read-only view of a rectangular region of a [`Matrix`], borrowed without
+//! copying.
+//!
+//! Create one with [`Matrix::slice`]. This module defines its shape queries, element access and
+//! iterators; [`utilities::matrix_slice`](crate::utilities::matrix_slice) adds mapping and
+//! re-slicing, and [`math::mat_vec_mul`](crate::math::mat_vec_mul) adds matrix-vector products.
+
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
 use crate::shape;
@@ -25,6 +32,7 @@ pub struct MatrixSlice<'a, T> {
     pub(crate) end: (usize, usize),
 }
 
+/// Shape queries, element access and iteration.
 impl<T> MatrixSlice<'_, T> {
     /// Returns the start position of the matrix slice.
     /// # Examples
@@ -321,6 +329,7 @@ impl<T> Index<&[usize; 2]> for MatrixSlice<'_, T> {
 --------------------------------------------
 */
 
+/// Copying the slice into an owned matrix.
 impl<T: Clone> MatrixSlice<'_, T> {
     /// Converts the matrix slice into a new matrix.
     ///

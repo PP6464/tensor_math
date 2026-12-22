@@ -1,3 +1,12 @@
+//! The core types: [`Tensor`](tensor::Tensor), [`Matrix`](matrix::Matrix), their read-only and
+//! mutable slices, [`Shape`](shape::Shape) and [`Transpose`](transpose::Transpose), together with
+//! the [`TensorErrors`](errors::TensorErrors) error type and the traits that the rest of the
+//! crate is built on.
+//!
+//! Most operations on tensors and matrices are added as methods by the
+//! [`utilities`](crate::utilities) and [`math`](crate::math) modules. They are listed on each
+//! type's page alongside the methods defined here.
+
 pub mod errors;
 pub mod matrix;
 pub mod matrix_slice;

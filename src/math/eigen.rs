@@ -1,3 +1,12 @@
+//! Eigenvalues and eigenvectors of square matrices.
+//!
+//! - [`Matrix::eigendecompose`] returns an [`Eigen`] with the eigenvalues and a matrix whose
+//!   columns are the eigenvectors.
+//! - [`Matrix::eigenvalues`] returns only the eigenvalues.
+//!
+//! These are only defined for complex matrices, since even a real matrix can have complex
+//! eigenvalues. Convert a real matrix with `into_complex()` first.
+
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
@@ -33,6 +42,7 @@ pub struct Eigen<T> {
     pub vectors: Matrix<T>,
 }
 
+/// Eigenvalues and eigenvectors (complex matrices only).
 impl<R: RealField> Matrix<Complex<R>> {
     /// Returns the [`Eigen`] decomposition for a matrix, with `values` and `vectors`
     /// where `vectors` is an n-by-n matrix and column `i` is an eigenvector

@@ -1,3 +1,10 @@
+//! [`TensorSliceMut`], a mutable view of a rectangular region of a [`Tensor`], borrowed without
+//! copying.
+//!
+//! Create one with [`Tensor::slice_mut`]. This module defines its shape queries, element access and
+//! iterators; [`utilities::tensor_slice_mut`](crate::utilities::tensor_slice_mut) adds mapping,
+//! bulk assignment and re-slicing.
+
 /*
 --------------------------------------------
 * Mutable tensor slice definition
@@ -33,6 +40,7 @@ pub struct TensorSliceMut<'a, T> {
     pub(crate) end: Vec<usize>,
 }
 
+/// Shape queries, element access and iteration, read-only and mutable.
 impl<T> TensorSliceMut<'_, T> {
     /// Returns the start position of the tensor slice.
     /// # Examples
@@ -726,6 +734,7 @@ impl<T> IndexMut<&[usize]> for TensorSliceMut<'_, T> {
 --------------------------------------------
 */
 
+/// Copying the slice into an owned tensor.
 impl<T: Clone> TensorSliceMut<'_, T> {
     /// Clones the slice into a new tensor.
     /// # Examples

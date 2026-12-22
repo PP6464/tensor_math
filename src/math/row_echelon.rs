@@ -1,3 +1,7 @@
+//! Row echelon forms, computed by Gaussian elimination: [`Matrix::row_echelon`] and
+//! [`Matrix::reduced_row_echelon`], and the checks [`Matrix::is_row_echelon`] and
+//! [`Matrix::is_reduced_row_echelon`].
+
 use crate::definitions::approx_eq::{ApproxEq, Tol};
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::{RealField, Scalar};
@@ -53,6 +57,7 @@ pub(crate) struct ReducedRowEchelon<T> {
 --------------------------------------------
 */
 
+/// Row echelon forms.
 impl<T: Scalar> Matrix<T> {
     /// The infinity norm of the matrix, i.e. its largest absolute row sum.
     pub(crate) fn norm_inf(&self) -> T::Real {

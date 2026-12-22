@@ -1,9 +1,13 @@
+//! Numerical rank of a matrix, with [`Matrix::transformation_rank`]: the number of singular values
+//! that are not negligible.
+
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
 use crate::math::pinv::numerical_rank;
 
+/// Numerical rank.
 impl<T: Scalar> Matrix<T> {
     /// Gives the numerical rank of the transformation represented by this matrix (of shape
     /// (m, n)): the number of its singular values `σ_i` above `max(m, n) · eps · σ_0`, where

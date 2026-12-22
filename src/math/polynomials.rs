@@ -1,3 +1,6 @@
+//! Roots of polynomials of degree 2, 3 and 4, in closed form: [`solve_quadratic`],
+//! [`solve_cubic`] and [`solve_quartic`]. Coefficients are complex and given lowest degree first.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::traits::{real, RealField};
 use num::complex::ComplexFloat;

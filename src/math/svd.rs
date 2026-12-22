@@ -1,3 +1,12 @@
+//! Singular value decomposition `A = U Σ Vᴴ`.
+//!
+//! - [`Matrix::svd_full`] returns an [`Svd`] with square `u` and `v`.
+//! - [`Matrix::svd_thin`] returns an [`Svd`] with only the columns of `u` and `v` that the
+//!   singular values multiply, which is much cheaper for tall or wide matrices.
+//! - [`Matrix::singular_values`] returns only the singular values, in descending order.
+//!
+//! [`svd_form_s`] builds the diagonal matrix `Σ` from the singular values.
+
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
@@ -59,6 +68,7 @@ pub struct Svd<T: Scalar> {
     pub v: Matrix<T>,
 }
 
+/// Singular value decomposition.
 impl<T: Scalar> Matrix<T> {
     /// Returns the [`Svd`] of this matrix, with `u`, `singular_values` and `v` such that
     /// `self = U * S * Vᴴ`, where `S` is formed by [`svd_form_s`] using the returned singular

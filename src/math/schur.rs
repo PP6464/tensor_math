@@ -1,3 +1,9 @@
+//! Schur decomposition `A = Z T Zᴴ` of square matrices, with [`Matrix::schur_decompose`]. It
+//! returns a [`Schur`] with the unitary `z` and the upper triangular `t`, whose diagonal holds the
+//! eigenvalues.
+//!
+//! This is only defined for complex matrices. Convert a real matrix with `into_complex()` first.
+
 use crate::definitions::approx_eq::Tol;
 use crate::definitions::traits::{real, RealField};
 use crate::math::hessenberg::Hessenberg;
@@ -78,6 +84,7 @@ pub(crate) struct SchurIteration<T> {
     pub(crate) z: Option<Matrix<T>>,
 }
 
+/// Schur decomposition (complex matrices only).
 impl<R: RealField> Matrix<Complex<R>> {
     /// Returns the [`Schur`] decomposition for a given matrix A,
     /// i.e. `z` and `t` where A = ZTZ*, with Z unitary and T upper triangular.

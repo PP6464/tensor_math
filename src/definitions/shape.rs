@@ -1,3 +1,8 @@
+//! [`Shape`], the list of a tensor's axis lengths, with conversions between multi-dimensional
+//! indices and positions in the element storage.
+//!
+//! The [`shape!`](crate::shape!) macro is the usual way to build one.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::strides::Strides;
 use crate::utilities::internal_functions::dot_vectors;
@@ -20,6 +25,7 @@ use std::ops::{Index, IndexMut};
 /// ```
 pub struct Shape(pub(crate) Vec<usize>);
 
+/// Construction, queries, and conversions between indices and storage positions.
 impl Shape {
     /// Constructs a new shape.
     ///

@@ -70,6 +70,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Usage guide
 
+### Where to find things
+
+The crate has three modules:
+
+- [`definitions`](https://docs.rs/tensor_math/latest/tensor_math/definitions/) holds the core
+  types: `Tensor`, `Matrix`, their slices, `Shape`, `Transpose`, the `TensorErrors` error
+  type, and the conversion and numeric traits.
+- [`utilities`](https://docs.rs/tensor_math/latest/tensor_math/utilities/) adds constructors,
+  reshaping, mapping, slicing, flips, transposes, concatenation, clipping and pooling.
+- [`math`](https://docs.rs/tensor_math/latest/tensor_math/math/) adds the numerical
+  operations: products, decompositions, solvers, FFT, convolution and element-wise functions.
+
+Most functionality is provided as methods on `Matrix` and `Tensor`, so the
+[`Matrix`](https://docs.rs/tensor_math/latest/tensor_math/definitions/matrix/struct.Matrix.html)
+and [`Tensor`](https://docs.rs/tensor_math/latest/tensor_math/definitions/tensor/struct.Tensor.html)
+pages list everything you can do with them, grouped by topic. Each submodule's page links to
+the methods it adds.
+
 ### Creating tensors and matrices
 
 ```rust

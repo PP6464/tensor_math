@@ -1,3 +1,11 @@
+//! Outer products and rank-1 updates.
+//!
+//! - [`outer_product`] returns the matrix `v1 v2ᵀ` of every pairing of two vectors.
+//! - [`Matrix::rank1_update`] and [`MatrixSliceMut::rank1_update`] update a matrix in place:
+//!   `A ← α·(v1 v2ᵀ) + β·A`, as in BLAS's `ger`.
+//!
+//! All have multi-threaded `_mt` forms.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
@@ -110,6 +118,7 @@ pub fn outer_product_mt<T: Mul<Output = T> + Clone + Send + Sync>(v1: &[T], v2: 
 --------------------------------------------
 */
 
+/// Rank-1 updates.
 impl<T> Matrix<T> {
     /// Does the rank 1 update `self ← alpha·(v1 ⊗ v2) + beta·self`, as in BLAS's `ger` (with an
     /// added `beta`), where `v1 ⊗ v2` is the outer product of `v1` and `v2`.
@@ -264,6 +273,7 @@ impl<T> Matrix<T> {
 --------------------------------------------
 */
 
+/// Rank-1 updates of a region of a matrix.
 impl<T> MatrixSliceMut<'_, T> {
     /// Does the rank 1 update `self ← alpha·(v1 ⊗ v2) + beta·self` on this matrix slice, as in
     /// BLAS's `ger` (with an added `beta`). See [`Matrix::rank1_update`] for the details.

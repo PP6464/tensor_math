@@ -1,3 +1,9 @@
+//! Approximate equality for floating-point scalars, tensors and matrices: the [`ApproxEq`] trait
+//! and the [`Tol`] tolerance it is checked against.
+//!
+//! Use [`Tol::eps`] for a tolerance relative to machine precision, or [`Tol::absolute`] for a
+//! fixed one.
+
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
 use crate::definitions::traits::{RealField, Scalar};
@@ -35,6 +41,7 @@ pub struct Tol<R> {
     pub equal_nan: bool,
 }
 
+/// Building tolerances and checking values against them.
 impl<R: RealField> Tol<R> {
     /// Creates a tolerance of `n` machine epsilons relative, and `n` times the smallest normal
     /// number absolute.

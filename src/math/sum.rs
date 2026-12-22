@@ -1,3 +1,6 @@
+//! Sums of elements and the trace: [`Tensor::sum`], [`Matrix::sum`] and [`Matrix::trace`], with
+//! multi-threaded `_mt` forms.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
@@ -35,6 +38,7 @@ fn sum_slice_mt<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync>(sli
         .reduce(|| T::zero(), |acc, x| acc + x)
 }
 
+/// Sum of elements.
 impl<T: AddAssign + Add<Output = T> + Clone + Zero> Tensor<T> {
     /// Compute the sum of a tensor
     ///
@@ -51,6 +55,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Tensor<T> {
     }
 }
 
+/// Sum of elements, multi-threaded.
 impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Tensor<T> {
     /// Compute the sum of a tensor
     ///
@@ -67,6 +72,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Tensor<T> {
     }
 }
 
+/// Sum of elements and trace.
 impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
     /// Compute the sum of a matrix
     ///
@@ -104,6 +110,7 @@ impl<T: AddAssign + Add<Output = T> + Clone + Zero> Matrix<T> {
     }
 }
 
+/// Sum of elements and trace, multi-threaded.
 impl<T: AddAssign + Add<Output = T> + Clone + Zero + Send + Sync> Matrix<T> {
     /// Compute the sum of a matrix
     ///

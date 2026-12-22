@@ -1,3 +1,7 @@
+//! LU decomposition with partial pivoting, `P A = L U`, with [`Matrix::lu_decomp`]. It returns an
+//! [`Lu`] with the permutation matrix `p`, the unit lower triangular `l` and the upper triangular
+//! `u`.
+
 use crate::definitions::traits::Scalar;
 use num::traits::float::TotalOrder;
 
@@ -33,6 +37,7 @@ pub struct Lu<T> {
     pub u: Matrix<T>,
 }
 
+/// LU decomposition with partial pivoting.
 impl<T: Scalar> Matrix<T> {
     /// Returns the [`Lu`] decomposition of a matrix `A`, where `l` is a unit lower
     /// triangular matrix and `u` is an upper triangular matrix

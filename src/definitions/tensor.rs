@@ -1,3 +1,12 @@
+//! The [`Tensor`] type: a dense tensor of any rank, with its elements stored in row-major order
+//! (the last index varies fastest).
+//!
+//! This module defines construction from a shape and a list of elements, shape queries and
+//! element access. The rest of `Tensor`'s methods are added by
+//! [`utilities::tensor`](crate::utilities::tensor) (constructors, reshaping, slicing, flips,
+//! transposes, ...) and by the modules in [`math`](crate::math) (contraction, FFT, convolution,
+//! element-wise functions, ...). All of them are listed on [`Tensor`]'s page.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
@@ -114,6 +123,7 @@ mod formatting_tests {
     }
 }
 
+/// Construction from elements, shape queries and element access.
 impl<T> Tensor<T> {
     /// Returns a new tensor with the specified shape and elements.
     /// This fails if the number of elements does not match `shape.element_count()`.

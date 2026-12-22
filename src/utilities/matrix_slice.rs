@@ -1,3 +1,7 @@
+//! Mapping and re-slicing methods for [`MatrixSlice`]: [`MatrixSlice::map_refs`],
+//! [`MatrixSlice::enumerated_map_refs`], [`MatrixSlice::enumerated_iter`] and
+//! [`MatrixSlice::reslice`], which moves the slice's edges by signed offsets.
+
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
 use rayon::iter::IndexedParallelIterator;
@@ -9,6 +13,7 @@ use tensor_math::definitions::errors::TensorErrors;
 --------------------------------------------
 */
 
+/// Mapping, enumerated iteration and re-slicing.
 impl<T> MatrixSlice<'_, T> {
     /// Applies the given function over the entire matrix elementwise by reference.
     ///

@@ -1,3 +1,12 @@
+//! Matrix-vector products `A v` and vector-matrix products `vᵀ A`, on whole matrices and on
+//! slices.
+//!
+//! - [`Matrix::mat_vec_mul`] and [`Matrix::vec_mat_mul`] return a new `Vec`.
+//! - [`Matrix::mat_vec_mul_into_slice`] and [`Matrix::vec_mat_mul_into_slice`] write into a slice
+//!   you provide, without allocating.
+//!
+//! The same methods exist on [`MatrixSlice`], and all have multi-threaded `_mt` forms.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
@@ -102,6 +111,7 @@ where
         });
 }
 
+/// Matrix-vector and vector-matrix products.
 impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
@@ -283,6 +293,7 @@ impl<T> Matrix<T> {
 --------------------------------------------
 */
 
+/// Matrix-vector and vector-matrix products.
 impl<T> MatrixSlice<'_, T> {
     /// Computes the product of this matrix slice with a vector.
     /// This fails if the length of the vector does not match `self.cols()`.

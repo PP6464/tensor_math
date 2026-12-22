@@ -1,3 +1,9 @@
+//! Determinant and inverse of square matrices.
+//!
+//! - [`Matrix::det`] and [`Matrix::inv`] work for real and complex matrices.
+//! - [`det_slow`] and [`inv_slow`] use cofactor expansion, which is much slower but works for any
+//!   element type with the basic arithmetic operations, such as integers.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::{real, Scalar};
@@ -11,6 +17,7 @@ use std::ops::{Add, Div, Mul, Neg, Sub};
 --------------------------------------------
 */
 
+/// Determinant and inverse.
 impl<T: Scalar> Matrix<T> {
     /// Computes the determinant of the matrix.
     /// This fails if the matrix is not square.

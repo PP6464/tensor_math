@@ -1,3 +1,21 @@
+//! Construction and manipulation methods for [`Matrix`], and helper functions for pooling.
+//!
+//! - Constructors: [`Matrix::zeros`], [`Matrix::identity`], [`Matrix::from_value`],
+//!   [`Matrix::from_shape`] and [`Matrix::rand`].
+//! - Reshaping and mapping: [`Matrix::reshape`], [`Matrix::map`], [`Matrix::map_refs`] and their
+//!   parallel `par_` forms.
+//! - Iteration and assignment: [`Matrix::enumerated_iter`], [`Matrix::enumerated_iter_mut`] and
+//!   [`Matrix::set_all`].
+//! - Slicing: [`Matrix::slice`] and [`Matrix::slice_mut`].
+//! - Rearranging: [`Matrix::transpose`], [`Matrix::into_transpose`], [`Matrix::flip_rows`],
+//!   [`Matrix::flip_cols`], [`Matrix::flip`], [`Matrix::concat_along_rows`] and
+//!   [`Matrix::concat_along_cols`].
+//! - Pooling and clipping: [`Matrix::pool`], [`Matrix::pool_indexed`] and [`Matrix::clip`], with
+//!   the pooling functions [`pool_sum_mat`], [`pool_min_mat`], [`pool_max_mat`] and
+//!   [`pool_avg_mat`].
+//!
+//! Most of these also have a multi-threaded `_mt` or `par_` form.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice::MatrixSlice;
@@ -150,6 +168,7 @@ fn validate_slice_ranges(
 --------------------------------------------
 */
 
+/// Constructors.
 impl<T> Matrix<T> {
     /// Creates a matrix filled with a single value.
     ///
@@ -314,6 +333,7 @@ impl<T: Default> Default for Matrix<T> {
 --------------------------------------------
 */
 
+/// Reshaping, mapping, iteration, slicing, flips, transposes, concatenation, pooling and clipping.
 impl<T> Matrix<T> {
     /// Reshapes the matrix.
     /// This will fail if `new_rows * new_cols != self.element_count()`.

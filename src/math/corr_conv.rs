@@ -1,3 +1,16 @@
+//! Correlation and convolution of tensors and matrices, computed directly.
+//!
+//! The results are *full*: for inputs of length `n` and `k` along an axis, the output has length
+//! `n + k − 1`.
+//!
+//! - Tensors: [`Tensor::corr`] and [`Tensor::conv`] over all axes, or [`Tensor::corr_axes`] and
+//!   [`Tensor::conv_axes`] over chosen axes.
+//! - Matrices: [`Matrix::corr`] and [`Matrix::conv`] over both axes, or [`Matrix::corr_rows`],
+//!   [`Matrix::conv_rows`], [`Matrix::corr_cols`] and [`Matrix::conv_cols`] over one.
+//!
+//! All have multi-threaded `_mt` forms. For long inputs, the FFT-based versions in
+//! [`fft_ops`](crate::math::fft_ops) are faster.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::shape::Shape;
@@ -115,6 +128,7 @@ fn tensor_correlation_layout(
 --------------------------------------------
 */
 
+/// Correlation and convolution over chosen axes.
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across specified axes.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, if either tensor is empty, if any axis is out of bounds, or if the shapes are incompatible on non-correlated axes.
@@ -227,6 +241,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 --------------------------------------------
 */
 
+/// Correlation and convolution over all axes.
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across all axes.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, or if either tensor is empty.
@@ -330,6 +345,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 --------------------------------------------
 */
 
+/// Correlation and convolution over chosen axes, multi-threaded.
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two tensors across specified axes on multiple threads.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, if either tensor is empty, if any axis is out of bounds, or if the shapes are incompatible on non-correlated axes.
@@ -441,6 +457,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
 --------------------------------------------
 */
 
+/// Correlation and convolution over all axes, multi-threaded.
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> {
     /// Computes the correlation of two matrices across rows and columns on multiple threads.
     /// This fails if the ranks of the tensors do not match, if the rank is zero, or if either tensor is empty.
@@ -540,6 +557,7 @@ impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Tensor<T> 
     }
 }
 
+/// Correlation and convolution over rows, columns or both, single- and multi-threaded.
 impl<T: Clone + Add<Output = T> + Mul<Output = T> + Zero + AddAssign> Matrix<T> {
     /// Computes the correlations of two matrices across the columns.
     /// This fails if the number of columns in the two matrices do not match, or if either matrix is empty.

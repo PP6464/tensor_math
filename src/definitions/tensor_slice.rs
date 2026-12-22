@@ -1,3 +1,10 @@
+//! [`TensorSlice`], a read-only view of a rectangular region of a [`Tensor`], borrowed without
+//! copying.
+//!
+//! Create one with [`Tensor::slice`]. This module defines its shape queries, element access and
+//! iterators; [`utilities::tensor_slice`](crate::utilities::tensor_slice) adds mapping and
+//! re-slicing.
+
 use crate::definitions::shape::Shape;
 use crate::definitions::strides::Strides;
 use crate::definitions::tensor::Tensor;
@@ -27,6 +34,7 @@ pub struct TensorSlice<'a, T> {
     pub(crate) end: Vec<usize>,
 }
 
+/// Shape queries, element access and iteration.
 impl<T> TensorSlice<'_, T> {
     /// Returns the start position of the tensor slice.
     /// # Examples
@@ -266,6 +274,7 @@ impl<T> Index<&[usize]> for TensorSlice<'_, T> {
 --------------------------------------------
 */
 
+/// Copying the slice into an owned tensor.
 impl<T: Clone> TensorSlice<'_, T> {
     /// Clones the slice into a new tensor.
     ///

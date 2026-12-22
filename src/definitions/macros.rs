@@ -1,3 +1,8 @@
+//! The [`shape!`](crate::shape!) and [`transpose!`](crate::transpose!) macros.
+//!
+//! Like all exported macros, these live at the crate root, so import them as
+//! `tensor_math::shape` and `tensor_math::transpose`.
+
 #[macro_export]
 /// Creates a shape from varargs of type usize.
 ///
@@ -35,6 +40,7 @@ macro_rules! transpose {
 }
 
 #[macro_export]
+#[doc(hidden)]
 /// Implement an operation element-wise for tensors and matrices.
 /// Also allows you to implement operations with a tensor/matrix and a single value
 /// By applying the operation between it and each element of the tensor/matrix in turn.
@@ -354,6 +360,7 @@ macro_rules! impl_bin_op {
     };
 }
 #[macro_export]
+#[doc(hidden)]
 /// Implement an assignment operation element-wise for tensors and matrices.
 /// # Examples
 ///

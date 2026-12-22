@@ -1,3 +1,7 @@
+//! Mapping and re-slicing methods for [`TensorSlice`]: [`TensorSlice::map_refs`],
+//! [`TensorSlice::enumerated_map_refs`], [`TensorSlice::enumerated_iter`] and
+//! [`TensorSlice::reslice`], which moves the slice's edges by signed offsets.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::tensor::Tensor;
 use crate::definitions::tensor_slice::TensorSlice;
@@ -9,6 +13,7 @@ use rayon::iter::ParallelIterator;
 --------------------------------------------
 */
 
+/// Mapping, enumerated iteration and re-slicing.
 impl<T> TensorSlice<'_, T> {
     /// Applies the given function over the entire tensor elementwise by reference.
     ///

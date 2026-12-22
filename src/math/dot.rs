@@ -1,3 +1,6 @@
+//! Dot (inner) products: [`Tensor::dot`] and [`Matrix::dot`] multiply matching elements and sum
+//! the results. Both have multi-threaded `_mt` forms.
+
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::tensor::Tensor;
@@ -11,6 +14,7 @@ use std::ops::{Add, AddAssign, Mul};
 --------------------------------------------
 */
 
+/// Dot (inner) product.
 impl<T> Tensor<T> {
     /// Computes the dot product of two tensors, i.e. the element-wise product, then the sum of the result.
     /// This fails if the tensors do not have the same shape.
@@ -108,6 +112,7 @@ impl<T> Tensor<T> {
 --------------------------------------------
 */
 
+/// Dot (inner) product.
 impl<T> Matrix<T> {
     /// Computes the dot product of the two matrices, i.e. the elementwise product, then the sum of the result.
     /// This fails if the matrices do not have the same shape.
