@@ -523,7 +523,7 @@ mod tensor_definition_tests {
         let shape = shape![2, 3, 4];
         let tensor = Tensor::<i32>::from_shape(shape);
 
-        tensor[&[1, 2, 4]];
+        let _ = &tensor[&[1, 2, 4]];
     }
 
     #[test]
@@ -532,7 +532,7 @@ mod tensor_definition_tests {
         let shape = shape![2, 3, 4];
         let tensor = Tensor::<i32>::from_shape(shape);
 
-        tensor[&[1, 2]];
+        let _ = &tensor[&[1, 2]];
     }
 
     #[test]

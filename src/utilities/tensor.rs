@@ -1945,7 +1945,7 @@ mod tensor_utils_tests {
         let transposed_t1 = t1.clone().transpose(&transpose![0, 2, 1]).unwrap();
         let t2 = t2
             .clone()
-            .transpose(&Transpose::new(&vec![1, 0]).unwrap())
+            .transpose(&Transpose::new(&[1, 0]).unwrap())
             .unwrap();
         let transposed_t2 = t2.clone();
         let ans1 = Tensor::<i32>::new(
@@ -2143,7 +2143,7 @@ mod tensor_utils_tests {
         let t1 = Tensor::new(shape![2, 3, 4], (0..24).collect()).unwrap();
         let ans = Tensor::new(shape![2, 3, 4], (1..25).collect()).unwrap();
 
-        assert_eq!(t1.clone().map(|x| x + &1), ans);
+        assert_eq!(t1.clone().map(|x| x + 1), ans);
     }
 
     #[test]
@@ -2317,6 +2317,7 @@ mod tensor_utils_tests {
     }
 
     #[test]
+    #[allow(clippy::reversed_empty_ranges)] // reversed ranges are the invalid input under test
     fn invalid_slicing_incorrect_ranges() {
         let mut t1 = Tensor::<i32>::new(shape![1, 2, 3, 4], (0..24).collect()).unwrap();
 
@@ -2334,6 +2335,7 @@ mod tensor_utils_tests {
     }
 
     #[test]
+    #[allow(clippy::single_range_in_vec_init)] // a one-axis slice spec, not a mistaken range
     fn invalid_slicing_num_indices_wrong() {
         let mut t1 = Tensor::<i32>::new(shape![1, 2, 3, 4], (0..24).collect()).unwrap();
 
@@ -2475,9 +2477,7 @@ mod tensor_utils_tests {
         let mut t1 = Tensor::<i32>::new(shape![0, 2], vec![]).unwrap();
 
         assert_eq!(t1.enumerated_iter().count(), 0);
-        for (_, _) in t1.enumerated_iter_mut() {
-            panic!("Should not iterate over empty tensor");
-        }
+        assert!(t1.enumerated_iter_mut().next().is_none());
     }
 
     #[test]
@@ -2804,27 +2804,21 @@ mod tensor_utils_tests {
         let err = t1
             .pool(pool_max, &shape![0, 2, 2], &shape![2, 2, 2])
             .unwrap_err();
-        assert!(matches!(err, TensorErrors::ShapeContainsZero { .. }));
+        assert!(matches!(err, TensorErrors::ShapeContainsZero));
 
         let err_mt = t1
             .pool_mt(&pool_max, &shape![0, 2, 2], &shape![2, 2, 2])
             .unwrap_err();
-        assert!(matches!(err_mt, TensorErrors::ShapeContainsZero { .. }));
+        assert!(matches!(err_mt, TensorErrors::ShapeContainsZero));
 
         let err_indexed = t1
             .pool_indexed(|_, t| pool_max(t), &shape![0, 2, 2], &shape![2, 2, 2])
             .unwrap_err();
-        assert!(matches!(
-            err_indexed,
-            TensorErrors::ShapeContainsZero { .. }
-        ));
+        assert!(matches!(err_indexed, TensorErrors::ShapeContainsZero));
 
         let err_indexed_mt = t1
             .pool_indexed_mt(&|_, t| pool_max(t), &shape![0, 2, 2], &shape![2, 2, 2])
             .unwrap_err();
-        assert!(matches!(
-            err_indexed_mt,
-            TensorErrors::ShapeContainsZero { .. }
-        ));
+        assert!(matches!(err_indexed_mt, TensorErrors::ShapeContainsZero));
     }
 }

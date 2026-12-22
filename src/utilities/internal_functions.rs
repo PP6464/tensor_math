@@ -402,7 +402,7 @@ mod internal_functions_tests {
 
     #[test]
     fn large_dot_test() {
-        let v1 = (0..10000).map(|i| i).collect::<Vec<_>>();
+        let v1 = (0..10000).collect::<Vec<_>>();
         let v2 = (0..10000).map(|i| i % 10).collect::<Vec<_>>();
         let res = dot_vectors(&v1, &v2);
         let res_mt = dot_vectors_mt(&v1, &v2);

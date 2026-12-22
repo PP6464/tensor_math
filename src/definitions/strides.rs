@@ -75,6 +75,6 @@ mod strides_tests {
 
         let shape = Shape(vec![2, 3, 4]);
         let strides = Strides::from_shape(&shape);
-        strides[3];
+        let _ = &strides[3];
     }
 }

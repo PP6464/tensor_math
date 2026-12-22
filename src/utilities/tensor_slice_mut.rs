@@ -541,7 +541,7 @@ mod tensor_slice_mut_utility_tests {
         let mut tensor = Tensor::new(shape![4, 5], (0..20).collect()).unwrap();
         {
             let slice = tensor.slice_mut(&[1..3, 1..4]).unwrap();
-            let mut resliced = slice.reslice_mut(&vec![1, 0], &vec![1, 1]).unwrap();
+            let mut resliced = slice.reslice_mut(&[1, 0], &[1, 1]).unwrap();
 
             assert_eq!(resliced.start(), &[2, 1]);
             assert_eq!(resliced.end(), &[4, 5]);
@@ -564,7 +564,7 @@ mod tensor_slice_mut_utility_tests {
             tensor
                 .slice_mut(&[1..3, 1..4])
                 .unwrap()
-                .reslice_mut(&vec![0], &vec![0, 0])
+                .reslice_mut(&[0], &[0, 0])
                 .unwrap_err(),
             TensorErrors::RanksDoNotMatch(1, 2)
         );
@@ -572,21 +572,21 @@ mod tensor_slice_mut_utility_tests {
             tensor
                 .slice_mut(&[1..3, 1..4])
                 .unwrap()
-                .reslice_mut(&vec![0, 0], &vec![3, 0]),
+                .reslice_mut(&[0, 0], &[3, 0]),
             Err(TensorErrors::SliceIndicesOutOfBounds { axis: 0, .. })
         ));
         assert!(matches!(
             tensor
                 .slice_mut(&[1..3, 1..4])
                 .unwrap()
-                .reslice_mut(&vec![3, 0], &vec![0, 0]),
+                .reslice_mut(&[3, 0], &[0, 0]),
             Err(TensorErrors::InvalidInterval { .. })
         ));
         assert_eq!(
             tensor
                 .slice_mut(&[1..3, 1..4])
                 .unwrap()
-                .reslice_mut(&vec![-2, 0], &vec![0, 0])
+                .reslice_mut(&[-2, 0], &[0, 0])
                 .unwrap_err(),
             TensorErrors::ReslicingNegativePosition("start", vec![-1, 1])
         );
@@ -594,7 +594,7 @@ mod tensor_slice_mut_utility_tests {
             tensor
                 .slice_mut(&[1..3, 1..4])
                 .unwrap()
-                .reslice_mut(&vec![0, 0], &vec![-4, 0])
+                .reslice_mut(&[0, 0], &[-4, 0])
                 .unwrap_err(),
             TensorErrors::ReslicingNegativePosition("end", vec![-1, 4])
         );
@@ -604,15 +604,15 @@ mod tensor_slice_mut_utility_tests {
     fn reslice_indices_invalid_for_rank() {
         let mut t1 = Tensor::<i32>::new(shape![2, 3], (0..6).collect()).unwrap();
         let err = t1
-            .slice_mut(&vec![0..1, 0..1])
+            .slice_mut(&[0..1, 0..1])
             .unwrap()
-            .reslice_mut(&vec![0, 0, 0], &vec![1, 1])
+            .reslice_mut(&[0, 0, 0], &[1, 1])
             .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
         let err = t1
-            .slice_mut(&vec![0..1, 0..1])
+            .slice_mut(&[0..1, 0..1])
             .unwrap()
-            .reslice_mut(&vec![0, 0], &vec![1, 1, 1])
+            .reslice_mut(&[0, 0], &[1, 1, 1])
             .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
     }

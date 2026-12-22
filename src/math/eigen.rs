@@ -314,9 +314,8 @@ mod eigen_tests {
             assert_eq!(vecs.rows(), ord);
             assert_eq!(vecs.cols(), ord);
 
-            for i in 0..ord {
+            for (i, &val) in vals.iter().enumerate() {
                 let vec = vecs.slice(0..ord, i..i + 1).unwrap();
-                let val = vals[i];
 
                 assert!((vec.clone_into_matrix() * val).approx_eq(
                     &m.mat_mul_mt(&vec.clone_into_matrix()).unwrap(),
@@ -339,9 +338,9 @@ mod eigen_tests {
             vals.clone(),
             &[Complex64::new(1.0, 0.0), Complex64::new(3.0, 0.0)],
         );
-        for i in 0..vals.len() {
+        for (i, &val) in vals.iter().enumerate() {
             let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
-            assert!((vec.clone() * vals[i])
+            assert!((vec.clone() * val)
                 .approx_eq(&complex_m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10)));
         }
     }
@@ -371,10 +370,11 @@ mod eigen_tests {
             vals.clone(),
             &[Complex64::new(1.0, 2.0), Complex64::new(3.0, -1.0)],
         );
-        for i in 0..vals.len() {
+        for (i, &val) in vals.iter().enumerate() {
             let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
-            assert!((vec.clone() * vals[i])
-                .approx_eq(&m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10)));
+            assert!(
+                (vec.clone() * val).approx_eq(&m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10))
+            );
         }
     }
 
@@ -404,10 +404,11 @@ mod eigen_tests {
         let second = vecs.slice(0..2, 1..2).unwrap().clone_into_matrix();
         assert!(first.clone().approx_eq(&second, Tol::absolute(1e-10)));
 
-        for i in 0..vals.len() {
+        for (i, &val) in vals.iter().enumerate() {
             let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
-            assert!((vec.clone() * vals[i])
-                .approx_eq(&m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10)));
+            assert!(
+                (vec.clone() * val).approx_eq(&m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10))
+            );
         }
     }
 

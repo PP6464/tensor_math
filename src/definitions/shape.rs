@@ -269,7 +269,7 @@ mod shape_definition_tests {
     #[should_panic]
     fn invalid_index_empty_shape() {
         let shape = shape![];
-        shape[0];
+        let _ = &shape[0];
     }
 
     #[test]

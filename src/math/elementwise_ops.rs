@@ -55,6 +55,9 @@ impl<T: Neg<Output = T> + Clone> Neg for Matrix<T> {
 }
 
 #[cfg(test)]
+// These tests call the operators with references on purpose (e.g. `tensor - &3`), to cover the
+// `impl Op<&T>` implementations, so clippy's suggestion to drop the `&` would lose coverage.
+#[allow(clippy::op_ref)]
 mod elementwise_ops_tests {
     use crate::test_helpers::assert_panics;
     use num::complex::Complex64;

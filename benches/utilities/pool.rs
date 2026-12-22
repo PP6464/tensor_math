@@ -2,6 +2,9 @@
 //! the [`pool_sum`], [`pool_max`], [`pool_min`], [`pool_avg`] (and
 //! `_mat` equivalents) free helper functions.
 
+// `&[0..n]` is a one-axis slice spec for a rank-1 tensor, not a mistaken range.
+#![allow(clippy::single_range_in_vec_init)]
+
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use std::hint::black_box;
 use tensor_math::definitions::matrix::Matrix;
@@ -66,7 +69,7 @@ fn bench_pool_indexed_tensor(c: &mut Criterion) {
             });
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
-            let pool_fn = |_: Vec<usize>, t: TensorSlice<'_, f64>| pool_sum::<f64>(t.into());
+            let pool_fn = |_: Vec<usize>, t: TensorSlice<'_, f64>| pool_sum::<f64>(t);
             bench.iter(|| {
                 let r = a
                     .pool_indexed_mt(&pool_fn, &kernel, &stride)
@@ -129,7 +132,7 @@ fn bench_pool_indexed_matrix(c: &mut Criterion) {
         });
         group.bench_with_input(BenchmarkId::new("mt", &label), &label, |bench, _| {
             let pool_fn = |(r, _c): (usize, usize), m: MatrixSlice<'_, f64>| {
-                pool_sum_mat::<f64>(m.into()).unwrap_or(0.0) + r as f64
+                pool_sum_mat::<f64>(m).unwrap_or(0.0) + r as f64
             };
             bench.iter(|| {
                 let r = a

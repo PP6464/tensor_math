@@ -796,7 +796,7 @@ mod tensor_slice_mut_tests {
         let mut tensor = Tensor::<i32>::from_shape(shape);
         let slice = tensor.slice_mut(&[0..1, 0..1, 0..1]).unwrap();
 
-        slice[&[1, 0, 0]];
+        let _ = &slice[&[1, 0, 0]];
     }
 
     #[test]
@@ -830,7 +830,9 @@ mod tensor_slice_mut_tests {
 
         assert_eq!(slice.get_mut(&[0, 0]), None);
         assert_eq!(slice.get_mut(&[0, 0, 0]).copied(), Some(0));
-        slice.get_mut(&[0, 0, 0]).map(|x| *x = 42);
+        if let Some(x) = slice.get_mut(&[0, 0, 0]) {
+            *x = 42;
+        }
 
         assert_eq!(
             tensor,
@@ -913,7 +915,7 @@ mod tensor_slice_mut_tests {
             for j in 0..3 {
                 for k in 0..4 {
                     let val = *tensor.get(&[i, j, k]).unwrap();
-                    if j >= 1 && j < 3 && k >= 1 && k < 4 {
+                    if (1..3).contains(&j) && (1..4).contains(&k) {
                         assert_eq!(val, 1, "Expected 1 at [{}, {}, {}]", i, j, k);
                     } else {
                         assert_eq!(val, 0, "Expected 0 at [{}, {}, {}]", i, j, k);
@@ -957,7 +959,7 @@ mod tensor_slice_mut_tests {
             for j in 0..3 {
                 for k in 0..4 {
                     let val = *tensor.get(&[i, j, k]).unwrap();
-                    if j >= 1 && j < 3 && k >= 1 && k < 4 {
+                    if (1..3).contains(&j) && (1..4).contains(&k) {
                         let expected = (i * 100 + (j - 1) * 10 + (k - 1) + 1) as i32;
                         assert_eq!(
                             val, expected,

@@ -33,7 +33,7 @@ fn bench_c64_gram_schmidt(c: &mut Criterion) {
             ord,
             ord,
             re.into_iter()
-                .zip(im.into_iter())
+                .zip(im)
                 .map(|(r, i)| Complex64::new(r, i))
                 .collect(),
         )

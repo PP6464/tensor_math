@@ -298,7 +298,7 @@ mod fft_plan_tests {
         use num::complex::Complex64;
 
         let twiddles = make_twiddles::<f64>(8);
-        let expected = vec![
+        let expected = [
             Complex64::new(1.0, 0.0),
             Complex64::new(FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
             Complex64::new(0.0, -1.0),
@@ -316,7 +316,7 @@ mod fft_plan_tests {
         use num::complex::Complex64;
 
         let chirp = make_chirp::<f64>(4);
-        let expected = vec![
+        let expected = [
             Complex64::new(1.0, 0.0),
             Complex64::new(FRAC_1_SQRT_2, -FRAC_1_SQRT_2),
             Complex64::new(-1.0, 0.0),
@@ -341,7 +341,7 @@ mod fft_plan_tests {
         ];
         let twiddles = make_twiddles(4);
         dit_fft::<f64, DIT_FFT_FORWARD>(&mut x, &twiddles);
-        let expected = vec![
+        let expected = [
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, 2.0),
             Complex64::new(-2.0, 0.0),
@@ -366,7 +366,7 @@ mod fft_plan_tests {
         ];
         let twiddles = make_twiddles(4);
         dif_fft(&mut x, &twiddles);
-        let expected = vec![
+        let expected = [
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, 0.0),
             Complex64::new(-2.0, 2.0),
@@ -391,7 +391,7 @@ mod fft_plan_tests {
         ];
         let twiddles = make_twiddles(4);
         dit_fft::<f64, DIT_FFT_INVERSE_UNSCALED>(&mut x, &twiddles);
-        let expected = vec![
+        let expected = [
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, -2.0),
             Complex64::new(-2.0, 0.0),
@@ -434,7 +434,7 @@ mod fft_plan_tests {
             .collect::<Vec<_>>();
         let mut scratch = vec![Complex64::default(); plan.scratch_len()];
         plan.forward(&mut x, &mut scratch);
-        let ans = vec![
+        let ans = [
             Complex64::new(28.0, 0.0),
             Complex64::new(-4.0, 9.65685424949238),
             Complex64::new(-4.0, 4.0),

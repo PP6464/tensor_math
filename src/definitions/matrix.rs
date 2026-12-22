@@ -667,7 +667,7 @@ mod matrix_definition_tests {
     #[should_panic]
     fn invalid_index() {
         let m1 = Matrix::<i32>::from_shape(2, 2);
-        m1[(2, 2)];
+        let _ = &m1[(2, 2)];
     }
 
     #[test]
@@ -1011,7 +1011,7 @@ mod matrix_definition_tests {
     #[should_panic]
     fn invalid_indexing_empty_matrix() {
         let m1 = Matrix::<i32>::new(0, 0, vec![]).unwrap();
-        m1[&[0, 0]];
+        let _ = &m1[&[0, 0]];
     }
 
     #[test]

@@ -350,7 +350,7 @@ mod tensor_slice_utility_tests {
     fn reslice_adjusts_bounds_in_both_directions() {
         let tensor = Tensor::new(shape![5, 6], (0..30).collect()).unwrap();
         let slice = tensor.slice(&[1..4, 1..5]).unwrap();
-        let resliced = slice.reslice(&vec![1, -1], &vec![-1, -1]).unwrap();
+        let resliced = slice.reslice(&[1, -1], &[-1, -1]).unwrap();
 
         assert_eq!(resliced.start(), &[2, 0]);
         assert_eq!(resliced.end(), &[3, 4]);
@@ -369,7 +369,7 @@ mod tensor_slice_utility_tests {
             tensor
                 .slice(&[1..3, 1..4])
                 .unwrap()
-                .reslice(&vec![-2, 0], &vec![0, 0])
+                .reslice(&[-2, 0], &[0, 0])
                 .unwrap_err(),
             TensorErrors::ReslicingNegativePosition("start", vec![-1, 1])
         );
@@ -377,7 +377,7 @@ mod tensor_slice_utility_tests {
             tensor
                 .slice(&[1..3, 1..4])
                 .unwrap()
-                .reslice(&vec![0, 0], &vec![-4, 0])
+                .reslice(&[0, 0], &[-4, 0])
                 .unwrap_err(),
             TensorErrors::ReslicingNegativePosition("end", vec![-1, 4])
         );
@@ -391,7 +391,7 @@ mod tensor_slice_utility_tests {
             tensor
                 .slice(&[1..3, 1..4])
                 .unwrap()
-                .reslice(&vec![0], &vec![0, 0])
+                .reslice(&[0], &[0, 0])
                 .unwrap_err(),
             TensorErrors::RanksDoNotMatch(1, 2)
         );
@@ -399,7 +399,7 @@ mod tensor_slice_utility_tests {
             tensor
                 .slice(&[1..3, 1..4])
                 .unwrap()
-                .reslice(&vec![0, 0], &vec![0, 2])
+                .reslice(&[0, 0], &[0, 2])
                 .unwrap_err(),
             TensorErrors::SliceIndicesOutOfBounds {
                 start: 1,
@@ -412,7 +412,7 @@ mod tensor_slice_utility_tests {
             tensor
                 .slice(&[1..3, 1..4])
                 .unwrap()
-                .reslice(&vec![3, 0], &vec![0, 0]),
+                .reslice(&[3, 0], &[0, 0]),
             Err(TensorErrors::InvalidInterval { .. })
         ));
     }
@@ -421,15 +421,15 @@ mod tensor_slice_utility_tests {
     fn reslice_indices_invalid_for_rank() {
         let t1 = Tensor::<i32>::new(shape![2, 3], (0..6).collect()).unwrap();
         let err = t1
-            .slice(&vec![0..1, 0..1])
+            .slice(&[0..1, 0..1])
             .unwrap()
-            .reslice(&vec![0, 0, 0], &vec![1, 1])
+            .reslice(&[0, 0, 0], &[1, 1])
             .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
         let err = t1
-            .slice(&vec![0..1, 0..1])
+            .slice(&[0..1, 0..1])
             .unwrap()
-            .reslice(&vec![0, 0], &vec![1, 1, 1])
+            .reslice(&[0, 0], &[1, 1, 1])
             .unwrap_err();
         assert!(matches!(err, TensorErrors::RanksDoNotMatch(..)));
     }

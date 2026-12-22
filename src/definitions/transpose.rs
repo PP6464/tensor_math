@@ -371,7 +371,7 @@ mod transpose_tests {
 
     #[test]
     fn invalid_perm() {
-        let err = Transpose::new(&vec![4, 1]).unwrap_err();
+        let err = Transpose::new(&[4, 1]).unwrap_err();
         assert!(matches!(err, TensorErrors::TransposePermutationInvalid));
     }
 

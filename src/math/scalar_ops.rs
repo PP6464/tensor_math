@@ -2882,7 +2882,6 @@ mod f64_c64_ops_tests {
                 .unwrap(),
             t2.iter()
                 .map(|&x| x / (276.0 * 2.0.sqrt()))
-                .map(Complex64::from)
                 .collect::<Tensor<_>>()
                 .reshape(t2.shape())
                 .unwrap(),
@@ -2893,7 +2892,6 @@ mod f64_c64_ops_tests {
                 .unwrap(),
             m2.iter()
                 .map(|&x| x / (276.0 * 2.0.sqrt()))
-                .map(Complex64::from)
                 .collect::<Matrix<_>>()
                 .reshape(m2.rows(), m2.cols())
                 .unwrap(),

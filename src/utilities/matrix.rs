@@ -1971,6 +1971,7 @@ mod matrix_utils_tests {
     }
 
     #[test]
+    #[allow(clippy::reversed_empty_ranges)] // reversed ranges are the invalid input under test
     fn invalid_slice_mut_index_ranges_invalid() {
         let mut m1 = Matrix::<i32>::new(3, 3, (0..9).collect()).unwrap();
 
@@ -2344,6 +2345,7 @@ mod matrix_utils_tests {
     }
 
     #[test]
+    #[allow(clippy::reversed_empty_ranges)] // reversed ranges are the invalid input under test
     fn slice_invalid_intervals() {
         let m1 = Matrix::<f64>::new(4, 4, (0..16).map(f64::from).collect()).unwrap();
         let err = m1.slice(3..2, 1..3).unwrap_err();

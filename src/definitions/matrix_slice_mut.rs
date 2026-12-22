@@ -996,14 +996,12 @@ mod matrix_slice_mut_tests {
         let slice = matrix.slice_mut(0..2, 1..3).unwrap();
         assert!(slice.is_square());
         assert_eq!(slice.shape(), shape![2, 2]);
-        drop(slice);
 
         let no_rows = matrix.slice_mut(1..1, 0..4).unwrap();
         assert_eq!(no_rows.start(), (1, 0));
         assert_eq!(no_rows.end(), (1, 4));
         assert_eq!(no_rows.shape(), shape![0, 4]);
         assert!(!no_rows.is_square());
-        drop(no_rows);
 
         let no_columns = matrix.slice_mut(0..3, 2..2).unwrap();
         assert_eq!(no_columns.shape(), shape![3, 0]);
@@ -1036,14 +1034,12 @@ mod matrix_slice_mut_tests {
         assert_eq!(slice.get((1, 1)), Some(&99));
         assert!(slice.get_mut((2, 0)).is_none());
         assert!(slice.get_mut((0, 2)).is_none());
-        drop(slice);
         assert_eq!(matrix[(2, 2)], 99);
 
         let mut no_rows_matrix = Matrix::<i32>::new(0, 3, vec![]).unwrap();
         let mut no_rows = no_rows_matrix.slice_mut(0..0, 0..3).unwrap();
         assert_eq!(no_rows.get((0, 0)), None);
         assert!(no_rows.get_mut((0, 0)).is_none());
-        drop(no_rows);
 
         let mut no_columns_matrix = Matrix::<i32>::new(3, 0, vec![]).unwrap();
         let mut no_columns = no_columns_matrix.slice_mut(0..3, 0..0).unwrap();
@@ -1062,12 +1058,10 @@ mod matrix_slice_mut_tests {
         );
         assert_eq!(slice.iter().next_back(), Some(&10));
         assert_eq!(slice.par_iter().len(), 4);
-        drop(slice);
 
         let mut matrix = Matrix::new(3, 4, (0..12).collect()).unwrap();
         let mut slice = matrix.slice_mut(1..3, 1..3).unwrap();
         slice.iter_mut().for_each(|element| *element += 10);
-        drop(slice);
         assert_eq!(
             matrix.elements(),
             &[0, 1, 2, 3, 4, 15, 16, 7, 8, 19, 20, 11]
@@ -1075,7 +1069,6 @@ mod matrix_slice_mut_tests {
 
         let mut slice = matrix.slice_mut(1..3, 1..3).unwrap();
         slice.par_iter_mut().for_each(|element| *element *= 2);
-        drop(slice);
         assert_eq!(
             matrix.elements(),
             &[0, 1, 2, 3, 4, 30, 32, 7, 8, 38, 40, 11]
@@ -1094,11 +1087,9 @@ mod matrix_slice_mut_tests {
             slice.par_iter().rev().copied().collect::<Vec<_>>(),
             vec![10, 9, 6, 5]
         );
-        drop(slice);
 
         let mut slice = matrix.slice_mut(1..3, 1..3).unwrap();
         slice.iter_mut().rev().for_each(|element| *element += 10);
-        drop(slice);
         assert_eq!(
             matrix.elements(),
             &[0, 1, 2, 3, 4, 15, 16, 7, 8, 19, 20, 11]
@@ -1106,7 +1097,6 @@ mod matrix_slice_mut_tests {
 
         let mut slice = matrix.slice_mut(1..3, 1..3).unwrap();
         slice.par_iter_mut().rev().for_each(|element| *element *= 2);
-        drop(slice);
         assert_eq!(
             matrix.elements(),
             &[0, 1, 2, 3, 4, 30, 32, 7, 8, 38, 40, 11]
@@ -1149,7 +1139,6 @@ mod matrix_slice_mut_tests {
             vec![vec![1, 2, 4], vec![5]]
         );
         assert_eq!(slice.chunks(0).count(), 0);
-        drop(slice);
 
         let mut slice = matrix.slice_mut(0..2, 1..3).unwrap();
         for chunk in slice.chunks_mut(2) {
@@ -1157,14 +1146,12 @@ mod matrix_slice_mut_tests {
                 *element += 10;
             }
         }
-        drop(slice);
         assert_eq!(matrix.elements(), &[0, 11, 12, 3, 14, 15]);
 
         let mut slice = matrix.slice_mut(0..2, 1..3).unwrap();
         slice
             .par_chunks_mut(2)
             .for_each(|chunk| chunk.into_iter().for_each(|element| *element *= 2));
-        drop(slice);
         assert_eq!(matrix.elements(), &[0, 22, 24, 3, 28, 30]);
     }
 
@@ -1174,18 +1161,15 @@ mod matrix_slice_mut_tests {
         let no_rows = no_rows_matrix.slice_mut(0..0, 0..3).unwrap();
         assert_eq!(no_rows.chunks(2).count(), 0);
         assert_eq!(no_rows.par_chunks(2).count(), 0);
-        drop(no_rows);
 
         let mut no_columns_matrix = Matrix::<i32>::new(3, 0, vec![]).unwrap();
         let no_columns = no_columns_matrix.slice_mut(0..3, 0..0).unwrap();
         assert_eq!(no_columns.chunks(2).count(), 0);
         assert_eq!(no_columns.par_chunks(2).count(), 0);
-        drop(no_columns);
 
         let mut no_rows = no_rows_matrix.slice_mut(0..0, 0..3).unwrap();
         assert_eq!(no_rows.chunks_mut(2).count(), 0);
         assert_eq!(no_rows.par_chunks_mut(2).count(), 0);
-        drop(no_rows);
         let mut no_columns = no_columns_matrix.slice_mut(0..3, 0..0).unwrap();
         assert_eq!(no_columns.chunks_mut(2).count(), 0);
         assert_eq!(no_columns.par_chunks_mut(2).count(), 0);
@@ -1218,18 +1202,15 @@ mod matrix_slice_mut_tests {
         assert_eq!(slice.iter_rows().collect::<Vec<_>>(), expected);
         assert_eq!(slice.par_iter_rows().collect::<Vec<_>>(), expected);
         assert_eq!(slice.iter_rows().next_back(), Some(&[9, 10][..]));
-        drop(slice);
 
         let mut slice = matrix.slice_mut(1..3, 1..3).unwrap();
         for row in slice.iter_rows_mut() {
             row[0] = -row[0];
         }
-        drop(slice);
         assert_eq!(matrix.elements(), &[0, 1, 2, 3, 4, -5, 6, 7, 8, -9, 10, 11]);
 
         let mut slice = matrix.slice_mut(1..3, 1..3).unwrap();
         slice.par_iter_rows_mut().for_each(|row| row[1] = -row[1]);
-        drop(slice);
         assert_eq!(
             matrix.elements(),
             &[0, 1, 2, 3, 4, -5, -6, 7, 8, -9, -10, 11]
