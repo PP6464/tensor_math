@@ -12,6 +12,13 @@ use crate::{
 
 const MAX_EIGENVALUE_QR_ITERATIONS_WITHOUT_DEFLATION: usize = 30;
 
+/// `FULL_SCHUR` value for `Matrix::schur_iteration`: compute the whole Schur decomposition,
+/// with `Z` and a finished upper triangular `T`.
+pub(crate) const SCHUR_FULL: bool = true;
+/// `FULL_SCHUR` value for `Matrix::schur_iteration`: compute only what the eigenvalues need,
+/// leaving `Z` out and `T` unfinished above the diagonal outside the active block.
+pub(crate) const SCHUR_EIGENVALUES_ONLY: bool = false;
+
 /// Whether the subdiagonal entry `h[(k, k - 1)]` of the upper Hessenberg matrix `h` is small
 /// enough to be set to zero, splitting the active block `h[0..end, 0..end]` in two.
 ///
@@ -103,7 +110,7 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// assert_eq!((triangular.rows(), triangular.cols()), (2, 2));
     /// ```
     pub fn schur_decompose(self) -> Result<Schur<Complex<R>>, TensorErrors> {
-        let SchurIteration { t, z } = self.schur_iteration::<true>()?;
+        let SchurIteration { t, z } = self.schur_iteration::<SCHUR_FULL>()?;
         Ok(Schur {
             z: z.expect("the full Schur iteration always computes Z"),
             t,

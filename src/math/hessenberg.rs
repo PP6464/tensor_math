@@ -5,6 +5,11 @@ use crate::math::reflectors::{
     conj_scratch_capacity, householder_vector, reflect_left, reflect_right, HouseholderReflectors,
 };
 
+/// `LOWER` value for `Matrix::hessenberg_reduce`: reduce to upper Hessenberg form.
+const HESSENBERG_UPPER: bool = false;
+/// `LOWER` value for `Matrix::hessenberg_reduce`: reduce to lower Hessenberg form.
+const HESSENBERG_LOWER: bool = true;
+
 /*
 --------------------------------------------
 * Hessenberg results
@@ -126,7 +131,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     pub fn upper_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
-        self.hessenberg_reduce::<false>()
+        self.hessenberg_reduce::<HESSENBERG_UPPER>()
     }
 
     /// Computes the lower Hessenberg form for square matrices.
@@ -192,7 +197,7 @@ impl<T: Scalar> Matrix<T> {
     /// assert_eq!((reflectors.accumulate().rows(), reflectors.accumulate().cols()), (2, 2));
     /// ```
     pub fn lower_hessenberg_h(self) -> Result<HessenbergRaw<T>, TensorErrors> {
-        self.hessenberg_reduce::<true>()
+        self.hessenberg_reduce::<HESSENBERG_LOWER>()
     }
 
     /// Reduces this matrix to upper Hessenberg form, or to lower Hessenberg form with `LOWER`, by

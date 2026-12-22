@@ -4,6 +4,12 @@ use num::{Complex, Zero};
 
 const FFT_CHUNK_SIZE: usize = 4096;
 
+/// `CONJ` value for `dit_fft`: use the twiddle factors as they are, computing the forward FFT.
+const DIT_FFT_FORWARD: bool = false;
+/// `CONJ` value for `dit_fft`: use conjugate twiddle factors, computing the inverse FFT without
+/// its 1/n scaling.
+const DIT_FFT_INVERSE_UNSCALED: bool = true;
+
 /// Used to represent a plan for computing the FFT of a given length.
 /// The plan contains precomputed twiddle factors and,
 /// in the case of Bluestein's algorithm, the chirp filter and its FFT.
@@ -201,7 +207,7 @@ impl<R: RealField> FFTPlan<R> {
         }
         if self.chirp.is_empty() {
             bit_reverse_permute(lane);
-            dit_fft::<R, false>(lane, &self.twiddles);
+            dit_fft::<R, DIT_FFT_FORWARD>(lane, &self.twiddles);
         } else {
             self.bluestein(lane, scratch);
         }
@@ -233,7 +239,7 @@ impl<R: RealField> FFTPlan<R> {
             *a *= f;
         }
         // The filter includes 1/l, canceling the unnormalized inverse FFT's scale.
-        dit_fft::<R, true>(s, &self.twiddles); // bit-reversed -> natural, conj twiddles
+        dit_fft::<R, DIT_FFT_INVERSE_UNSCALED>(s, &self.twiddles); // bit-reversed -> natural, conj twiddles
 
         // The first n convolution values are the requested DFT bins; the final chirp
         // multiplication completes the chirp identity.
@@ -323,7 +329,7 @@ mod fft_plan_tests {
 
     #[test]
     fn dit_fft_test() {
-        use super::{dit_fft, make_twiddles};
+        use super::{dit_fft, make_twiddles, DIT_FFT_FORWARD};
         use num::complex::Complex64;
 
         let mut x = vec![
@@ -333,7 +339,7 @@ mod fft_plan_tests {
             Complex64::new(4.0, 0.0),
         ];
         let twiddles = make_twiddles(4);
-        dit_fft::<f64, false>(&mut x, &twiddles);
+        dit_fft::<f64, DIT_FFT_FORWARD>(&mut x, &twiddles);
         let expected = vec![
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, 2.0),
@@ -373,7 +379,7 @@ mod fft_plan_tests {
 
     #[test]
     fn dit_conj_fft_test() {
-        use super::{dit_fft, make_twiddles};
+        use super::{dit_fft, make_twiddles, DIT_FFT_INVERSE_UNSCALED};
         use num::complex::Complex64;
 
         let mut x = vec![
@@ -383,7 +389,7 @@ mod fft_plan_tests {
             Complex64::new(4.0, 0.0),
         ];
         let twiddles = make_twiddles(4);
-        dit_fft::<f64, true>(&mut x, &twiddles);
+        dit_fft::<f64, DIT_FFT_INVERSE_UNSCALED>(&mut x, &twiddles);
         let expected = vec![
             Complex64::new(10.0, 0.0),
             Complex64::new(-2.0, -2.0),

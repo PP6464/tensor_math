@@ -2,7 +2,7 @@ use crate::definitions::approx_eq::Tol;
 use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::RealField;
-use crate::math::schur::Schur;
+use crate::math::schur::{Schur, SCHUR_EIGENVALUES_ONLY};
 use crate::utilities::internal_functions::norm2;
 use num::complex::ComplexFloat;
 use num::{Complex, One, Zero};
@@ -108,7 +108,7 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// ```
     pub fn eigenvalues(self) -> Result<Vec<Complex<R>>, TensorErrors> {
         // Only the diagonal of the triangular form is needed, so the Schur vectors are skipped.
-        let t = self.schur_iteration::<false>()?.t;
+        let t = self.schur_iteration::<SCHUR_EIGENVALUES_ONLY>()?.t;
         Ok((0..t.rows)
             .map(|i|
                 // SAFETY: `i < t.rows` and `t` is square.

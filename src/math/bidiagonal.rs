@@ -5,6 +5,13 @@ use crate::math::reflectors::{
 };
 use std::cmp::{max, min};
 
+// These are `bool`s rather than `BidiagonalForm` because stable Rust
+// only allows integers, `bool` and `char` as const generic parameters.
+/// `LOWER` value for `Matrix::bidiagonal_reduce`: reduce to upper bidiagonal form.
+const BIDIAGONAL_UPPER: bool = false;
+/// `LOWER` value for `Matrix::bidiagonal_reduce`: reduce to lower bidiagonal form.
+const BIDIAGONAL_LOWER: bool = true;
+
 /*
 --------------------------------------------
 * Bidiagonal form
@@ -154,7 +161,7 @@ impl<T: Scalar> Matrix<T> {
     /// the two bands of `B`, the off-diagonal on the superdiagonal, and the reflectors and phases
     /// that `U` and `V` are formed from.
     pub fn upper_bidiagonal_raw(self) -> BiDiagonalRaw<T> {
-        self.bidiagonal_reduce::<false>()
+        self.bidiagonal_reduce::<BIDIAGONAL_UPPER>()
     }
 
     /// Computes the lower bidiagonal decomposition of this matrix `A` (of shape (m, n)) with
@@ -170,7 +177,7 @@ impl<T: Scalar> Matrix<T> {
     /// the two bands of `B`, the off-diagonal on the subdiagonal, and the reflectors and phases
     /// that `U` and `V` are formed from.
     pub fn lower_bidiagonal_raw(self) -> BiDiagonalRaw<T> {
-        self.bidiagonal_reduce::<true>()
+        self.bidiagonal_reduce::<BIDIAGONAL_LOWER>()
     }
 
     /// Reduces this matrix to upper bidiagonal form, or to lower bidiagonal form with `LOWER`, by

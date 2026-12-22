@@ -25,6 +25,11 @@ use rayon::iter::ParallelIterator;
 use rayon::prelude::ParallelSliceMut;
 use std::collections::HashSet;
 
+/// `INVERSE` value for `transform_lanes` and `transform_tensor_axis`: the forward FFT.
+const FFT_FORWARD: bool = false;
+/// `INVERSE` value for `transform_lanes` and `transform_tensor_axis`: the inverse FFT.
+const FFT_INVERSE: bool = true;
+
 fn transform_lanes<R: RealField, const INVERSE: bool>(data: &mut [Complex<R>], lane_len: usize) {
     if lane_len == 0 || data.is_empty() {
         return;
@@ -117,7 +122,7 @@ impl<R: RealField> Tensor<Complex<R>> {
     /// assert_eq!(result.len(), 2);
     /// ```
     pub fn fft_single_axis(self, axis: usize) -> Result<Tensor<Complex<R>>, TensorErrors> {
-        transform_tensor_axis::<R, false>(self, axis, "fft_single_axis")
+        transform_tensor_axis::<R, FFT_FORWARD>(self, axis, "fft_single_axis")
     }
 
     /// Computes an FFT along a list of axes
@@ -221,7 +226,7 @@ impl<R: RealField> Tensor<Complex<R>> {
     /// assert_eq!(result.len(), 2);
     /// ```
     pub fn ifft_single_axis(self, axis: usize) -> Result<Tensor<Complex<R>>, TensorErrors> {
-        transform_tensor_axis::<R, true>(self, axis, "fft_single_axis")
+        transform_tensor_axis::<R, FFT_INVERSE>(self, axis, "fft_single_axis")
     }
 
     /// Computes an inverse FFT along a list of axes
@@ -589,7 +594,7 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// ```
     pub fn fft_rows(mut self) -> Matrix<Complex<R>> {
         let cols = self.cols;
-        transform_lanes::<R, false>(self.elements_mut(), cols);
+        transform_lanes::<R, FFT_FORWARD>(self.elements_mut(), cols);
         self
     }
 
@@ -618,7 +623,7 @@ impl<R: RealField> Matrix<Complex<R>> {
     pub fn fft_cols(self) -> Matrix<Complex<R>> {
         let (rows, cols) = (self.rows, self.cols);
         let mut transposed = self.transpose_mt();
-        transform_lanes::<R, false>(transposed.elements_mut(), rows);
+        transform_lanes::<R, FFT_FORWARD>(transposed.elements_mut(), rows);
         debug_assert_eq!((transposed.rows, transposed.cols), (cols, rows));
         transposed.transpose_mt()
     }
@@ -673,7 +678,7 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// ```
     pub fn ifft_rows(mut self) -> Matrix<Complex<R>> {
         let cols = self.cols;
-        transform_lanes::<R, true>(self.elements_mut(), cols);
+        transform_lanes::<R, FFT_INVERSE>(self.elements_mut(), cols);
         self
     }
 
@@ -703,7 +708,7 @@ impl<R: RealField> Matrix<Complex<R>> {
         let (rows, cols) = (self.rows, self.cols);
 
         let mut transposed = self.transpose_mt();
-        transform_lanes::<R, true>(transposed.elements_mut(), rows);
+        transform_lanes::<R, FFT_INVERSE>(transposed.elements_mut(), rows);
         debug_assert_eq!((transposed.rows, transposed.cols), (cols, rows));
         transposed.transpose_mt()
     }
