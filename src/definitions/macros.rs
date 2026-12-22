@@ -26,11 +26,11 @@ macro_rules! shape {
 /// use tensor_math::transpose;
 ///
 /// let swap_rows_and_columns = transpose![1, 0];
-/// assert_eq!(swap_rows_and_columns.permutation(), &vec![1, 0]);
+/// assert_eq!(swap_rows_and_columns.permutation(), &[1, 0]);
 /// ```
 macro_rules! transpose {
     ($($x:expr),*$(,)?) => {
-        tensor_math::definitions::transpose::Transpose::new(&vec![$($x),*]).unwrap()
+        tensor_math::definitions::transpose::Transpose::new(&[$($x),*]).unwrap()
     };
 }
 
