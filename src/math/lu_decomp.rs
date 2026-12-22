@@ -21,7 +21,7 @@ use crate::definitions::{errors::TensorErrors, matrix::Matrix};
 ///
 /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
 /// let Lu { p, l, u } = matrix.clone().lu_decomp().unwrap();
-/// assert_eq!(p.mat_mul(matrix).unwrap(), l.mat_mul(u).unwrap());
+/// assert_eq!(p.mat_mul(&matrix).unwrap(), l.mat_mul(&u).unwrap());
 /// ```
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct Lu<T> {
@@ -169,8 +169,8 @@ mod lu_decomp_tests {
 
     fn assert_f64_decomposition(matrix: Matrix<f64>) {
         let Lu { p, l, u } = matrix.clone().lu_decomp().unwrap();
-        let pa = p.mat_mul(matrix.clone()).unwrap();
-        let lu = l.clone().mat_mul(u.clone()).unwrap();
+        let pa = p.mat_mul(&matrix).unwrap();
+        let lu = l.mat_mul(&u).unwrap();
         assert!(
             pa.clone().approx_eq(&lu.clone(), Tol::absolute(1e-10)),
             "A = {matrix:?}; P*A = {pa:?}, L*U = {lu:?}"
@@ -189,8 +189,8 @@ mod lu_decomp_tests {
 
     fn assert_complex_decomposition(matrix: Matrix<Complex64>) {
         let Lu { p, l, u } = matrix.clone().lu_decomp().unwrap();
-        let pa = p.mat_mul(matrix.clone()).unwrap();
-        let lu = l.clone().mat_mul(u.clone()).unwrap();
+        let pa = p.mat_mul(&matrix).unwrap();
+        let lu = l.mat_mul(&u).unwrap();
         assert!(
             pa.clone().approx_eq(&lu.clone(), Tol::absolute(1e-10)),
             "A = {matrix:?}; P*A = {pa:?}, L*U = {lu:?}"
@@ -333,7 +333,10 @@ mod lu_decomp_tests {
         let m =
             Matrix::<f32>::new(3, 3, vec![0.0, 2.0, 1.0, 1.0, 1.0, 0.0, 3.0, 0.0, 1.0]).unwrap();
         let Lu { p, l, u } = m.clone().lu_decomp().unwrap();
-        assert!(p.mat_mul(m).unwrap().approx_eq(&l.mat_mul(u).unwrap(), tol));
+        assert!(p
+            .mat_mul(&m)
+            .unwrap()
+            .approx_eq(&l.mat_mul(&u).unwrap(), tol));
 
         let c = Complex32::new;
         let mc = Matrix::new(
@@ -344,9 +347,9 @@ mod lu_decomp_tests {
         .unwrap();
         let Lu { p, l, u } = mc.clone().lu_decomp().unwrap();
         assert!(p
-            .mat_mul(mc)
+            .mat_mul(&mc)
             .unwrap()
-            .approx_eq(&l.mat_mul(u).unwrap(), tol));
+            .approx_eq(&l.mat_mul(&u).unwrap(), tol));
     }
 
     #[test]
@@ -357,9 +360,9 @@ mod lu_decomp_tests {
             let scaled = m.clone() * scale;
             let Lu { p, l, u } = scaled.clone().lu_decomp().unwrap();
             assert!(p
-                .mat_mul(scaled)
+                .mat_mul(&scaled)
                 .unwrap()
-                .approx_eq(&l.mat_mul(u.clone()).unwrap(), Tol::absolute(1e-12 * scale)));
+                .approx_eq(&l.mat_mul(&u).unwrap(), Tol::absolute(1e-12 * scale)));
             for r in 1..3 {
                 for c in 0..r {
                     assert_eq!(u[(r, c)], 0.0);

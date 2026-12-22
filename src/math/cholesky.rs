@@ -356,7 +356,7 @@ mod cholesky_tests {
         let a =
             Matrix::<f32>::new(3, 3, vec![4.0, 1.0, 2.0, 1.0, 5.0, 3.0, 2.0, 3.0, 6.0]).unwrap();
         let l = a.clone().cholesky().unwrap();
-        assert!(l.clone().mat_mul(l.transpose()).unwrap().approx_eq(&a, tol));
+        assert!(l.mat_mul(&l.transpose()).unwrap().approx_eq(&a, tol));
 
         let c = Complex32::new;
         let ac = Matrix::new(
@@ -367,8 +367,7 @@ mod cholesky_tests {
         .unwrap();
         let l = ac.clone().cholesky().unwrap();
         assert!(l
-            .clone()
-            .mat_mul(l.conj_transpose())
+            .mat_mul(&l.clone().conj_transpose())
             .unwrap()
             .approx_eq(&ac, tol));
 

@@ -622,10 +622,10 @@ impl<R: RealField> Matrix<Complex<R>> {
     /// ```
     pub fn fft_cols(self) -> Matrix<Complex<R>> {
         let (rows, cols) = (self.rows, self.cols);
-        let mut transposed = self.transpose_mt();
+        let mut transposed = self.into_transpose_mt();
         transform_lanes::<R, FFT_FORWARD>(transposed.elements_mut(), rows);
         debug_assert_eq!((transposed.rows, transposed.cols), (cols, rows));
-        transposed.transpose_mt()
+        transposed.into_transpose_mt()
     }
 
     /// Computes an FFT along the rows and the columns
@@ -707,10 +707,10 @@ impl<R: RealField> Matrix<Complex<R>> {
     pub fn ifft_cols(self) -> Matrix<Complex<R>> {
         let (rows, cols) = (self.rows, self.cols);
 
-        let mut transposed = self.transpose_mt();
+        let mut transposed = self.into_transpose_mt();
         transform_lanes::<R, FFT_INVERSE>(transposed.elements_mut(), rows);
         debug_assert_eq!((transposed.rows, transposed.cols), (cols, rows));
-        transposed.transpose_mt()
+        transposed.into_transpose_mt()
     }
 
     /// Computes an IFFT along the rows and the columns

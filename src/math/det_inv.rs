@@ -408,7 +408,7 @@ mod det_inv_tests {
             .approx_eq(&ans.clone(), Tol::absolute(1e-15)));
         assert!(fast_inverse.approx_eq(&ans, Tol::absolute(1e-15)));
         assert!(m1
-            .mat_mul(inverse.clone())
+            .mat_mul(&inverse)
             .unwrap()
             .enumerated_iter()
             .all(|(i, x)| { (*x).approx_eq(&Matrix::eye(3)[i], Tol::absolute(1e-15)) }));
@@ -450,7 +450,7 @@ mod det_inv_tests {
             .approx_eq(&ans.clone(), Tol::absolute(1e-15)));
         assert!(fast_res.approx_eq(&ans, Tol::absolute(1e-15)));
         assert!(m2
-            .mat_mul(slow_res.clone())
+            .mat_mul(&slow_res)
             .unwrap()
             .enumerated_iter()
             .all(|(i, x)| {
@@ -517,7 +517,7 @@ mod det_inv_tests {
             .clone()
             .inv()
             .unwrap()
-            .mat_mul(m)
+            .mat_mul(&m)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
 
@@ -534,7 +534,7 @@ mod det_inv_tests {
             .clone()
             .inv()
             .unwrap()
-            .mat_mul(mc)
+            .mat_mul(&mc)
             .unwrap()
             .approx_eq(&Matrix::identity(2), tol));
     }
@@ -549,7 +549,7 @@ mod det_inv_tests {
                 .clone()
                 .inv()
                 .unwrap()
-                .mat_mul(scaled.clone())
+                .mat_mul(&scaled)
                 .unwrap()
                 .approx_eq(&Matrix::identity(3), Tol::absolute(1e-12)));
             assert!(scaled

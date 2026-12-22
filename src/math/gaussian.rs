@@ -263,9 +263,9 @@ pub fn gaussian_pdf_cov_mat<R: RealField + Scalar>(
             .map(|(i, j)| real::<R>(*i) - *j)
             .collect::<Matrix<R>>();
 
-        let offset_t = offset.clone().transpose_mt();
+        let offset_t = offset.transpose_mt();
 
-        let exponent = -half * offset.mat_mul_mt(sigma_inv.clone().mat_mul_mt(offset_t)?)?[(0, 0)];
+        let exponent = -half * offset.mat_mul_mt(&sigma_inv.mat_mul_mt(&offset_t)?)?[(0, 0)];
 
         *val = Float::exp(exponent) / denom;
     }

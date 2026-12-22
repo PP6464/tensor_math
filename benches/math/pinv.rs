@@ -62,7 +62,7 @@ fn bench_pinv_low_rank(c: &mut Criterion) {
     let mut group = c.benchmark_group("pinv/low_rank");
     for (ord, rank) in LOW_RANK {
         let a = Matrix::<f64>::rand(ord, rank)
-            .mat_mul(Matrix::<f64>::rand(rank, ord))
+            .mat_mul(&Matrix::<f64>::rand(rank, ord))
             .expect("shapes are compatible");
         group.throughput(Throughput::Elements((ord * ord) as u64));
         let label = format!("{ord}x{ord}_rank{rank}");

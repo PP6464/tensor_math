@@ -50,10 +50,7 @@ fn bench_f64_matrix_contract_mul(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a
-                        .clone()
-                        .mat_mul_mt(b.clone())
-                        .expect("contract_mul must succeed");
+                    let r = a.mat_mul_mt(&b).expect("contract_mul must succeed");
                     black_box(r);
                 });
             },
@@ -78,10 +75,7 @@ fn bench_f64_matrix_contract_mul_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a
-                        .clone()
-                        .mat_mul_mt(b.clone())
-                        .expect("contract_mul_mt must succeed");
+                    let r = a.mat_mul_mt(&b).expect("contract_mul_mt must succeed");
                     black_box(r);
                 });
             },
@@ -106,7 +100,7 @@ fn bench_f64_matrix_mat_mul(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().mat_mul(b.clone()).expect("mat_mul must succeed");
+                    let r = a.mat_mul(&b).expect("mat_mul must succeed");
                     black_box(r);
                 });
             },
@@ -131,10 +125,7 @@ fn bench_f64_matrix_mat_mul_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a
-                        .clone()
-                        .mat_mul_mt(b.clone())
-                        .expect("mat_mul_mt must succeed");
+                    let r = a.mat_mul_mt(&b).expect("mat_mul_mt must succeed");
                     black_box(r);
                 });
             },
@@ -161,10 +152,7 @@ fn bench_c64_matrix_contract_mul(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a
-                        .clone()
-                        .mat_mul(b.clone())
-                        .expect("contract_mul must succeed");
+                    let r = a.mat_mul(&b).expect("contract_mul must succeed");
                     black_box(r);
                 });
             },
@@ -189,10 +177,7 @@ fn bench_c64_matrix_contract_mul_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a
-                        .clone()
-                        .mat_mul_mt(b.clone())
-                        .expect("contract_mul_mt must succeed");
+                    let r = a.mat_mul_mt(&b).expect("contract_mul_mt must succeed");
                     black_box(r);
                 });
             },
@@ -217,7 +202,7 @@ fn bench_c64_matrix_mat_mul(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a.clone().mat_mul(b.clone()).expect("mat_mul must succeed");
+                    let r = a.mat_mul(&b).expect("mat_mul must succeed");
                     black_box(r);
                 });
             },
@@ -242,10 +227,7 @@ fn bench_c64_matrix_mat_mul_mt(c: &mut Criterion) {
             &label,
             |bench, _| {
                 bench.iter(|| {
-                    let r = a
-                        .clone()
-                        .mat_mul_mt(b.clone())
-                        .expect("mat_mul_mt must succeed");
+                    let r = a.mat_mul_mt(&b).expect("mat_mul_mt must succeed");
                     black_box(r);
                 });
             },

@@ -151,7 +151,7 @@ impl<T: Scalar> Matrix<T> {
     /// Computes the upper bidiagonal decomposition of this matrix `A` (of shape (m, n)) with
     /// Householder reflections. Returns a [`BiDiagonal`] with unitary matrices `u` (m x m) and
     /// `v` (n x n) and a real upper bidiagonal matrix `b` (m x n) such that
-    /// `u.mat_mul(b).mat_mul(v.conj_transpose()) == A`.
+    /// `u.mat_mul(&b).mat_mul(&v.conj_transpose()) == A`.
     pub fn upper_bidiagonal(self) -> BiDiagonal<T> {
         self.upper_bidiagonal_raw().into()
     }
@@ -167,7 +167,7 @@ impl<T: Scalar> Matrix<T> {
     /// Computes the lower bidiagonal decomposition of this matrix `A` (of shape (m, n)) with
     /// Householder reflections. Returns a [`BiDiagonal`] with unitary matrices `u` (m x m) and
     /// `v` (n x n) and a real lower bidiagonal matrix `b` (m x n) such that
-    /// `u.mat_mul(b).mat_mul(v.conj_transpose()) == A`.
+    /// `u.mat_mul(&b).mat_mul(&v.conj_transpose()) == A`.
     pub fn lower_bidiagonal(self) -> BiDiagonal<T> {
         self.lower_bidiagonal_raw().into()
     }
@@ -603,10 +603,9 @@ mod bidiagonal_tests {
         let margin = Tol::absolute(tol);
         if m > 0 && n > 0 {
             let reconstructed = u
-                .clone()
-                .mat_mul(b.clone())
+                .mat_mul(&b)
                 .unwrap()
-                .mat_mul(v.clone().conj_transpose())
+                .mat_mul(&v.clone().conj_transpose())
                 .unwrap();
             assert!(
                 reconstructed.approx_eq(&a, margin),
@@ -614,11 +613,11 @@ mod bidiagonal_tests {
             );
         }
         if m > 0 {
-            let uhu = u.clone().conj_transpose().mat_mul(u).unwrap();
+            let uhu = u.clone().conj_transpose().mat_mul(&u).unwrap();
             assert!(uhu.approx_eq(&Matrix::identity(m), margin));
         }
         if n > 0 {
-            let vhv = v.clone().conj_transpose().mat_mul(v).unwrap();
+            let vhv = v.clone().conj_transpose().mat_mul(&v).unwrap();
             assert!(vhv.approx_eq(&Matrix::identity(n), margin));
         }
         for r in 0..m {

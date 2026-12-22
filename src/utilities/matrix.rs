@@ -15,6 +15,94 @@ use std::cmp::min;
 use std::mem::MaybeUninit;
 use std::ops::{Add, Range};
 
+/// Collects the elements of a `rows` x `cols` matrix, given in row-major order, into a new
+/// buffer holding them in the row-major order of the transpose.
+///
+/// # Panics
+/// Panics if `elements` does not yield exactly `rows * cols` elements.
+fn scatter_transpose<T>(
+    rows: usize,
+    cols: usize,
+    elements: impl ExactSizeIterator<Item = T>,
+) -> Vec<T> {
+    let len = rows * cols;
+    assert_eq!(
+        elements.len(),
+        len,
+        "scatter_transpose: wrong element count"
+    );
+
+    let mut new_elements = Vec::<T>::with_capacity(len);
+    let buf = new_elements.spare_capacity_mut();
+
+    elements.enumerate().for_each(|(index, e)| {
+        let i = index / cols;
+        let j = index % cols;
+        let new_index = j * rows + i;
+        buf[new_index].write(e);
+    });
+
+    // SAFETY: There are exactly `len` elements, and transposition assigns each a unique slot
+    // below `len`.
+    unsafe { new_elements.set_len(len) };
+    new_elements
+}
+
+/// Collects the elements of a `rows` x `cols` matrix, given in row-major order, into a new
+/// buffer holding them in the row-major order of the transpose, using many threads.
+///
+/// # Panics
+/// Panics if `elements` does not yield exactly `rows * cols` elements.
+fn scatter_transpose_mt<T: Send>(
+    rows: usize,
+    cols: usize,
+    elements: impl IndexedParallelIterator<Item = T>,
+) -> Vec<T> {
+    struct ThreadSafePtr<O>(*mut O);
+
+    impl<O> ThreadSafePtr<O> {
+        fn add(&self, offset: usize) -> ThreadSafePtr<O> {
+            // SAFETY: Callers pass only output offsets proven to be within the allocated buffer.
+            unsafe { ThreadSafePtr(self.0.add(offset)) }
+        }
+
+        fn write(&self, value: O) {
+            // SAFETY: Callers write only to their uniquely assigned, uninitialized output slot.
+            unsafe { self.0.write(value) }
+        }
+    }
+
+    // SAFETY: Each thread only moves its own `O` values into distinct, in-bounds slots, so sharing
+    // the pointer is sound whenever the values themselves may be sent between threads.
+    unsafe impl<O: Send> Sync for ThreadSafePtr<O> {}
+    // SAFETY: As above.
+    unsafe impl<O: Send> Send for ThreadSafePtr<O> {}
+
+    let len = rows * cols;
+    assert_eq!(
+        elements.len(),
+        len,
+        "scatter_transpose_mt: wrong element count"
+    );
+
+    let mut new_elements = Vec::<T>::with_capacity(len);
+    let buf = new_elements.spare_capacity_mut();
+    let buf_start = ThreadSafePtr(buf.as_mut_ptr());
+
+    elements.enumerate().for_each(|(index, e)| {
+        let i = index / cols;
+        let j = index % cols;
+        let new_index = j * rows + i;
+        let to_insert = MaybeUninit::new(e);
+        buf_start.add(new_index).write(to_insert);
+    });
+
+    // SAFETY: There are exactly `len` elements, and transposition assigns each a unique slot
+    // below `len`.
+    unsafe { new_elements.set_len(len) };
+    new_elements
+}
+
 fn validate_slice_ranges(
     rows: usize,
     cols: usize,
@@ -829,95 +917,144 @@ impl<T> Matrix<T> {
         self
     }
 
-    /// Transposes the matrix, exchanging rows and columns.
+    /// Returns the transpose of the matrix, exchanging rows and columns, and leaves the matrix
+    /// as it is.
+    ///
+    /// The elements are cloned into the new matrix. To move them instead, which also works when
+    /// `T` is not [`Clone`], use [`Matrix::into_transpose`].
     ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
-    /// let transposed = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap().transpose();
+    /// let m = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    /// let transposed = m.transpose();
     /// assert_eq!((transposed.rows(), transposed.cols()), (3, 2));
     /// assert_eq!(transposed.elements(), &[1, 4, 2, 5, 3, 6]);
+    ///
+    /// // The original matrix can still be used.
+    /// assert_eq!(m.elements(), &[1, 2, 3, 4, 5, 6]);
     /// ```
-    pub fn transpose(self) -> Matrix<T> {
-        let mut new_elements = Vec::<T>::with_capacity(self.elements.len());
-        let buf = new_elements.spare_capacity_mut();
-
-        self.elements
-            .into_iter()
-            .enumerate()
-            .for_each(|(index, e)| {
-                let i = index / self.cols;
-                let j = index % self.cols;
-                let new_index = j * self.rows + i;
-                buf[new_index].write(e);
-            });
-
-        // SAFETY: Transposition assigns each input element to a unique output slot.
-        unsafe { new_elements.set_len(self.rows * self.cols) };
+    pub fn transpose(&self) -> Matrix<T>
+    where
+        T: Clone,
+    {
+        let elements = if self.is_vector_shape() {
+            // A row or column vector keeps its elements in the same order when transposed.
+            self.elements.clone()
+        } else {
+            scatter_transpose(self.rows, self.cols, self.elements.iter().cloned())
+        };
 
         Matrix {
-            elements: new_elements,
+            elements,
             rows: self.cols,
             cols: self.rows,
         }
     }
 
-    /// Transposes a matrix.
-    /// # Examples
+    /// Transposes the matrix, exchanging rows and columns, by moving its elements into the new
+    /// matrix.
     ///
+    /// Unlike [`Matrix::transpose`], this consumes the matrix and never clones an element, so it
+    /// also works when `T` is not [`Clone`]. A row or column vector is transposed without moving
+    /// any element, since its elements stay in the same order.
+    ///
+    /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
-    /// use tensor_math::shape;
-    /// let mut m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
-    /// assert_eq!(m.transpose_mt().elements(), &[1, 3, 2, 4]);
+    ///
+    /// let transposed = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap().into_transpose();
+    /// assert_eq!((transposed.rows(), transposed.cols()), (3, 2));
+    /// assert_eq!(transposed.elements(), &[1, 4, 2, 5, 3, 6]);
+    ///
+    /// // A type that cannot be cloned can still be transposed.
+    /// struct Token(u8);
+    /// let tokens = Matrix::new(2, 2, (0..4).map(Token).collect()).unwrap();
+    /// let ids: Vec<u8> = tokens.into_transpose().elements().iter().map(|t| t.0).collect();
+    /// assert_eq!(ids, vec![0, 2, 1, 3]);
     /// ```
-    pub fn transpose_mt(self) -> Matrix<T>
-    where
-        T: Send + Sync,
-    {
-        struct ThreadSafePtr<O>(*mut O);
-
-        impl<O> ThreadSafePtr<O> {
-            fn add(&self, offset: usize) -> ThreadSafePtr<O> {
-                // SAFETY: Callers pass only output offsets proven to be within the allocated buffer.
-                unsafe { ThreadSafePtr(self.0.add(offset)) }
-            }
-
-            fn write(&self, value: O) {
-                // SAFETY: Callers write only to their uniquely assigned, uninitialized output slot.
-                unsafe { self.0.write(value) }
-            }
-        }
-
-        // SAFETY: Transpose output offsets are in-bounds and each is written exactly once.
-        unsafe impl<O: Send + Sync> Sync for ThreadSafePtr<O> {}
-        // SAFETY: Transpose output offsets are in-bounds and each is written exactly once.
-        unsafe impl<O: Send + Sync> Send for ThreadSafePtr<O> {}
-
-        let mut new_elements = Vec::<T>::with_capacity(self.elements.len());
-        let buf = new_elements.spare_capacity_mut();
-        let buf_start = ThreadSafePtr(buf.as_mut_ptr());
-
-        self.elements
-            .into_par_iter()
-            .enumerate()
-            .for_each(|(index, e)| {
-                let i = index / self.cols;
-                let j = index % self.cols;
-                let new_index = j * self.rows + i;
-                let to_insert = MaybeUninit::new(e);
-                buf_start.add(new_index).write(to_insert);
-            });
-
-        // SAFETY: Transposition assigns each input element to a unique output slot.
-        unsafe { new_elements.set_len(self.rows * self.cols) };
+    pub fn into_transpose(self) -> Matrix<T> {
+        let elements = if self.is_vector_shape() {
+            // A row or column vector keeps its elements in the same order when transposed.
+            self.elements
+        } else {
+            scatter_transpose(self.rows, self.cols, self.elements.into_iter())
+        };
 
         Matrix {
-            elements: new_elements,
+            elements,
             rows: self.cols,
             cols: self.rows,
         }
+    }
+
+    /// Returns the transpose of the matrix using many threads, and leaves the matrix as it is.
+    ///
+    /// The elements are cloned into the new matrix. To move them instead, which also works when
+    /// `T` is not [`Clone`], use [`Matrix::into_transpose_mt`].
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(m.transpose_mt().elements(), &[1, 3, 2, 4]);
+    /// assert_eq!(m.elements(), &[1, 2, 3, 4]);
+    /// ```
+    pub fn transpose_mt(&self) -> Matrix<T>
+    where
+        T: Clone + Send + Sync,
+    {
+        let elements = if self.is_vector_shape() {
+            // A row or column vector keeps its elements in the same order when transposed.
+            self.elements.clone()
+        } else {
+            scatter_transpose_mt(self.rows, self.cols, self.elements.par_iter().cloned())
+        };
+
+        Matrix {
+            elements,
+            rows: self.cols,
+            cols: self.rows,
+        }
+    }
+
+    /// Transposes the matrix using many threads, by moving its elements into the new matrix.
+    ///
+    /// Unlike [`Matrix::transpose_mt`], this consumes the matrix and never clones an element, so
+    /// it also works when `T` is not [`Clone`]. A row or column vector is transposed without
+    /// moving any element, since its elements stay in the same order.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let m = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
+    /// assert_eq!(m.into_transpose_mt().elements(), &[1, 3, 2, 4]);
+    /// ```
+    pub fn into_transpose_mt(self) -> Matrix<T>
+    where
+        T: Send,
+    {
+        let elements = if self.is_vector_shape() {
+            // A row or column vector keeps its elements in the same order when transposed.
+            self.elements
+        } else {
+            scatter_transpose_mt(self.rows, self.cols, self.elements.into_par_iter())
+        };
+
+        Matrix {
+            elements,
+            rows: self.cols,
+            cols: self.rows,
+        }
+    }
+
+    /// Whether the matrix has at most one row or at most one column, so that its row-major and
+    /// column-major element orders are the same.
+    fn is_vector_shape(&self) -> bool {
+        self.rows <= 1 || self.cols <= 1
     }
 
     /*
@@ -1580,7 +1717,7 @@ mod matrix_utils_tests {
     #[test]
     fn transpose() {
         let m1 = Matrix::<i32>::new(3, 3, (0..9).collect()).unwrap();
-        let t = m1.clone().transpose();
+        let t = m1.transpose();
         let ans = Matrix::<i32>::new(3, 3, vec![0, 3, 6, 1, 4, 7, 2, 5, 8]).unwrap();
 
         assert_eq!(ans, t);
@@ -1590,10 +1727,119 @@ mod matrix_utils_tests {
     fn transpose_mt() {
         let m1 = Matrix::<i32>::rand(10, 5);
 
-        let ans = m1.clone().transpose();
-        let mt_ans = m1.clone().transpose_mt();
+        let ans = m1.transpose();
+        let mt_ans = m1.transpose_mt();
 
         assert_eq!(mt_ans, ans);
+    }
+
+    /// The transpose of `m`, built by indexing, to check the other implementations against.
+    fn naive_transpose(m: &Matrix<i32>) -> Matrix<i32> {
+        let elements = (0..m.cols())
+            .flat_map(|j| (0..m.rows()).map(move |i| (i, j)))
+            .map(|(i, j)| m[(i, j)])
+            .collect();
+        Matrix::new(m.cols(), m.rows(), elements).unwrap()
+    }
+
+    #[test]
+    fn every_transpose_variant_agrees_on_every_shape() {
+        // Empty, vector, square, non-square and large enough for rayon to split the work.
+        for (rows, cols) in [
+            (0, 0),
+            (0, 3),
+            (3, 0),
+            (1, 1),
+            (1, 7),
+            (7, 1),
+            (3, 3),
+            (2, 5),
+            (5, 2),
+            (129, 67),
+        ] {
+            let m = Matrix::new(rows, cols, (0..(rows * cols) as i32).collect()).unwrap();
+            let expected = naive_transpose(&m);
+            let shape = format!("{rows}x{cols}");
+
+            assert_eq!(m.transpose(), expected, "transpose {shape}");
+            assert_eq!(m.transpose_mt(), expected, "transpose_mt {shape}");
+            assert_eq!(
+                m.clone().into_transpose(),
+                expected,
+                "into_transpose {shape}"
+            );
+            assert_eq!(
+                m.clone().into_transpose_mt(),
+                expected,
+                "into_transpose_mt {shape}"
+            );
+            assert_eq!(m.transpose().transpose(), m, "double transpose {shape}");
+        }
+    }
+
+    #[test]
+    fn borrowing_transpose_leaves_the_matrix_unchanged() {
+        let m = Matrix::new(2, 3, vec![1, 2, 3, 4, 5, 6]).unwrap();
+        let before = m.clone();
+        let _ = m.transpose();
+        let _ = m.transpose_mt();
+        assert_eq!(m, before);
+    }
+
+    #[test]
+    fn into_transpose_moves_elements_that_cannot_be_cloned() {
+        // Deliberately neither `Clone` nor `Copy`.
+        #[derive(Debug, PartialEq)]
+        struct Token(usize);
+
+        for (rows, cols) in [(0, 4), (1, 5), (5, 1), (3, 4), (64, 33)] {
+            let make = || Matrix::new(rows, cols, (0..rows * cols).map(Token).collect()).unwrap();
+            let expected: Vec<usize> = (0..cols)
+                .flat_map(|j| (0..rows).map(move |i| i * cols + j))
+                .collect();
+
+            for transposed in [make().into_transpose(), make().into_transpose_mt()] {
+                assert_eq!((transposed.rows(), transposed.cols()), (cols, rows));
+                let ids: Vec<usize> = transposed.elements().iter().map(|t| t.0).collect();
+                assert_eq!(ids, expected, "{rows}x{cols}");
+            }
+        }
+    }
+
+    #[test]
+    fn into_transpose_drops_each_element_exactly_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // One counter per variant, used by no other test, so the counts cannot interfere.
+        static SERIAL_DROPS: AtomicUsize = AtomicUsize::new(0);
+        static PARALLEL_DROPS: AtomicUsize = AtomicUsize::new(0);
+
+        struct Counted(&'static AtomicUsize);
+        impl Drop for Counted {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        let (rows, cols) = (17, 23);
+        let make = |counter: &'static AtomicUsize| {
+            Matrix::new(
+                rows,
+                cols,
+                (0..rows * cols).map(|_| Counted(counter)).collect(),
+            )
+            .unwrap()
+        };
+
+        let serial = make(&SERIAL_DROPS).into_transpose();
+        assert_eq!(SERIAL_DROPS.load(Ordering::SeqCst), 0);
+        drop(serial);
+        assert_eq!(SERIAL_DROPS.load(Ordering::SeqCst), rows * cols);
+
+        let parallel = make(&PARALLEL_DROPS).into_transpose_mt();
+        assert_eq!(PARALLEL_DROPS.load(Ordering::SeqCst), 0);
+        drop(parallel);
+        assert_eq!(PARALLEL_DROPS.load(Ordering::SeqCst), rows * cols);
     }
 
     #[test]

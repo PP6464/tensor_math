@@ -108,7 +108,7 @@ impl<T: Scalar> Matrix<T> {
                 .slice_unchecked(0..m, 0..r)
                 .clone_into_matrix()
                 .conj_transpose();
-            v_r.mat_mul_unchecked_mt(u_r_h)
+            v_r.mat_mul_unchecked_mt(&u_r_h)
         };
         Ok(pinv)
     }
@@ -130,7 +130,7 @@ mod pseudoinv_tests {
     }
 
     fn product<T: Scalar>(a: &Matrix<T>, b: &Matrix<T>) -> Matrix<T> {
-        a.clone().mat_mul(b.clone()).unwrap()
+        a.mat_mul(b).unwrap()
     }
 
     /// The largest entry of `a - b` in magnitude.

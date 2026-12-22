@@ -252,14 +252,13 @@ mod schur_decompose_tests {
         assert!(z
             .clone()
             .conj_transpose()
-            .mat_mul(z.clone())
+            .mat_mul(&z)
             .unwrap()
             .approx_eq(&Matrix::eye(input.rows()), margin));
         assert!(z
-            .clone()
-            .mat_mul(t.clone())
+            .mat_mul(&t)
             .unwrap()
-            .mat_mul(z.conj_transpose())
+            .mat_mul(&z.conj_transpose())
             .unwrap()
             .approx_eq(&input, margin));
 
@@ -446,16 +445,15 @@ mod schur_decompose_tests {
         .unwrap();
         let Schur { z, t } = a.clone().schur_decompose().unwrap();
         assert!(z
-            .clone()
-            .mat_mul(t.clone())
+            .mat_mul(&t)
             .unwrap()
-            .mat_mul(z.clone().conj_transpose())
+            .mat_mul(&z.clone().conj_transpose())
             .unwrap()
             .approx_eq(&a, tol));
         assert!(z
             .clone()
             .conj_transpose()
-            .mat_mul(z)
+            .mat_mul(&z)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
         for r in 1..3 {
@@ -468,10 +466,9 @@ mod schur_decompose_tests {
         let real = Matrix::<f32>::new(2, 2, vec![0.0, -1.0, 1.0, 0.0]).unwrap();
         let Schur { z, t } = real.clone().into_complex().schur_decompose().unwrap();
         assert!(z
-            .clone()
-            .mat_mul(t)
+            .mat_mul(&t)
             .unwrap()
-            .mat_mul(z.conj_transpose())
+            .mat_mul(&z.conj_transpose())
             .unwrap()
             .approx_eq(&real.into_complex(), tol));
     }
@@ -485,10 +482,9 @@ mod schur_decompose_tests {
             let scaled = a.clone() * Complex64::new(scale, 0.0);
             let Schur { z, t } = scaled.clone().schur_decompose().unwrap();
             assert!(z
-                .clone()
-                .mat_mul(t.clone())
+                .mat_mul(&t)
                 .unwrap()
-                .mat_mul(z.conj_transpose())
+                .mat_mul(&z.conj_transpose())
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
             for r in 1..3 {

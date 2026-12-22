@@ -217,7 +217,7 @@ mod numerical_rank_tests {
             vec![1.0 / 3.0, 0.7, -1.9, 2.2, 1.4, -0.1, 0.9, 1.0 / 7.0],
         )
         .unwrap();
-        let product = a.mat_mul(b).unwrap();
+        let product = a.mat_mul(&b).unwrap();
         assert_eq!(product.clone().transformation_rank().unwrap(), 2);
         assert_eq!(product.transpose().transformation_rank().unwrap(), 2);
     }

@@ -116,7 +116,8 @@ impl<T> Tensor<T> {
             elements: other.elements,
         };
 
-        let result_mat = self_mat.mat_mul_unchecked(other_mat);
+        // `other_mat` is owned, so its elements are moved into the transpose rather than cloned.
+        let result_mat = self_mat.mat_mul_transposed_unchecked(&other_mat.into_transpose());
         let result_shape = [
             self_shape[..self_rank - 1].to_vec(),
             other_shape[1..].to_vec(),
@@ -224,7 +225,8 @@ impl<T> Tensor<T> {
             elements: other.elements,
         };
 
-        let result_mat = self_mat.mat_mul_unchecked_mt(other_mat);
+        // `other_mat` is owned, so its elements are moved into the transpose rather than cloned.
+        let result_mat = self_mat.mat_mul_transposed_unchecked_mt(&other_mat.into_transpose_mt());
         let result_shape = [
             self_shape[..self_rank - 1].to_vec(),
             other_shape[1..].to_vec(),
@@ -247,15 +249,21 @@ impl<T> Matrix<T> {
     /// Does matrix multiplication with another matrix.
     /// This fails if the matrices are not multiplicatively compatible.
     ///
+    /// Both matrices are borrowed and left unchanged, so they can be used again afterwards.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
     /// let a = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
     /// let b = Matrix::new(2, 1, vec![5, 6]).unwrap();
-    /// assert_eq!(a.mat_mul(b).unwrap(), Matrix::new(2, 1, vec![17, 39]).unwrap());
+    /// assert_eq!(a.mat_mul(&b).unwrap(), Matrix::new(2, 1, vec![17, 39]).unwrap());
+    ///
+    /// // `a` and `b` are still available.
+    /// assert_eq!(a.mat_mul(&a).unwrap(), Matrix::new(2, 2, vec![7, 10, 15, 22]).unwrap());
+    /// assert_eq!(b.elements(), &[5, 6]);
     /// ```
-    pub fn mat_mul(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
+    pub fn mat_mul(&self, other: &Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero,
     {
@@ -274,7 +282,7 @@ impl<T> Matrix<T> {
     }
 
     /// Does matrix multiplication with another matrix without validity checking.
-    pub(crate) unsafe fn mat_mul_unchecked(self, other: Matrix<T>) -> Matrix<T>
+    pub(crate) unsafe fn mat_mul_unchecked(&self, other: &Matrix<T>) -> Matrix<T>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero,
     {
@@ -284,8 +292,31 @@ impl<T> Matrix<T> {
             self.shape(),
             other.shape()
         );
-        let mut elements = Vec::with_capacity(self.rows * other.cols);
-        let other_transpose = other.transpose();
+        self.mat_mul_transposed_unchecked(&other.transpose())
+    }
+
+    /// Multiplies this matrix by the matrix whose transpose is `other_transpose`, without validity
+    /// checking.
+    ///
+    /// This lets a caller that owns the right-hand matrix transpose it with
+    /// [`Matrix::into_transpose`], moving its elements rather than cloning them.
+    ///
+    /// # Safety
+    /// `self.cols` must equal `other_transpose.cols`.
+    pub(crate) unsafe fn mat_mul_transposed_unchecked(
+        &self,
+        other_transpose: &Matrix<T>,
+    ) -> Matrix<T>
+    where
+        T: AddAssign + Mul<Output = T> + Clone + Zero,
+    {
+        debug_assert!(
+            self.cols() == other_transpose.cols(),
+            "mat_mul_transposed_unchecked: incompatible shapes {:?} and the transpose of {:?}",
+            self.shape(),
+            other_transpose.shape()
+        );
+        let mut elements = Vec::with_capacity(self.rows * other_transpose.rows);
 
         self.iter_rows().for_each(|row| {
             other_transpose.iter_rows().for_each(|col| {
@@ -303,15 +334,17 @@ impl<T> Matrix<T> {
     /// Does matrix multiplication on multiple threads.
     /// This fails if the matrices are not multiplicatively compatible.
     ///
+    /// Both matrices are borrowed and left unchanged, so they can be used again afterwards.
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
     /// let a = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// let b = Matrix::new(2, 1, vec![5.0, 6.0]).unwrap();
-    /// assert_eq!(a.mat_mul_mt(b).unwrap(), Matrix::new(2, 1, vec![17.0, 39.0]).unwrap());
+    /// assert_eq!(a.mat_mul_mt(&b).unwrap(), Matrix::new(2, 1, vec![17.0, 39.0]).unwrap());
     /// ```
-    pub fn mat_mul_mt(self, other: Matrix<T>) -> Result<Matrix<T>, TensorErrors>
+    pub fn mat_mul_mt(&self, other: &Matrix<T>) -> Result<Matrix<T>, TensorErrors>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
     {
@@ -330,7 +363,7 @@ impl<T> Matrix<T> {
     }
 
     /// Does matrix multiplication on multiple threads without validity checking.
-    pub(crate) unsafe fn mat_mul_unchecked_mt(self, other: Matrix<T>) -> Matrix<T>
+    pub(crate) unsafe fn mat_mul_unchecked_mt(&self, other: &Matrix<T>) -> Matrix<T>
     where
         T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
     {
@@ -340,7 +373,31 @@ impl<T> Matrix<T> {
             self.shape(),
             other.shape()
         );
-        if other.cols == 0 {
+        self.mat_mul_transposed_unchecked_mt(&other.transpose_mt())
+    }
+
+    /// Multiplies this matrix by the matrix whose transpose is `other_transpose` on multiple
+    /// threads, without validity checking.
+    ///
+    /// This lets a caller that owns the right-hand matrix transpose it with
+    /// [`Matrix::into_transpose_mt`], moving its elements rather than cloning them.
+    ///
+    /// # Safety
+    /// `self.cols` must equal `other_transpose.cols`.
+    pub(crate) unsafe fn mat_mul_transposed_unchecked_mt(
+        &self,
+        other_transpose: &Matrix<T>,
+    ) -> Matrix<T>
+    where
+        T: AddAssign + Mul<Output = T> + Clone + Zero + Send + Sync,
+    {
+        debug_assert!(
+            self.cols() == other_transpose.cols(),
+            "mat_mul_transposed_unchecked_mt: incompatible shapes {:?} and the transpose of {:?}",
+            self.shape(),
+            other_transpose.shape()
+        );
+        if other_transpose.rows == 0 {
             // An m x 0 product has no entries. The output cannot be split into rows below: a
             // chunk size of zero is not allowed, even for an empty buffer.
             return Matrix {
@@ -349,9 +406,8 @@ impl<T> Matrix<T> {
                 elements: Vec::new(),
             };
         }
-        let mut elements = Vec::with_capacity(self.rows * other.cols);
+        let mut elements = Vec::with_capacity(self.rows * other_transpose.rows);
         let buf = elements.spare_capacity_mut();
-        let other_transpose = other.transpose_mt();
 
         self.par_iter_rows()
             .zip(buf.par_chunks_mut(other_transpose.rows))
@@ -452,13 +508,13 @@ mod contract_mul_tests {
         let m1 = Matrix::<i32>::new(2, 0, vec![]).unwrap();
         let m2 = Matrix::<i32>::new(0, 3, vec![]).unwrap();
 
-        let res = m1.clone().mat_mul(m2.clone()).unwrap();
+        let res = m1.mat_mul(&m2).unwrap();
         let ans = Matrix::<i32>::new(2, 3, vec![0, 0, 0, 0, 0, 0]).unwrap();
         assert_eq!(res, ans);
 
         let m3 = Matrix::<i32>::new(0, 2, vec![]).unwrap();
         let m4 = Matrix::<i32>::new(2, 2, vec![1, 2, 3, 4]).unwrap();
-        let res2 = m3.clone().mat_mul(m4.clone()).unwrap();
+        let res2 = m3.mat_mul(&m4).unwrap();
         assert_eq!(res2.rows(), 0);
         assert_eq!(res2.cols(), 2);
         assert_eq!(res2.len(), 0);
@@ -469,13 +525,13 @@ mod contract_mul_tests {
         let m1 = Matrix::<i32>::new(2, 0, vec![]).unwrap();
         let m2 = Matrix::<i32>::new(0, 3, vec![]).unwrap();
 
-        let res = m1.clone().mat_mul_mt(m2.clone()).unwrap();
+        let res = m1.mat_mul_mt(&m2).unwrap();
         let ans = Matrix::<i32>::new(2, 3, vec![0, 0, 0, 0, 0, 0]).unwrap();
         assert_eq!(res, ans);
 
         let m3 = Matrix::<i32>::new(0, 2, vec![]).unwrap();
         let m4 = Matrix::<i32>::new(2, 2, vec![1, 2, 3, 4]).unwrap();
-        let res2 = m3.clone().mat_mul_mt(m4.clone()).unwrap();
+        let res2 = m3.mat_mul_mt(&m4).unwrap();
         assert_eq!(res2.rows(), 0);
         assert_eq!(res2.cols(), 2);
         assert_eq!(res2.len(), 0);
@@ -507,8 +563,8 @@ mod contract_mul_tests {
         let a = numbered(m, p, 1);
         let b = numbered(p, n, 5);
         let expected = naive_product(&a, &b);
-        let serial = a.clone().mat_mul(b.clone()).unwrap();
-        let mt = a.mat_mul_mt(b).unwrap();
+        let serial = a.mat_mul(&b).unwrap();
+        let mt = a.mat_mul_mt(&b).unwrap();
         assert_eq!(
             (serial.rows(), serial.cols()),
             (m, n),
@@ -540,12 +596,9 @@ mod contract_mul_tests {
         }
         let row = Matrix::<i64>::new(1, 3, vec![1, 2, 3]).unwrap();
         let col = Matrix::<i64>::new(3, 1, vec![4, 5, 6]).unwrap();
+        assert_eq!(row.mat_mul_mt(&col).unwrap().elements(), &[32]);
         assert_eq!(
-            row.clone().mat_mul_mt(col.clone()).unwrap().elements(),
-            &[32]
-        );
-        assert_eq!(
-            col.mat_mul_mt(row).unwrap().elements(),
+            col.mat_mul_mt(&row).unwrap().elements(),
             &[4, 8, 12, 5, 10, 15, 6, 12, 18]
         );
     }
@@ -566,9 +619,34 @@ mod contract_mul_tests {
         let a = Matrix::<f64>::rand(37, 91);
         let b = Matrix::<f64>::rand(91, 53);
         // Both sum each dot product in the same order, so even floats agree exactly.
+        assert_eq!(a.mat_mul(&b).unwrap(), a.mat_mul_mt(&b).unwrap());
+    }
+
+    #[test]
+    fn mat_mul_leaves_both_operands_unchanged() {
+        let a = numbered(3, 4, 1);
+        let b = numbered(4, 2, 7);
+        let (a_before, b_before) = (a.clone(), b.clone());
+
+        let serial = a.mat_mul(&b).unwrap();
+        let mt = a.mat_mul_mt(&b).unwrap();
+        assert_eq!(a, a_before);
+        assert_eq!(b, b_before);
+
+        // The same borrowed operands give the same product again.
+        assert_eq!(a.mat_mul(&b).unwrap(), serial);
+        assert_eq!(a.mat_mul_mt(&b).unwrap(), mt);
+        assert_eq!(serial, naive_product(&a, &b));
+
+        // A matrix can be multiplied by itself through two shared borrows.
+        let square = numbered(3, 3, 2);
         assert_eq!(
-            a.clone().mat_mul(b.clone()).unwrap(),
-            a.mat_mul_mt(b).unwrap()
+            square.mat_mul(&square).unwrap(),
+            naive_product(&square, &square)
+        );
+        assert_eq!(
+            square.mat_mul_mt(&square).unwrap(),
+            naive_product(&square, &square)
         );
     }
 
@@ -579,8 +657,8 @@ mod contract_mul_tests {
             (Matrix::identity(4), a.clone()),
             (a.clone(), Matrix::identity(6)),
         ] {
-            assert_eq!(left.clone().mat_mul(right.clone()).unwrap(), a);
-            assert_eq!(left.mat_mul_mt(right).unwrap(), a);
+            assert_eq!(left.mat_mul(&right).unwrap(), a);
+            assert_eq!(left.mat_mul_mt(&right).unwrap(), a);
         }
     }
 
@@ -592,11 +670,8 @@ mod contract_mul_tests {
         // [[i, 1]] * [[i], [1]] = i·i + 1·1 = 0, while a conjugated product would give 2.
         let a = Matrix::new(1, 2, vec![i, one]).unwrap();
         let b = Matrix::new(2, 1, vec![i, one]).unwrap();
-        assert_eq!(
-            a.clone().mat_mul(b.clone()).unwrap().elements(),
-            &[Complex64::ZERO]
-        );
-        assert_eq!(a.mat_mul_mt(b).unwrap().elements(), &[Complex64::ZERO]);
+        assert_eq!(a.mat_mul(&b).unwrap().elements(), &[Complex64::ZERO]);
+        assert_eq!(a.mat_mul_mt(&b).unwrap().elements(), &[Complex64::ZERO]);
     }
 
     #[test]
@@ -611,10 +686,7 @@ mod contract_mul_tests {
         ] {
             let a = Matrix::<i64>::zeros(m, p);
             let b = Matrix::<i64>::zeros(q, n);
-            for err in [
-                a.clone().mat_mul(b.clone()).unwrap_err(),
-                a.clone().mat_mul_mt(b.clone()).unwrap_err(),
-            ] {
+            for err in [a.mat_mul(&b).unwrap_err(), a.mat_mul_mt(&b).unwrap_err()] {
                 assert_eq!(
                     err,
                     TensorErrors::IncompatibleShapes {
@@ -722,7 +794,7 @@ mod contract_mul_tests {
         let m1 = Matrix::<i32>::new(3, 3, (0..9).collect()).unwrap();
         let m2 = Matrix::<i32>::new(3, 2, (0..6).collect()).unwrap();
 
-        let res = m1.clone().mat_mul(m2.clone()).unwrap();
+        let res = m1.mat_mul(&m2).unwrap();
         let ans = Matrix::new(3, 2, vec![10, 13, 28, 40, 46, 67]).unwrap();
 
         assert_eq!(ans, res);
@@ -742,8 +814,8 @@ mod contract_mul_tests {
     fn invalid_shapes_for_mat_mul() {
         let m1 = Matrix::<i32>::rand(3, 3);
         let m2 = Matrix::<i32>::rand(2, 3);
-        let err = m1.clone().mat_mul(m2.clone()).unwrap_err();
-        let err_mt = m1.clone().mat_mul_mt(m2.clone()).unwrap_err();
+        let err = m1.mat_mul(&m2).unwrap_err();
+        let err_mt = m1.mat_mul_mt(&m2).unwrap_err();
         assert!(matches!(err, TensorErrors::IncompatibleShapes { .. }));
         assert!(matches!(err_mt, TensorErrors::IncompatibleShapes { .. }));
     }
@@ -764,8 +836,8 @@ mod contract_mul_tests {
         let m1 = Matrix::<f64>::rand(10, 10);
         let m2 = Matrix::<f64>::rand(10, 10);
 
-        let ans = m1.clone().mat_mul(m2.clone()).unwrap();
-        let mt_ans = m1.clone().mat_mul_mt(m2.clone()).unwrap();
+        let ans = m1.mat_mul(&m2).unwrap();
+        let mt_ans = m1.mat_mul_mt(&m2).unwrap();
 
         assert_eq!(ans, mt_ans);
     }
@@ -984,11 +1056,11 @@ mod noncommutative_mul_tests {
             Matrix::<NC>::new(2, 2, vec![NC(58, 30), NC(64, 33), NC(139, 30), NC(154, 33)])
                 .unwrap();
 
-        let got = a.clone().mat_mul(b.clone()).unwrap();
+        let got = a.mat_mul(&b).unwrap();
         assert_eq!(got, expected);
 
-        let a_b = a.clone().mat_mul(b.clone()).unwrap();
-        let b_a = b.clone().mat_mul(a.clone()).unwrap();
+        let a_b = a.mat_mul(&b).unwrap();
+        let b_a = b.mat_mul(&a).unwrap();
         assert_ne!(a_b, b_a);
     }
 
@@ -997,11 +1069,11 @@ mod noncommutative_mul_tests {
         let a = Matrix::<NC>::new(2, 3, vec![nc(1), nc(2), nc(3), nc(4), nc(5), nc(6)]).unwrap();
         let b = Matrix::<NC>::new(3, 2, vec![nc(7), nc(8), nc(9), nc(10), nc(11), nc(12)]).unwrap();
 
-        let a_b_single = a.clone().mat_mul(b.clone()).unwrap();
-        let b_a_single = b.clone().mat_mul(a.clone()).unwrap();
+        let a_b_single = a.mat_mul(&b).unwrap();
+        let b_a_single = b.mat_mul(&a).unwrap();
 
-        let a_b_mt = a.clone().mat_mul_mt(b.clone()).unwrap();
-        let b_a_mt = b.clone().mat_mul_mt(a.clone()).unwrap();
+        let a_b_mt = a.mat_mul_mt(&b).unwrap();
+        let b_a_mt = b.mat_mul_mt(&a).unwrap();
 
         assert_eq!(a_b_mt, a_b_single);
         assert_eq!(b_a_mt, b_a_single);
@@ -1017,13 +1089,13 @@ mod noncommutative_mul_tests {
         let ta = Tensor::new(shape![2, 3], a.elements().to_vec()).unwrap();
         let tb = Tensor::new(shape![3, 2], b.elements().to_vec()).unwrap();
 
-        let product = a.clone().mat_mul(b.clone()).unwrap();
+        let product = a.mat_mul(&b).unwrap();
         let contracted = ta.clone().contract_mul(tb.clone()).unwrap();
         assert_eq!(contracted.elements(), product.elements());
         let contracted_mt = ta.contract_mul_mt(tb).unwrap();
         assert_eq!(
             contracted_mt.elements(),
-            a.mat_mul_mt(b).unwrap().elements()
+            a.mat_mul_mt(&b).unwrap().elements()
         );
     }
 

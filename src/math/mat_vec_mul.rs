@@ -106,47 +106,29 @@ impl<T> Matrix<T> {
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
     ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
+    ///
     /// # Examples
     /// ```
     /// use tensor_math::definitions::matrix::Matrix;
     ///
     /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
-    /// assert_eq!(matrix.clone().mat_vec_mul(&[5, 6]).unwrap(), vec![17, 39]);
+    /// assert_eq!(matrix.mat_vec_mul(&[5, 6]).unwrap(), vec![17, 39]);
     /// assert!(matrix.mat_vec_mul(&[1]).is_err());
     /// ```
-    pub fn mat_vec_mul(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
+    pub fn mat_vec_mul(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul")?;
-
-        Ok(
-            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-            unsafe { self.mat_vec_mul_unchecked(v) },
-        )
-    }
-
-    /// Computes the product of this matrix with a vector without bounds checking.
-    pub(crate) unsafe fn mat_vec_mul_unchecked(self, v: &[T]) -> Vec<T>
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
-    {
-        debug_assert!(
-            v.len() == self.cols(),
-            "mat_vec_mul_unchecked: vector length {} does not match {} columns",
-            v.len(),
-            self.cols()
-        );
-        let mut res: Vec<T> = Vec::with_capacity(self.rows);
-
-        self.iter_rows()
-            .for_each(|chunk| res.push(dot_vectors(chunk, v)));
-
-        res
+        self.as_matrix_slice().mat_vec_mul(v)
     }
 
     /// Computes the product of this matrix with a vector.
     /// This fails if the length of the vector does not match `self.cols`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     /// ```
@@ -155,48 +137,18 @@ impl<T> Matrix<T> {
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// assert_eq!(matrix.mat_vec_mul_mt(&[5.0, 6.0]).unwrap(), vec![17.0, 39.0]);
     /// ```
-    pub fn mat_vec_mul_mt(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
+    pub fn mat_vec_mul_mt(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul")?;
-
-        Ok(
-            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-            unsafe { self.mat_vec_mul_unchecked_mt(v) },
-        )
-    }
-
-    /// Computes the product of this matrix with a vector without bounds checking.
-    pub(crate) unsafe fn mat_vec_mul_unchecked_mt(self, v: &[T]) -> Vec<T>
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
-    {
-        debug_assert!(
-            v.len() == self.cols(),
-            "mat_vec_mul_unchecked_mt: vector length {} does not match {} columns",
-            v.len(),
-            self.cols()
-        );
-        let mut res: Vec<T> = Vec::with_capacity(self.rows);
-        let buf = res.spare_capacity_mut();
-
-        self.par_iter_rows()
-            .zip(buf.par_iter_mut())
-            .for_each(|(chunk, out)| {
-                out.write(dot_vectors(chunk, v));
-            });
-
-        // SAFETY: Every element below the new length is initialized before the vector is exposed.
-        unsafe {
-            res.set_len(self.rows);
-        }
-
-        res
+        self.as_matrix_slice().mat_vec_mul_mt(v)
     }
 
     /// Computes the product of a vector with this matrix.
     /// This fails if the length of the vector does not match `self.rows`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     /// ```
@@ -205,36 +157,18 @@ impl<T> Matrix<T> {
     /// let matrix = Matrix::new(2, 2, vec![1, 2, 3, 4]).unwrap();
     /// assert_eq!(matrix.vec_mat_mul(&[5, 6]).unwrap(), vec![23, 34]);
     /// ```
-    pub fn vec_mat_mul(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
+    pub fn vec_mat_mul(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        validate_input_length(self.shape(), self.rows, v.len(), "vec_mat_mul")?;
-
-        Ok(
-            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-            unsafe { self.vec_mat_mul_unchecked(v) },
-        )
-    }
-
-    /// Computes the product of a vector with this matrix without bounds checking.
-    pub(crate) unsafe fn vec_mat_mul_unchecked(self, v: &[T]) -> Vec<T>
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
-    {
-        debug_assert!(
-            v.len() == self.rows(),
-            "vec_mat_mul_unchecked: vector length {} does not match {} rows",
-            v.len(),
-            self.rows()
-        );
-        let mut res = vec![T::zero(); self.cols];
-        accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols, &mut res);
-        res
+        self.as_matrix_slice().vec_mat_mul(v)
     }
 
     /// Computes the product of a vector with this matrix.
     /// This fails if the length of the vector does not match `self.rows`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     ///
@@ -244,36 +178,18 @@ impl<T> Matrix<T> {
     /// let matrix = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     /// assert_eq!(matrix.vec_mat_mul_mt(&[5.0, 6.0]).unwrap(), vec![23.0, 34.0]);
     /// ```
-    pub fn vec_mat_mul_mt(self, v: &[T]) -> Result<Vec<T>, TensorErrors>
+    pub fn vec_mat_mul_mt(&self, v: &[T]) -> Result<Vec<T>, TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        validate_input_length(self.shape(), self.rows, v.len(), "mat_vec_mul")?;
-
-        Ok(
-            // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-            unsafe { self.vec_mat_mul_unchecked_mt(v) },
-        )
-    }
-
-    /// Computes the product of a vector with this matrix without bounds checking.
-    pub(crate) unsafe fn vec_mat_mul_unchecked_mt(self, v: &[T]) -> Vec<T>
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
-    {
-        debug_assert!(
-            v.len() == self.rows(),
-            "vec_mat_mul_unchecked_mt: vector length {} does not match {} rows",
-            v.len(),
-            self.rows()
-        );
-        let mut res = vec![T::zero(); self.cols];
-        par_accumulate_scaled_rows(v, &self.as_matrix_slice(), &mut res);
-        res
+        self.as_matrix_slice().vec_mat_mul_mt(v)
     }
 
     /// Computes the product of this matrix with a vector, and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols` or if the length of `out.len() != self.rows`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     /// ```
@@ -284,37 +200,18 @@ impl<T> Matrix<T> {
     /// matrix.mat_vec_mul_into_slice(&[5, 6], &mut output).unwrap();
     /// assert_eq!(output, [17, 39]);
     /// ```
-    pub fn mat_vec_mul_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
+    pub fn mat_vec_mul_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul_into_slice")?;
-        validate_output_length(self.rows, out.len(), "mat_vec_mul_into_slice")?;
-
-        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-        unsafe { self.mat_vec_mul_unchecked_into_slice(v, out) };
-        Ok(())
-    }
-
-    /// Computes the product of this matrix with a vector and stores into `out` without bounds checking.
-    pub(crate) unsafe fn mat_vec_mul_unchecked_into_slice(self, v: &[T], out: &mut [T])
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
-    {
-        debug_assert!(
-            v.len() == self.cols() && out.len() == self.rows(),
-            "mat_vec_mul_unchecked_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
-            v.len(),
-            out.len(),
-            self.shape()
-        );
-        out.iter_mut()
-            .zip(self.iter_rows())
-            .for_each(|(out_elem, chunk)| *out_elem = dot_vectors(chunk, v));
+        self.as_matrix_slice().mat_vec_mul_into_slice(v, out)
     }
 
     /// Computes the product of this matrix with a vector and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.cols` or if `out.len() != self.rows`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     ///
@@ -326,39 +223,18 @@ impl<T> Matrix<T> {
     /// matrix.mat_vec_mul_mt_into_slice(&[5.0, 6.0], &mut out).unwrap();
     /// assert_eq!(out, [17.0, 39.0]);
     /// ```
-    pub fn mat_vec_mul_mt_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
+    pub fn mat_vec_mul_mt_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        validate_input_length(self.shape(), self.cols, v.len(), "mat_vec_mul_into_slice")?;
-        validate_output_length(self.rows, out.len(), "mat_vec_mul_into_slice")?;
-
-        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-        unsafe { self.mat_vec_mul_unchecked_mt_into_slice(v, out) };
-        Ok(())
-    }
-
-    /// Computes the product of this matrix with a vector and stores the result into `out` without bounds checking.
-    pub(crate) unsafe fn mat_vec_mul_unchecked_mt_into_slice(self, v: &[T], out: &mut [T])
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
-    {
-        debug_assert!(
-            v.len() == self.cols() && out.len() == self.rows(),
-            "mat_vec_mul_unchecked_mt_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
-            v.len(),
-            out.len(),
-            self.shape()
-        );
-        self.par_iter_rows()
-            .zip(out.par_iter_mut())
-            .for_each(|(chunk, out)| {
-                *out = dot_vectors(chunk, v);
-            });
+        self.as_matrix_slice().mat_vec_mul_mt_into_slice(v, out)
     }
 
     /// Computes the product of a vector with this matrix and stores the result into `out`.
     /// This fails if the length of the vector does not match `self.rows` or if `out.len() != self.cols`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     ///
@@ -370,35 +246,18 @@ impl<T> Matrix<T> {
     /// matrix.vec_mat_mul_into_slice(&[5, 6], &mut out).unwrap();
     /// assert_eq!(out, [23, 34]);
     /// ```
-    pub fn vec_mat_mul_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
+    pub fn vec_mat_mul_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
     {
-        validate_input_length(self.shape(), self.rows, v.len(), "vec_mat_mul_into_slice")?;
-        validate_output_length(self.cols, out.len(), "vec_mat_mul_into_slice")?;
-
-        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-        unsafe { self.vec_mat_mul_unchecked_into_slice(v, out) };
-        Ok(())
-    }
-
-    /// Computes the product of a vector with this matrix and stores it into `out` without bounds checking.
-    pub(crate) unsafe fn vec_mat_mul_unchecked_into_slice(self, v: &[T], out: &mut [T])
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero,
-    {
-        debug_assert!(
-            v.len() == self.rows() && out.len() == self.cols(),
-            "vec_mat_mul_unchecked_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
-            v.len(),
-            out.len(),
-            self.shape()
-        );
-        accumulate_scaled_rows(v, self.iter_rows(), 0..self.cols, out);
+        self.as_matrix_slice().vec_mat_mul_into_slice(v, out)
     }
 
     /// Computes the product of a vector with this matrix and stores it into `out`.
     /// This fails if the length of the vector does not match `self.rows` or if `out.len() != self.cols`.
+    ///
+    /// The matrix is borrowed and left unchanged. This runs the same code as the method of the
+    /// same name on [`MatrixSlice`], through [`Matrix::as_matrix_slice`].
     ///
     /// # Examples
     ///
@@ -410,31 +269,11 @@ impl<T> Matrix<T> {
     /// matrix.vec_mat_mul_mt_into_slice(&[5.0, 6.0], &mut out).unwrap();
     /// assert_eq!(out, [23.0, 34.0]);
     /// ```
-    pub fn vec_mat_mul_mt_into_slice(self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
+    pub fn vec_mat_mul_mt_into_slice(&self, v: &[T], out: &mut [T]) -> Result<(), TensorErrors>
     where
         T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
     {
-        validate_input_length(self.shape(), self.rows, v.len(), "vec_mat_mul_into_slice")?;
-        validate_output_length(self.cols, out.len(), "vec_mat_mul_into_slice")?;
-
-        // SAFETY: The preceding checks match the vector length to the matrix’s contracted dimension and validate the output length.
-        unsafe { self.vec_mat_mul_unchecked_mt_into_slice(v, out) };
-        Ok(())
-    }
-
-    /// Computes the product of a vector with this matrix and stores it into `out` without bounds checking.
-    pub(crate) unsafe fn vec_mat_mul_unchecked_mt_into_slice(self, v: &[T], out: &mut [T])
-    where
-        T: Clone + Mul<Output = T> + AddAssign + Add<Output = T> + Zero + Send + Sync,
-    {
-        debug_assert!(
-            v.len() == self.rows() && out.len() == self.cols(),
-            "vec_mat_mul_unchecked_mt_into_slice: lengths (v: {}, out: {}) do not match shape {:?}",
-            v.len(),
-            out.len(),
-            self.shape()
-        );
-        par_accumulate_scaled_rows(v, &self.as_matrix_slice(), out);
+        self.as_matrix_slice().vec_mat_mul_mt_into_slice(v, out)
     }
 }
 
@@ -800,40 +639,69 @@ mod tests {
     }
 
     #[test]
+    fn matrix_products_borrow_and_match_the_slice_products() {
+        let m = Matrix::new(3, 4, (0..12).collect::<Vec<i32>>()).unwrap();
+        let before = m.clone();
+        let (x, y) = ([1, -2, 3, 5], [2, 7, -1]);
+        let view = m.as_matrix_slice();
+
+        assert_eq!(m.mat_vec_mul(&x), view.mat_vec_mul(&x));
+        assert_eq!(m.mat_vec_mul_mt(&x), view.mat_vec_mul_mt(&x));
+        assert_eq!(m.vec_mat_mul(&y), view.vec_mat_mul(&y));
+        assert_eq!(m.vec_mat_mul_mt(&y), view.vec_mat_mul_mt(&y));
+
+        let (mut a, mut b) = ([0; 3], [0; 3]);
+        m.mat_vec_mul_into_slice(&x, &mut a).unwrap();
+        view.mat_vec_mul_into_slice(&x, &mut b).unwrap();
+        assert_eq!(a, b);
+        m.mat_vec_mul_mt_into_slice(&x, &mut a).unwrap();
+        assert_eq!(a, b);
+
+        let (mut a, mut b) = ([0; 4], [0; 4]);
+        m.vec_mat_mul_into_slice(&y, &mut a).unwrap();
+        view.vec_mat_mul_into_slice(&y, &mut b).unwrap();
+        assert_eq!(a, b);
+        m.vec_mat_mul_mt_into_slice(&y, &mut a).unwrap();
+        assert_eq!(a, b);
+
+        // Errors are the same too, and nothing above changed the matrix.
+        assert_eq!(m.mat_vec_mul(&[1]), view.mat_vec_mul(&[1]));
+        assert_eq!(
+            m.vec_mat_mul_into_slice(&y, &mut [0; 2]),
+            view.vec_mat_mul_into_slice(&y, &mut [0; 2])
+        );
+        assert_eq!(m, before);
+    }
+
+    #[test]
     fn matrix_vector_products_and_output_slices() {
         let m = matrix();
-        assert_eq!(m.clone().mat_vec_mul(&[2, 3, 4]), Ok(vec![20, 47]));
-        assert_eq!(m.clone().mat_vec_mul_mt(&[2, 3, 4]), Ok(vec![20, 47]));
-        assert_eq!(m.clone().vec_mat_mul(&[2, 3]), Ok(vec![14, 19, 24]));
-        assert_eq!(m.clone().vec_mat_mul_mt(&[2, 3]), Ok(vec![14, 19, 24]));
+        assert_eq!(m.mat_vec_mul(&[2, 3, 4]), Ok(vec![20, 47]));
+        assert_eq!(m.mat_vec_mul_mt(&[2, 3, 4]), Ok(vec![20, 47]));
+        assert_eq!(m.vec_mat_mul(&[2, 3]), Ok(vec![14, 19, 24]));
+        assert_eq!(m.vec_mat_mul_mt(&[2, 3]), Ok(vec![14, 19, 24]));
 
         let mut out = [0, 0];
-        m.clone()
-            .mat_vec_mul_into_slice(&[2, 3, 4], &mut out)
-            .unwrap();
+        m.mat_vec_mul_into_slice(&[2, 3, 4], &mut out).unwrap();
         assert_eq!(out, [20, 47]);
-        m.clone()
-            .mat_vec_mul_mt_into_slice(&[2, 3, 4], &mut out)
-            .unwrap();
+        m.mat_vec_mul_mt_into_slice(&[2, 3, 4], &mut out).unwrap();
         assert_eq!(out, [20, 47]);
 
         let mut out = [0, 0, 0];
-        m.clone().vec_mat_mul_into_slice(&[2, 3], &mut out).unwrap();
+        m.vec_mat_mul_into_slice(&[2, 3], &mut out).unwrap();
         assert_eq!(out, [14, 19, 24]);
-        m.clone()
-            .vec_mat_mul_mt_into_slice(&[2, 3], &mut out)
-            .unwrap();
+        m.vec_mat_mul_mt_into_slice(&[2, 3], &mut out).unwrap();
         assert_eq!(out, [14, 19, 24]);
 
         let empty_rows = Matrix::<i32>::new(0, 3, vec![]).unwrap();
-        assert_eq!(empty_rows.clone().mat_vec_mul(&[1, 2, 3]), Ok(vec![]));
-        assert_eq!(empty_rows.clone().mat_vec_mul_mt(&[1, 2, 3]), Ok(vec![]));
+        assert_eq!(empty_rows.mat_vec_mul(&[1, 2, 3]), Ok(vec![]));
+        assert_eq!(empty_rows.mat_vec_mul_mt(&[1, 2, 3]), Ok(vec![]));
         empty_rows
             .mat_vec_mul_into_slice(&[1, 2, 3], &mut [])
             .unwrap();
 
         assert!(matches!(
-            m.clone().mat_vec_mul(&[1, 2]),
+            m.mat_vec_mul(&[1, 2]),
             Err(TensorErrors::IncompatibleShapes { .. })
         ));
         assert!(matches!(
@@ -880,43 +748,25 @@ mod tests {
     #[test]
     fn matrix_and_slice_vector_operations_reject_all_incompatible_lengths() {
         let matrix = matrix();
-        assert!(matrix.clone().mat_vec_mul(&[1, 2]).is_err());
-        assert!(matrix.clone().mat_vec_mul_mt(&[1, 2]).is_err());
-        assert!(matrix.clone().vec_mat_mul(&[1]).is_err());
-        assert!(matrix.clone().vec_mat_mul_mt(&[1]).is_err());
+        assert!(matrix.mat_vec_mul(&[1, 2]).is_err());
+        assert!(matrix.mat_vec_mul_mt(&[1, 2]).is_err());
+        assert!(matrix.vec_mat_mul(&[1]).is_err());
+        assert!(matrix.vec_mat_mul_mt(&[1]).is_err());
 
+        assert!(matrix.mat_vec_mul_into_slice(&[1, 2], &mut [0, 0]).is_err());
+        assert!(matrix.mat_vec_mul_into_slice(&[1, 2, 3], &mut [0]).is_err());
         assert!(matrix
-            .clone()
-            .mat_vec_mul_into_slice(&[1, 2], &mut [0, 0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .mat_vec_mul_into_slice(&[1, 2, 3], &mut [0])
-            .is_err());
-        assert!(matrix
-            .clone()
             .mat_vec_mul_mt_into_slice(&[1, 2], &mut [0, 0])
             .is_err());
         assert!(matrix
-            .clone()
             .mat_vec_mul_mt_into_slice(&[1, 2, 3], &mut [0])
             .is_err());
+        assert!(matrix.vec_mat_mul_into_slice(&[1], &mut [0, 0, 0]).is_err());
+        assert!(matrix.vec_mat_mul_into_slice(&[1, 2], &mut [0]).is_err());
         assert!(matrix
-            .clone()
-            .vec_mat_mul_into_slice(&[1], &mut [0, 0, 0])
-            .is_err());
-        assert!(matrix
-            .clone()
-            .vec_mat_mul_into_slice(&[1, 2], &mut [0])
-            .is_err());
-        assert!(matrix
-            .clone()
             .vec_mat_mul_mt_into_slice(&[1], &mut [0, 0, 0])
             .is_err());
-        assert!(matrix
-            .clone()
-            .vec_mat_mul_mt_into_slice(&[1, 2], &mut [0])
-            .is_err());
+        assert!(matrix.vec_mat_mul_mt_into_slice(&[1, 2], &mut [0]).is_err());
 
         let slice = matrix.slice(0..2, 0..3).unwrap();
         assert!(slice.mat_vec_mul(&[1, 2]).is_err());
@@ -970,10 +820,10 @@ mod tests {
         assert_eq!(out, reference);
 
         let owned = slice.clone_into_matrix();
-        assert_eq!(owned.clone().vec_mat_mul(&v).unwrap(), reference);
-        assert_eq!(owned.clone().vec_mat_mul_mt(&v).unwrap(), reference);
+        assert_eq!(owned.vec_mat_mul(&v).unwrap(), reference);
+        assert_eq!(owned.vec_mat_mul_mt(&v).unwrap(), reference);
         let mut out = vec![i64::MAX; cols];
-        owned.clone().vec_mat_mul_into_slice(&v, &mut out).unwrap();
+        owned.vec_mat_mul_into_slice(&v, &mut out).unwrap();
         assert_eq!(out, reference);
         let mut out = vec![i64::MAX; cols];
         owned.vec_mat_mul_mt_into_slice(&v, &mut out).unwrap();
@@ -993,7 +843,7 @@ mod tests {
         .unwrap();
         let v: Vec<f64> = (0..rows).map(|i| ((i as f64) * 1.3).cos()).collect();
 
-        let serial = matrix.clone().vec_mat_mul(&v).unwrap();
+        let serial = matrix.vec_mat_mul(&v).unwrap();
         let parallel = matrix.vec_mat_mul_mt(&v).unwrap();
         let bits = |x: &[f64]| x.iter().map(|e| e.to_bits()).collect::<Vec<_>>();
         assert_eq!(bits(&serial), bits(&parallel));
@@ -1002,23 +852,16 @@ mod tests {
     #[test]
     fn vector_products_handle_zero_dimensions_for_matrices_and_slices() {
         let matrix = Matrix::<i32>::new(2, 0, vec![]).unwrap();
-        assert_eq!(matrix.clone().mat_vec_mul(&[]), Ok(vec![0, 0]));
-        assert_eq!(matrix.clone().mat_vec_mul_mt(&[]), Ok(vec![0, 0]));
-        assert_eq!(matrix.clone().vec_mat_mul(&[3, 4]), Ok(vec![]));
-        assert_eq!(matrix.clone().vec_mat_mul_mt(&[3, 4]), Ok(vec![]));
+        assert_eq!(matrix.mat_vec_mul(&[]), Ok(vec![0, 0]));
+        assert_eq!(matrix.mat_vec_mul_mt(&[]), Ok(vec![0, 0]));
+        assert_eq!(matrix.vec_mat_mul(&[3, 4]), Ok(vec![]));
+        assert_eq!(matrix.vec_mat_mul_mt(&[3, 4]), Ok(vec![]));
         let mut mat_out = [1, 1];
-        matrix
-            .clone()
-            .mat_vec_mul_into_slice(&[], &mut mat_out)
-            .unwrap();
-        matrix
-            .clone()
-            .mat_vec_mul_mt_into_slice(&[], &mut mat_out)
-            .unwrap();
+        matrix.mat_vec_mul_into_slice(&[], &mut mat_out).unwrap();
+        matrix.mat_vec_mul_mt_into_slice(&[], &mut mat_out).unwrap();
         assert_eq!(mat_out, [0, 0]);
         let mut vec_out: [i32; 0] = [];
         matrix
-            .clone()
             .vec_mat_mul_into_slice(&[3, 4], &mut vec_out)
             .unwrap();
         matrix
@@ -1026,15 +869,12 @@ mod tests {
             .unwrap();
 
         let matrix = Matrix::<i32>::new(0, 3, vec![]).unwrap();
-        assert_eq!(matrix.clone().mat_vec_mul(&[1, 2, 3]), Ok(vec![]));
-        assert_eq!(matrix.clone().mat_vec_mul_mt(&[1, 2, 3]), Ok(vec![]));
-        assert_eq!(matrix.clone().vec_mat_mul(&[]), Ok(vec![0, 0, 0]));
-        assert_eq!(matrix.clone().vec_mat_mul_mt(&[]), Ok(vec![0, 0, 0]));
+        assert_eq!(matrix.mat_vec_mul(&[1, 2, 3]), Ok(vec![]));
+        assert_eq!(matrix.mat_vec_mul_mt(&[1, 2, 3]), Ok(vec![]));
+        assert_eq!(matrix.vec_mat_mul(&[]), Ok(vec![0, 0, 0]));
+        assert_eq!(matrix.vec_mat_mul_mt(&[]), Ok(vec![0, 0, 0]));
         let mut vec_out = [1, 1, 1];
-        matrix
-            .clone()
-            .vec_mat_mul_into_slice(&[], &mut vec_out)
-            .unwrap();
+        matrix.vec_mat_mul_into_slice(&[], &mut vec_out).unwrap();
         matrix.vec_mat_mul_mt_into_slice(&[], &mut vec_out).unwrap();
         assert_eq!(vec_out, [0, 0, 0]);
 
@@ -1103,26 +943,19 @@ mod noncommutative_mat_vec_tests {
 
         let mat_vec = vec![NC(17, 13), NC(39, 13)];
         let vec_mat = vec![NC(23, 6), NC(34, 8)];
-        assert_eq!(matrix.clone().mat_vec_mul(&vector).unwrap(), mat_vec);
-        assert_eq!(matrix.clone().mat_vec_mul_mt(&vector).unwrap(), mat_vec);
-        assert_eq!(matrix.clone().vec_mat_mul(&vector).unwrap(), vec_mat);
-        assert_eq!(matrix.clone().vec_mat_mul_mt(&vector).unwrap(), vec_mat);
+        assert_eq!(matrix.mat_vec_mul(&vector).unwrap(), mat_vec);
+        assert_eq!(matrix.mat_vec_mul_mt(&vector).unwrap(), mat_vec);
+        assert_eq!(matrix.vec_mat_mul(&vector).unwrap(), vec_mat);
+        assert_eq!(matrix.vec_mat_mul_mt(&vector).unwrap(), vec_mat);
 
         let mut output = [NC::zero(), NC::zero()];
-        matrix
-            .clone()
-            .mat_vec_mul_into_slice(&vector, &mut output)
-            .unwrap();
+        matrix.mat_vec_mul_into_slice(&vector, &mut output).unwrap();
         assert_eq!(output.as_slice(), mat_vec);
         matrix
-            .clone()
             .mat_vec_mul_mt_into_slice(&vector, &mut output)
             .unwrap();
         assert_eq!(output.as_slice(), mat_vec);
-        matrix
-            .clone()
-            .vec_mat_mul_into_slice(&vector, &mut output)
-            .unwrap();
+        matrix.vec_mat_mul_into_slice(&vector, &mut output).unwrap();
         assert_eq!(output.as_slice(), vec_mat);
         matrix
             .vec_mat_mul_mt_into_slice(&vector, &mut output)
@@ -1162,7 +995,7 @@ mod noncommutative_mat_vec_tests {
             })
             .collect();
 
-        assert_eq!(matrix.clone().vec_mat_mul_mt(&vector).unwrap(), expected);
+        assert_eq!(matrix.vec_mat_mul_mt(&vector).unwrap(), expected);
         let mut output = vec![NC::zero(); cols];
         matrix
             .as_matrix_slice()

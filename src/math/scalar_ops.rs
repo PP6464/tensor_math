@@ -1734,9 +1734,9 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     pub fn conj_transpose_mt(self) -> Matrix<T> {
         if T::IS_REAL {
-            self.transpose_mt()
+            self.into_transpose_mt()
         } else {
-            self.transpose_mt().par_map(|x| x.conj())
+            self.into_transpose_mt().par_map(|x| x.conj())
         }
     }
 
@@ -1754,9 +1754,9 @@ impl<T: Scalar> Matrix<T> {
     /// ```
     pub fn conj_transpose(self) -> Matrix<T> {
         if T::IS_REAL {
-            self.transpose()
+            self.into_transpose()
         } else {
-            self.transpose().par_map(|x| x.conj())
+            self.into_transpose().par_map(|x| x.conj())
         }
     }
 

@@ -62,10 +62,9 @@ impl<T: Scalar> Matrix<T> {
     /// let Svd { u, singular_values, v } = input.clone().svd_full().unwrap();
     /// let s = svd_form_s(&singular_values, 2, 2);
     /// let reconstructed = u
-    ///     .clone()
-    ///     .mat_mul_mt(s)
+    ///     .mat_mul_mt(&s)
     ///     .unwrap()
-    ///     .mat_mul_mt(v.clone().transpose_mt())
+    ///     .mat_mul_mt(&v.transpose_mt())
     ///     .unwrap();
     ///
     /// assert!(reconstructed.elements().iter().zip(input.elements()).all(|(actual, expected)|
@@ -86,7 +85,7 @@ impl<T: Scalar> Matrix<T> {
     ///     2,
     ///     vec![c(singular_values[0], 0.0), c(0.0, 0.0), c(0.0, 0.0), c(singular_values[1], 0.0)],
     /// ).unwrap();
-    /// let reconstructed = u.mat_mul_mt(s).unwrap().mat_mul_mt(v.conj_transpose_mt()).unwrap();
+    /// let reconstructed = u.mat_mul_mt(&s).unwrap().mat_mul_mt(&v.conj_transpose_mt()).unwrap();
     ///
     /// assert!(reconstructed.elements().iter().zip(input.elements()).all(|(actual, expected)|
     ///     (actual - expected).norm() < 1e-10
@@ -150,7 +149,7 @@ impl<T: Scalar> Matrix<T> {
                 let q1 = q
                     .slice_unchecked(0..m, 0..n)
                     .clone_into_matrix()
-                    .mat_mul_unchecked_mt(ub);
+                    .mat_mul_unchecked_mt(&ub);
                 let q2 = q.slice_unchecked(0..m, n..m).clone_into_matrix();
                 q1.concat_along_rows_unchecked(q2)
             }
@@ -277,7 +276,7 @@ fn implicit_shifted_qr<T: Scalar>(
 
 /// Replaces `m` with its transpose (not its conjugate transpose).
 fn transpose_in_place<T: Scalar>(m: &mut Matrix<T>) {
-    let transposed = std::mem::replace(m, Matrix::zeros(0, 0)).transpose();
+    let transposed = std::mem::replace(m, Matrix::zeros(0, 0)).into_transpose();
     *m = transposed;
 }
 
@@ -1266,9 +1265,9 @@ mod svd_tests {
         // The singular values of this matrix are 5 and 3.
         assert!(s[0].approx_eq(&5.0, tol) && s[1].approx_eq(&3.0, tol));
         assert!(u
-            .mat_mul(svd_form_s(&s, 2, 3))
+            .mat_mul(&svd_form_s(&s, 2, 3))
             .unwrap()
-            .mat_mul(v.transpose())
+            .mat_mul(&v.transpose())
             .unwrap()
             .approx_eq(&a, tol));
 
@@ -1287,9 +1286,9 @@ mod svd_tests {
         assert!(s[0] >= s[1] && s[1] >= 0.0);
         let s = svd_form_s(&s, 2, 2).map(|x| c(x, 0.0));
         assert!(u
-            .mat_mul(s)
+            .mat_mul(&s)
             .unwrap()
-            .mat_mul(v.conj_transpose())
+            .mat_mul(&v.conj_transpose())
             .unwrap()
             .approx_eq(&ac, tol));
     }
@@ -1308,21 +1307,19 @@ mod svd_tests {
         } = a.clone().svd_full().unwrap();
         assert!(s[2].approx_eq(&0.0, Tol::absolute(1e-5)));
         assert!(u
-            .clone()
             .transpose()
-            .mat_mul(u.clone())
+            .mat_mul(&u)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
         assert!(v
-            .clone()
             .transpose()
-            .mat_mul(v.clone())
+            .mat_mul(&v)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
         assert!(u
-            .mat_mul(svd_form_s(&s, 3, 3))
+            .mat_mul(&svd_form_s(&s, 3, 3))
             .unwrap()
-            .mat_mul(v.transpose())
+            .mat_mul(&v.transpose())
             .unwrap()
             .approx_eq(&a, tol));
     }
@@ -1432,7 +1429,7 @@ mod svd_tests {
             // `apply_sweep` works on the transposes of the factors.
             apply_sweep(&mut ut, 0, &left);
             apply_sweep(&mut vt, 0, &right);
-            let (u, v) = (ut.clone().transpose(), vt.clone().transpose());
+            let (u, v) = (ut.transpose(), vt.transpose());
 
             // U B' Vᵀ is still the original B.
             let b = dense_bidiagonal(&d, &e);

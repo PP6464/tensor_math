@@ -319,7 +319,7 @@ mod eigen_tests {
                 let val = vals[i];
 
                 assert!((vec.clone_into_matrix() * val).approx_eq(
-                    &m.clone().mat_mul_mt(vec.clone_into_matrix()).unwrap(),
+                    &m.mat_mul_mt(&vec.clone_into_matrix()).unwrap(),
                     Tol::absolute(1e-10)
                 ));
             }
@@ -341,10 +341,8 @@ mod eigen_tests {
         );
         for i in 0..vals.len() {
             let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
-            assert!((vec.clone() * vals[i]).approx_eq(
-                &complex_m.clone().mat_mul_mt(vec).unwrap(),
-                Tol::absolute(1e-10)
-            ));
+            assert!((vec.clone() * vals[i])
+                .approx_eq(&complex_m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10)));
         }
     }
 
@@ -376,7 +374,7 @@ mod eigen_tests {
         for i in 0..vals.len() {
             let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
             assert!((vec.clone() * vals[i])
-                .approx_eq(&m.clone().mat_mul_mt(vec).unwrap(), Tol::absolute(1e-10)));
+                .approx_eq(&m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10)));
         }
     }
 
@@ -409,7 +407,7 @@ mod eigen_tests {
         for i in 0..vals.len() {
             let vec = vecs.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
             assert!((vec.clone() * vals[i])
-                .approx_eq(&m.clone().mat_mul_mt(vec).unwrap(), Tol::absolute(1e-10)));
+                .approx_eq(&m.mat_mul_mt(&vec).unwrap(), Tol::absolute(1e-10)));
         }
     }
 
@@ -528,11 +526,7 @@ mod eigen_tests {
         assert!(sorted[1].approx_eq(&(4.0 + 5f32.sqrt()), tol));
         for (i, value) in values.iter().enumerate() {
             let v = vectors.slice(0..2, i..i + 1).unwrap().clone_into_matrix();
-            assert!(a
-                .clone()
-                .mat_mul(v.clone())
-                .unwrap()
-                .approx_eq(&(v * *value), tol));
+            assert!(a.mat_mul(&v).unwrap().approx_eq(&(v * *value), tol));
         }
 
         // Real matrices go through `into_complex`.
@@ -572,10 +566,9 @@ mod eigen_tests {
         let d =
             Matrix::<f64>::new(3, 3, vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0]).unwrap();
         let m = q
-            .clone()
-            .mat_mul(d)
+            .mat_mul(&d)
             .unwrap()
-            .mat_mul(q.transpose())
+            .mat_mul(&q.transpose())
             .unwrap()
             .into_complex();
 
@@ -584,8 +577,7 @@ mod eigen_tests {
         for (i, value) in values.iter().enumerate() {
             let v = vectors.slice(0..3, i..i + 1).unwrap().clone_into_matrix();
             assert!(m
-                .clone()
-                .mat_mul(v.clone())
+                .mat_mul(&v)
                 .unwrap()
                 .approx_eq(&(v * *value), Tol::absolute(1e-12)));
         }

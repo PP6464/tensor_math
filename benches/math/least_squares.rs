@@ -95,7 +95,7 @@ fn bench_least_squares_low_rank(c: &mut Criterion) {
     let mut group = c.benchmark_group("least_squares/low_rank");
     for (ord, rank) in LOW_RANK {
         let a = Matrix::<f64>::rand(ord, rank)
-            .mat_mul(Matrix::<f64>::rand(rank, ord))
+            .mat_mul(&Matrix::<f64>::rand(rank, ord))
             .expect("shapes are compatible");
         let b = Matrix::<f64>::rand(ord, 1);
         group.throughput(Throughput::Elements((ord * ord) as u64));
@@ -148,7 +148,7 @@ fn bench_least_squares_rhs(c: &mut Criterion) {
                         a.clone()
                             .pinv()
                             .expect("pinv must succeed")
-                            .mat_mul_mt(b.clone())
+                            .mat_mul_mt(&b)
                             .expect("shapes are compatible"),
                     )
                 });

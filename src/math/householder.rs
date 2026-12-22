@@ -60,7 +60,7 @@ pub struct QrRaw<T> {
 impl<T: Scalar> Matrix<T> {
     /// Computes the QR decomposition of this matrix `A` (of shape (rows, cols)) with Householder
     /// reflections. Returns a [`Qr`] with a unitary matrix `q` of shape (rows, rows) and an upper
-    /// triangular matrix `r` of shape (rows, cols) such that `q.mat_mul(r) == A`.
+    /// triangular matrix `r` of shape (rows, cols) such that `q.mat_mul(&r) == A`.
     ///
     /// # Examples
     /// ```
@@ -98,7 +98,7 @@ impl<T: Scalar> Matrix<T> {
     /// reflections, without forming `Q`. Returns a [`QrRaw`] with an upper triangular matrix `r`
     /// of shape (rows, cols) and the `reflectors` that `Q` is the product of. `Q` is a unitary
     /// matrix of shape (rows, rows), formed with [`HouseholderReflectors::accumulate`], such that
-    /// `Q.mat_mul(r) == A`.
+    /// `Q.mat_mul(&r) == A`.
     ///
     /// # Examples
     /// ```
@@ -185,15 +185,10 @@ mod householder_tests {
         assert_eq!(r.shape(), input.shape());
         assert_eq!(r, r_from_householder);
         assert!(q_from_householder.approx_eq(&q.clone(), margin));
+        assert!(q.mat_mul(&r).unwrap().approx_eq(&input, margin));
         assert!(q
-            .clone()
-            .mat_mul(r.clone())
-            .unwrap()
-            .approx_eq(&input, margin));
-        assert!(q
-            .clone()
             .transpose()
-            .mat_mul(q.clone())
+            .mat_mul(&q)
             .unwrap()
             .approx_eq(&Matrix::eye(q.rows()), margin));
         for row in 0..r.rows() {
@@ -216,15 +211,11 @@ mod householder_tests {
         assert_eq!(r.shape(), input.shape());
         assert_eq!(r, r_from_householder);
         assert!(q_from_householder.approx_eq(&q.clone(), margin));
-        assert!(q
-            .clone()
-            .mat_mul(r.clone())
-            .unwrap()
-            .approx_eq(&input, margin));
+        assert!(q.mat_mul(&r).unwrap().approx_eq(&input, margin));
         assert!(q
             .clone()
             .conj_transpose()
-            .mat_mul(q.clone())
+            .mat_mul(&q)
             .unwrap()
             .approx_eq(&Matrix::eye(q.rows()), margin));
         for row in 0..r.rows() {
@@ -252,7 +243,7 @@ mod householder_tests {
                 .all(|x| { x.abs() <= 1e-10 }));
         }
         assert!(q1
-            .mat_mul(r1.clone())
+            .mat_mul(&r1)
             .unwrap()
             .approx_eq(&m1.clone(), Tol::absolute(1e-10)));
 
@@ -284,7 +275,7 @@ mod householder_tests {
                 .all(|x| x.abs() <= 1e-10));
         }
         assert!(q2
-            .mat_mul(r2.clone())
+            .mat_mul(&r2)
             .unwrap()
             .approx_eq(&m2, Tol::absolute(1e-10)));
 
@@ -315,7 +306,7 @@ mod householder_tests {
                 .all(|x| x.abs() <= 1e-10));
         }
         assert!(q3
-            .mat_mul(r3.clone())
+            .mat_mul(&r3)
             .unwrap()
             .approx_eq(&m3, Tol::absolute(1e-10)));
     }
@@ -362,7 +353,7 @@ mod householder_tests {
                 .all(|x| { x.abs() <= 1e-10 }));
         }
         assert!(q1
-            .mat_mul(r1.clone())
+            .mat_mul(&r1)
             .unwrap()
             .approx_eq(&m1, Tol::absolute(1e-10)));
 
@@ -398,7 +389,7 @@ mod householder_tests {
                 .all(|x| x.abs() <= 1e-10));
         }
         assert!(q2
-            .mat_mul(r2.clone())
+            .mat_mul(&r2)
             .unwrap()
             .approx_eq(&m2, Tol::absolute(1e-10)));
     }
@@ -552,7 +543,7 @@ mod householder_tests {
         let right_target = right_parent.slice_mut(1..4, 1..4).unwrap();
         // SAFETY: The target is 3×3, matching the matrix used to construct these reflectors.
         unsafe { reflectors.apply_right_unchecked(right_target) };
-        let expected_right = b.clone().mat_mul(q.clone()).unwrap();
+        let expected_right = b.mat_mul(&q).unwrap();
         let actual_right = right_parent
             .slice(1..4, 1..4)
             .unwrap()
@@ -573,7 +564,7 @@ mod householder_tests {
         let left_target = left_parent.slice_mut(1..4, 1..4).unwrap();
         // SAFETY: The target is 3×3, matching the matrix used to construct these reflectors.
         unsafe { reflectors.apply_conj_transpose_left_unchecked(left_target) };
-        let expected_left = q.conj_transpose().mat_mul(b).unwrap();
+        let expected_left = q.conj_transpose().mat_mul(&b).unwrap();
         let actual_left = left_parent
             .slice(1..4, 1..4)
             .unwrap()
@@ -593,11 +584,10 @@ mod householder_tests {
         let tol = Tol::absolute(1e-4);
         let a = Matrix::<f32>::new(3, 2, vec![1.0, 2.0, -3.0, 4.0, 5.0, -6.0]).unwrap();
         let Qr { q, r } = a.clone().householder();
-        assert!(q.clone().mat_mul(r.clone()).unwrap().approx_eq(&a, tol));
+        assert!(q.mat_mul(&r).unwrap().approx_eq(&a, tol));
         assert!(q
-            .clone()
             .transpose()
-            .mat_mul(q)
+            .mat_mul(&q)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
         assert!(r[(1, 0)].approx_eq(&0.0, tol) && r[(2, 0)].approx_eq(&0.0, tol));
@@ -611,11 +601,11 @@ mod householder_tests {
         )
         .unwrap();
         let Qr { q, r } = ac.clone().householder();
-        assert!(q.clone().mat_mul(r.clone()).unwrap().approx_eq(&ac, tol));
+        assert!(q.mat_mul(&r).unwrap().approx_eq(&ac, tol));
         assert!(q
             .clone()
             .conj_transpose()
-            .mat_mul(q)
+            .mat_mul(&q)
             .unwrap()
             .approx_eq(&Matrix::identity(2), tol));
         assert!(r[(1, 0)].approx_eq(&Complex32::ZERO, tol));
@@ -628,14 +618,12 @@ mod householder_tests {
             let scaled = a.clone() * scale;
             let Qr { q, r } = scaled.clone().householder();
             assert!(q
-                .clone()
-                .mat_mul(r.clone())
+                .mat_mul(&r)
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
             assert!(q
-                .clone()
                 .transpose()
-                .mat_mul(q)
+                .mat_mul(&q)
                 .unwrap()
                 .approx_eq(&Matrix::identity(3), Tol::absolute(1e-12)));
             assert_eq!((r[(1, 0)], r[(2, 0)], r[(2, 1)]), (0.0, 0.0, 0.0));
@@ -649,8 +637,7 @@ mod householder_tests {
             let scaled = a.clone() * scale;
             let Qr { q, r } = scaled.clone().householder();
             assert!(q
-                .clone()
-                .mat_mul(r.clone())
+                .mat_mul(&r)
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
             assert_eq!((r[(1, 0)], r[(2, 0)], r[(2, 1)]), (0.0, 0.0, 0.0));
@@ -661,14 +648,12 @@ mod householder_tests {
             let scaled = a.clone() * scale;
             let Qr { q, r } = scaled.clone().householder();
             assert!(q
-                .clone()
-                .mat_mul(r.clone())
+                .mat_mul(&r)
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-5 * scale)));
             assert!(q
-                .clone()
                 .transpose()
-                .mat_mul(q)
+                .mat_mul(&q)
                 .unwrap()
                 .approx_eq(&Matrix::identity(3), Tol::absolute(1e-5)));
             assert_eq!((r[(1, 0)], r[(2, 0)], r[(2, 1)]), (0.0, 0.0, 0.0));

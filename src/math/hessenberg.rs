@@ -66,7 +66,7 @@ pub struct HessenbergRaw<T> {
 impl<T: Scalar> Matrix<T> {
     /// Computes the upper Hessenberg form for square matrices.
     /// Returns a [`Hessenberg`] with the Hessenberg form `h` and a unitary matrix `q` such that
-    /// `q.mat_mul(h).mat_mul(q.conj_transpose()) == self`.
+    /// `q.mat_mul(&h).mat_mul(&q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
@@ -105,7 +105,7 @@ impl<T: Scalar> Matrix<T> {
     /// Returns a [`HessenbergRaw`] with the Hessenberg form `h` and the `reflectors` that `Q` is
     /// the product of. `Q` is a unitary matrix, formed with
     /// [`HouseholderReflectors::accumulate`], such that
-    /// `Q.mat_mul(h).mat_mul(Q.conj_transpose()) == self`.
+    /// `Q.mat_mul(&h).mat_mul(&Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
@@ -136,7 +136,7 @@ impl<T: Scalar> Matrix<T> {
 
     /// Computes the lower Hessenberg form for square matrices.
     /// Returns a [`Hessenberg`] with the Hessenberg form `h` and a unitary matrix `q` such that
-    /// `q.mat_mul(h).mat_mul(q.conj_transpose()) == self`.
+    /// `q.mat_mul(&h).mat_mul(&q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
@@ -171,7 +171,7 @@ impl<T: Scalar> Matrix<T> {
     /// Returns a [`HessenbergRaw`] with the Hessenberg form `h` and the `reflectors` that `Q` is
     /// the product of. `Q` is a unitary matrix, formed with
     /// [`HouseholderReflectors::accumulate`], such that
-    /// `Q.mat_mul(h).mat_mul(Q.conj_transpose()) == self`.
+    /// `Q.mat_mul(&h).mat_mul(&Q.conj_transpose()) == self`.
     /// This fails if the matrix is not square.
     ///
     /// # Examples
@@ -353,12 +353,7 @@ mod hessenberg_tests {
 
         if input.rows() != 0 {
             for (h, q) in [(upper, upper_q), (lower, lower_q)] {
-                let reconstructed = q
-                    .clone()
-                    .mat_mul(h.clone())
-                    .unwrap()
-                    .mat_mul(q.transpose())
-                    .unwrap();
+                let reconstructed = q.mat_mul(&h).unwrap().mat_mul(&q.transpose()).unwrap();
                 assert!(reconstructed.approx_eq(&input.clone(), Tol::absolute(1e-10)));
             }
         }
@@ -413,12 +408,7 @@ mod hessenberg_tests {
 
         if input.rows() != 0 {
             for (h, q) in [(upper, upper_q), (lower, lower_q)] {
-                let reconstructed = q
-                    .clone()
-                    .mat_mul(h.clone())
-                    .unwrap()
-                    .mat_mul(q.conj_transpose())
-                    .unwrap();
+                let reconstructed = q.mat_mul(&h).unwrap().mat_mul(&q.conj_transpose()).unwrap();
                 assert!(reconstructed.approx_eq(&input.clone(), Tol::absolute(1e-10)));
             }
         }
@@ -479,9 +469,9 @@ mod hessenberg_tests {
         assert!(h1.approx_eq(
             &(q1.clone()
                 .conj_transpose()
-                .mat_mul_mt(m1.clone())
+                .mat_mul_mt(&m1)
                 .unwrap()
-                .mat_mul_mt(q1.clone())
+                .mat_mul_mt(&q1)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -523,11 +513,10 @@ mod hessenberg_tests {
 
         assert!(h2.clone().approx_eq(&h2_ans, Tol::absolute(1e-10)));
         assert!(h2.approx_eq(
-            &(q2.clone()
-                .transpose()
-                .mat_mul_mt(m2.clone())
+            &(q2.transpose()
+                .mat_mul_mt(&m2)
                 .unwrap()
-                .mat_mul_mt(q2.clone())
+                .mat_mul_mt(&q2)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -597,9 +586,9 @@ mod hessenberg_tests {
         assert!(h1.approx_eq(
             &(q1.clone()
                 .conj_transpose()
-                .mat_mul_mt(m1.clone())
+                .mat_mul_mt(&m1)
                 .unwrap()
-                .mat_mul_mt(q1.clone())
+                .mat_mul_mt(&q1)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -641,11 +630,10 @@ mod hessenberg_tests {
 
         assert!(h2.clone().approx_eq(&h2_ans, Tol::absolute(1e-10)));
         assert!(h2.approx_eq(
-            &(q2.clone()
-                .transpose()
-                .mat_mul_mt(m2.clone())
+            &(q2.transpose()
+                .mat_mul_mt(&m2)
                 .unwrap()
-                .mat_mul_mt(q2.clone())
+                .mat_mul_mt(&q2)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -776,17 +764,16 @@ mod hessenberg_tests {
             }
         }
         assert!(h1.approx_eq(
-            &(q1.clone()
-                .transpose()
-                .mat_mul_mt(m1.clone())
+            &(q1.transpose()
+                .mat_mul_mt(&m1)
                 .unwrap()
-                .mat_mul_mt(q1.clone())
+                .mat_mul_mt(&q1)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
         assert!(!q1.clone().approx_eq(&Matrix::eye(5), Tol::absolute(1e-10)));
 
-        let Hessenberg { h: h1, q: q1 } = m1.clone().transpose_mt().lower_hessenberg().unwrap();
+        let Hessenberg { h: h1, q: q1 } = m1.transpose_mt().lower_hessenberg().unwrap();
         for i in 0..h1.rows() {
             for j in 0..h1.cols() {
                 if j > i + 1 {
@@ -795,11 +782,10 @@ mod hessenberg_tests {
             }
         }
         assert!(h1.approx_eq(
-            &(q1.clone()
-                .transpose()
-                .mat_mul_mt(m1.clone().clone().transpose_mt())
+            &(q1.transpose()
+                .mat_mul_mt(&m1.transpose_mt())
                 .unwrap()
-                .mat_mul_mt(q1.clone())
+                .mat_mul_mt(&q1)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -848,9 +834,9 @@ mod hessenberg_tests {
         assert!(h2.approx_eq(
             &(q2.clone()
                 .conj_transpose()
-                .mat_mul_mt(m2.clone())
+                .mat_mul_mt(&m2)
                 .unwrap()
-                .mat_mul_mt(q2.clone())
+                .mat_mul_mt(&q2)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -868,9 +854,9 @@ mod hessenberg_tests {
         assert!(h2.approx_eq(
             &(q2.clone()
                 .conj_transpose()
-                .mat_mul_mt(m2.clone().conj_transpose_mt())
+                .mat_mul_mt(&m2.clone().conj_transpose_mt())
                 .unwrap()
-                .mat_mul_mt(q2.clone())
+                .mat_mul_mt(&q2)
                 .unwrap()),
             Tol::absolute(1e-10)
         ));
@@ -953,10 +939,9 @@ mod hessenberg_tests {
         .unwrap();
         let Hessenberg { h, q } = a.clone().upper_hessenberg().unwrap();
         assert!(q
-            .clone()
-            .mat_mul(h.clone())
+            .mat_mul(&h)
             .unwrap()
-            .mat_mul(q.transpose())
+            .mat_mul(&q.transpose())
             .unwrap()
             .approx_eq(&a, tol));
         for r in 2..4 {
@@ -984,10 +969,9 @@ mod hessenberg_tests {
         .unwrap();
         let Hessenberg { h, q } = ac.clone().upper_hessenberg().unwrap();
         assert!(q
-            .clone()
-            .mat_mul(h.clone())
+            .mat_mul(&h)
             .unwrap()
-            .mat_mul(q.conj_transpose())
+            .mat_mul(&q.conj_transpose())
             .unwrap()
             .approx_eq(&ac, tol));
         assert!(h[(2, 0)].approx_eq(&Complex32::ZERO, tol));
@@ -1060,10 +1044,9 @@ mod hessenberg_tests {
             let scaled = a.clone() * scale;
             let Hessenberg { h, q } = scaled.clone().upper_hessenberg().unwrap();
             assert!(q
-                .clone()
-                .mat_mul(h.clone())
+                .mat_mul(&h)
                 .unwrap()
-                .mat_mul(q.transpose())
+                .mat_mul(&q.transpose())
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
             assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));
@@ -1080,10 +1063,9 @@ mod hessenberg_tests {
             let scaled = a.clone() * scale;
             let Hessenberg { h, q } = scaled.clone().upper_hessenberg().unwrap();
             assert!(q
-                .clone()
-                .mat_mul(h.clone())
+                .mat_mul(&h)
                 .unwrap()
-                .mat_mul(q.transpose())
+                .mat_mul(&q.transpose())
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-12 * scale)));
             assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));
@@ -1094,10 +1076,9 @@ mod hessenberg_tests {
             let scaled = a.clone() * scale;
             let Hessenberg { h, q } = scaled.clone().upper_hessenberg().unwrap();
             assert!(q
-                .clone()
-                .mat_mul(h.clone())
+                .mat_mul(&h)
                 .unwrap()
-                .mat_mul(q.transpose())
+                .mat_mul(&q.transpose())
                 .unwrap()
                 .approx_eq(&scaled, Tol::absolute(1e-5 * scale)));
             assert_eq!((h[(2, 0)], h[(3, 0)], h[(3, 1)]), (0.0, 0.0, 0.0));

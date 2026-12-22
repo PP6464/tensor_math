@@ -105,6 +105,16 @@ path = "benches/math/transformation_rank.rs"
 harness = false
 
 [[bench]]
+name = "gemm"
+path = "benches/math/gemm.rs"
+harness = false
+
+[[bench]]
+name = "mat_vec_mul"
+path = "benches/math/mat_vec_mul.rs"
+harness = false
+
+[[bench]]
 name = "gram_schmidt"
 path = "benches/math/gram_schmidt.rs"
 harness = false

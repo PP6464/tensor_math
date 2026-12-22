@@ -57,6 +57,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     /// infinity already in `self` does not carry over. Likewise, when `alpha` is zero the product
     /// is not computed, and `self` is only scaled by `beta`.
     ///
+    /// `m1` and `m2` are borrowed and left unchanged, so they can be reused across calls.
+    ///
     /// This fails if the matrices are not multiplicatively compatible or if the product does not
     /// have the same shape as this matrix.
     ///
@@ -69,21 +71,21 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     ///
     /// // Add the product
     /// let mut accumulator = Matrix::new(2, 2, vec![1, 1, 1, 1]).unwrap();
-    /// accumulator.gemm(1, left.clone(), right.clone(), 1).unwrap();
+    /// accumulator.gemm(1, &left, &right, 1).unwrap();
     /// assert_eq!(accumulator, Matrix::new(2, 2, vec![4, 5, 7, 9]).unwrap());
     ///
     /// // Subtract twice the product from 10 times the matrix
-    /// accumulator.gemm(-2, left, right, 10).unwrap();
+    /// accumulator.gemm(-2, &left, &right, 10).unwrap();
     /// assert_eq!(accumulator, Matrix::new(2, 2, vec![34, 42, 58, 74]).unwrap());
     /// ```
     pub fn gemm(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) -> Result<(), TensorErrors> {
-        validate_gemm_shapes(self.shape(), self.rows, self.cols, &m1, &m2, "gemm")?;
+        validate_gemm_shapes(self.shape(), self.rows, self.cols, m1, m2, "gemm")?;
 
         // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_unchecked(alpha, m1, m2, beta) };
@@ -97,8 +99,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     pub(crate) unsafe fn gemm_unchecked(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) {
         debug_assert!(
@@ -142,8 +144,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     /// let mut accumulator = Matrix::new(1, 1, vec![1.0]).unwrap();
     /// accumulator.gemm_mt(
     ///     1.0,
-    ///     Matrix::new(1, 2, vec![1.0, 2.0]).unwrap(),
-    ///     Matrix::new(2, 1, vec![3.0, 4.0]).unwrap(),
+    ///     &Matrix::new(1, 2, vec![1.0, 2.0]).unwrap(),
+    ///     &Matrix::new(2, 1, vec![3.0, 4.0]).unwrap(),
     ///     1.0,
     /// ).unwrap();
     /// assert_eq!(accumulator[(0, 0)], 12.0);
@@ -152,8 +154,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     /// let mut overwritten = Matrix::new(1, 1, vec![f64::NAN]).unwrap();
     /// overwritten.gemm_mt(
     ///     0.5,
-    ///     Matrix::new(1, 2, vec![1.0, 2.0]).unwrap(),
-    ///     Matrix::new(2, 1, vec![3.0, 4.0]).unwrap(),
+    ///     &Matrix::new(1, 2, vec![1.0, 2.0]).unwrap(),
+    ///     &Matrix::new(2, 1, vec![3.0, 4.0]).unwrap(),
     ///     0.0,
     /// ).unwrap();
     /// assert_eq!(overwritten[(0, 0)], 5.5);
@@ -161,14 +163,14 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     pub fn gemm_mt(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) -> Result<(), TensorErrors>
     where
         T: Send + Sync,
     {
-        validate_gemm_shapes(self.shape(), self.rows, self.cols, &m1, &m2, "gemm_mt")?;
+        validate_gemm_shapes(self.shape(), self.rows, self.cols, m1, m2, "gemm_mt")?;
 
         // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_unchecked_mt(alpha, m1, m2, beta) };
@@ -182,8 +184,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     pub(crate) unsafe fn gemm_unchecked_mt(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) where
         T: Send + Sync,
@@ -233,23 +235,23 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     ///
     /// let mut backing = Matrix::new(2, 2, vec![1, 0, 0, 0]).unwrap();
     /// backing.slice_mut(0..1, 0..1).unwrap()
-    ///     .gemm(1, Matrix::new(1, 1, vec![2]).unwrap(), Matrix::new(1, 1, vec![3]).unwrap(), 1)
+    ///     .gemm(1, &Matrix::new(1, 1, vec![2]).unwrap(), &Matrix::new(1, 1, vec![3]).unwrap(), 1)
     ///     .unwrap();
     /// assert_eq!(backing[(0, 0)], 7);
     ///
     /// backing.slice_mut(0..1, 0..1).unwrap()
-    ///     .gemm(-1, Matrix::new(1, 1, vec![2]).unwrap(), Matrix::new(1, 1, vec![3]).unwrap(), 1)
+    ///     .gemm(-1, &Matrix::new(1, 1, vec![2]).unwrap(), &Matrix::new(1, 1, vec![3]).unwrap(), 1)
     ///     .unwrap();
     /// assert_eq!(backing[(0, 0)], 1);
     /// ```
     pub fn gemm(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) -> Result<(), TensorErrors> {
-        validate_gemm_shapes(self.shape(), self.rows(), self.cols(), &m1, &m2, "gemm")?;
+        validate_gemm_shapes(self.shape(), self.rows(), self.cols(), m1, m2, "gemm")?;
 
         // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_unchecked(alpha, m1, m2, beta) };
@@ -264,8 +266,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     pub(crate) unsafe fn gemm_unchecked(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) {
         debug_assert!(
@@ -310,8 +312,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     /// let mut backing = Matrix::new(1, 1, vec![10.0]).unwrap();
     /// backing.slice_mut(0..1, 0..1).unwrap().gemm_mt(
     ///     -1.0,
-    ///     Matrix::new(1, 1, vec![2.0]).unwrap(),
-    ///     Matrix::new(1, 1, vec![3.0]).unwrap(),
+    ///     &Matrix::new(1, 1, vec![2.0]).unwrap(),
+    ///     &Matrix::new(1, 1, vec![3.0]).unwrap(),
     ///     1.0,
     /// ).unwrap();
     /// assert_eq!(backing[(0, 0)], 4.0);
@@ -319,14 +321,14 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     pub fn gemm_mt(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) -> Result<(), TensorErrors>
     where
         T: Send + Sync,
     {
-        validate_gemm_shapes(self.shape(), self.rows(), self.cols(), &m1, &m2, "gemm_mt")?;
+        validate_gemm_shapes(self.shape(), self.rows(), self.cols(), m1, m2, "gemm_mt")?;
 
         // SAFETY: The preceding checks require compatible inner dimensions and match the product shape to `self`.
         unsafe { self.gemm_unchecked_mt(alpha, m1, m2, beta) };
@@ -341,8 +343,8 @@ impl<T: Add<Output = T> + AddAssign + Mul<Output = T> + Zero + One + PartialEq +
     pub(crate) unsafe fn gemm_unchecked_mt(
         &mut self,
         alpha: T,
-        m1: Matrix<T>,
-        m2: Matrix<T>,
+        m1: &Matrix<T>,
+        m2: &Matrix<T>,
         beta: T,
     ) where
         T: Send + Sync,
@@ -389,33 +391,58 @@ mod tests {
     }
 
     #[test]
+    fn gemm_leaves_both_operands_unchanged() {
+        let (left, right) = operands();
+        let (left_before, right_before) = (left.clone(), right.clone());
+
+        let mut output = Matrix::new(2, 2, vec![0, 0, 0, 0]).unwrap();
+        output.gemm(1, &left, &right, 0).unwrap();
+        output.gemm_mt(1, &left, &right, 1).unwrap();
+        let mut backing = Matrix::new(3, 3, vec![0; 9]).unwrap();
+        let mut slice = backing.slice_mut(1..3, 1..3).unwrap();
+        slice.gemm(1, &left, &right, 0).unwrap();
+        slice.gemm_mt(1, &left, &right, 1).unwrap();
+
+        assert_eq!(left, left_before);
+        assert_eq!(right, right_before);
+        // Each target received the product twice.
+        assert_eq!(output.elements(), &[38, 44, 86, 100]);
+        assert_eq!(backing.elements(), &[0, 0, 0, 0, 38, 44, 0, 86, 100]);
+
+        // The same matrix may be both operands.
+        let mut squared = Matrix::new(2, 2, vec![0, 0, 0, 0]).unwrap();
+        squared.gemm(1, &left, &left, 0).unwrap();
+        assert_eq!(squared.elements(), &[7, 10, 15, 22]);
+    }
+
+    #[test]
     fn matrix_gemm_add_and_sub_serial_and_parallel() {
         let (left, right) = operands();
         let mut output = Matrix::new(2, 2, vec![10, 10, 10, 10]).unwrap();
-        output.gemm(1, left.clone(), right.clone(), 1).unwrap();
+        output.gemm(1, &left, &right, 1).unwrap();
         assert_eq!(output.elements(), &[29, 32, 53, 60]);
-        output.gemm(-1, left.clone(), right.clone(), 1).unwrap();
+        output.gemm(-1, &left, &right, 1).unwrap();
         assert_eq!(output.elements(), &[10, 10, 10, 10]);
 
-        output.gemm_mt(1, left.clone(), right.clone(), 1).unwrap();
+        output.gemm_mt(1, &left, &right, 1).unwrap();
         assert_eq!(output.elements(), &[29, 32, 53, 60]);
-        output.gemm_mt(-1, left.clone(), right.clone(), 1).unwrap();
+        output.gemm_mt(-1, &left, &right, 1).unwrap();
         assert_eq!(output.elements(), &[10, 10, 10, 10]);
 
         let mut empty = Matrix::<i32>::new(0, 2, vec![]).unwrap();
         empty
             .gemm(
                 1,
-                Matrix::new(0, 3, vec![]).unwrap(),
-                Matrix::new(3, 2, vec![0; 6]).unwrap(),
+                &Matrix::new(0, 3, vec![]).unwrap(),
+                &Matrix::new(3, 2, vec![0; 6]).unwrap(),
                 1,
             )
             .unwrap();
         empty
             .gemm_mt(
                 -1,
-                Matrix::new(0, 3, vec![]).unwrap(),
-                Matrix::new(3, 2, vec![0; 6]).unwrap(),
+                &Matrix::new(0, 3, vec![]).unwrap(),
+                &Matrix::new(3, 2, vec![0; 6]).unwrap(),
                 1,
             )
             .unwrap();
@@ -424,8 +451,8 @@ mod tests {
         assert!(matches!(
             output.gemm(
                 1,
-                Matrix::new(2, 3, vec![0; 6]).unwrap(),
-                Matrix::new(2, 2, vec![0; 4]).unwrap(),
+                &Matrix::new(2, 3, vec![0; 6]).unwrap(),
+                &Matrix::new(2, 2, vec![0; 4]).unwrap(),
                 1
             ),
             Err(TensorErrors::IncompatibleShapes { op: "gemm", .. })
@@ -433,8 +460,8 @@ mod tests {
         assert!(matches!(
             output.gemm_mt(
                 -1,
-                Matrix::new(2, 2, vec![0; 4]).unwrap(),
-                Matrix::new(2, 3, vec![0; 6]).unwrap(),
+                &Matrix::new(2, 2, vec![0; 4]).unwrap(),
+                &Matrix::new(2, 3, vec![0; 6]).unwrap(),
                 1
             ),
             Err(TensorErrors::IncompatibleShapes { op: "gemm_mt", .. })
@@ -449,19 +476,19 @@ mod tests {
         let mut backing = Matrix::new(4, 4, vec![0; 16]).unwrap();
         {
             let mut slice = backing.slice_mut(1..3, 1..3).unwrap();
-            slice.gemm(1, left.clone(), right.clone(), 1).unwrap();
+            slice.gemm(1, &left, &right, 1).unwrap();
             assert_eq!(slice.clone_into_matrix().elements(), &[19, 22, 43, 50]);
-            slice.gemm(-1, left.clone(), right.clone(), 1).unwrap();
+            slice.gemm(-1, &left, &right, 1).unwrap();
             assert_eq!(slice.clone_into_matrix().elements(), &[0, 0, 0, 0]);
-            slice.gemm_mt(1, left.clone(), right.clone(), 1).unwrap();
-            slice.gemm_mt(-1, left.clone(), right.clone(), 1).unwrap();
+            slice.gemm_mt(1, &left, &right, 1).unwrap();
+            slice.gemm_mt(-1, &left, &right, 1).unwrap();
             assert_eq!(slice.clone_into_matrix().elements(), &[0, 0, 0, 0]);
 
             assert!(matches!(
                 slice.gemm(
                     1,
-                    Matrix::new(2, 3, vec![0; 6]).unwrap(),
-                    Matrix::new(2, 2, vec![0; 4]).unwrap(),
+                    &Matrix::new(2, 3, vec![0; 6]).unwrap(),
+                    &Matrix::new(2, 2, vec![0; 4]).unwrap(),
                     1
                 ),
                 Err(TensorErrors::IncompatibleShapes { .. })
@@ -469,8 +496,8 @@ mod tests {
             assert!(matches!(
                 slice.gemm_mt(
                     -1,
-                    Matrix::new(2, 2, vec![0; 4]).unwrap(),
-                    Matrix::new(2, 3, vec![0; 6]).unwrap(),
+                    &Matrix::new(2, 2, vec![0; 4]).unwrap(),
+                    &Matrix::new(2, 3, vec![0; 6]).unwrap(),
                     1
                 ),
                 Err(TensorErrors::IncompatibleShapes { .. })
@@ -487,13 +514,11 @@ mod tests {
         let expected = [55, 62, 123, 142];
 
         let mut serial = start.clone();
-        serial.gemm(3, left.clone(), right.clone(), -2).unwrap();
+        serial.gemm(3, &left, &right, -2).unwrap();
         assert_eq!(serial.elements(), &expected);
 
         let mut parallel = start.clone();
-        parallel
-            .gemm_mt(3, left.clone(), right.clone(), -2)
-            .unwrap();
+        parallel.gemm_mt(3, &left, &right, -2).unwrap();
         assert_eq!(parallel.elements(), &expected);
 
         let mut backing = Matrix::new(4, 4, vec![7; 16]).unwrap();
@@ -505,7 +530,7 @@ mod tests {
         backing
             .slice_mut(1..3, 1..3)
             .unwrap()
-            .gemm(3, left.clone(), right.clone(), -2)
+            .gemm(3, &left, &right, -2)
             .unwrap();
         assert_eq!(
             backing
@@ -523,7 +548,7 @@ mod tests {
         backing
             .slice_mut(1..3, 1..3)
             .unwrap()
-            .gemm_mt(3, left, right, -2)
+            .gemm_mt(3, &left, &right, -2)
             .unwrap();
         assert_eq!(
             backing
@@ -545,21 +570,19 @@ mod tests {
 
         let mut serial =
             Matrix::new(2, 2, vec![f64::NAN, f64::INFINITY, -f64::INFINITY, 1.0]).unwrap();
-        serial.gemm(0.5, left.clone(), right.clone(), 0.0).unwrap();
+        serial.gemm(0.5, &left, &right, 0.0).unwrap();
         assert_eq!(serial.elements(), &expected);
 
         let mut parallel =
             Matrix::new(2, 2, vec![f64::NAN, f64::INFINITY, -f64::INFINITY, 1.0]).unwrap();
-        parallel
-            .gemm_mt(0.5, left.clone(), right.clone(), 0.0)
-            .unwrap();
+        parallel.gemm_mt(0.5, &left, &right, 0.0).unwrap();
         assert_eq!(parallel.elements(), &expected);
 
         let mut backing = Matrix::new(3, 3, vec![f64::NAN; 9]).unwrap();
         backing
             .slice_mut(0..2, 1..3)
             .unwrap()
-            .gemm(0.5, left.clone(), right.clone(), 0.0)
+            .gemm(0.5, &left, &right, 0.0)
             .unwrap();
         assert_eq!(
             backing
@@ -573,7 +596,7 @@ mod tests {
         backing
             .slice_mut(1..3, 0..2)
             .unwrap()
-            .gemm_mt(0.5, left, right, 0.0)
+            .gemm_mt(0.5, &left, &right, 0.0)
             .unwrap();
         assert_eq!(
             backing
@@ -592,29 +615,25 @@ mod tests {
         let right = Matrix::new(2, 2, vec![f64::INFINITY; 4]).unwrap();
 
         let mut serial = Matrix::new(2, 2, vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-        serial.gemm(0.0, left.clone(), right.clone(), 2.0).unwrap();
+        serial.gemm(0.0, &left, &right, 2.0).unwrap();
         assert_eq!(serial.elements(), &[2.0, 4.0, 6.0, 8.0]);
-        serial
-            .gemm_mt(0.0, left.clone(), right.clone(), 1.0)
-            .unwrap();
+        serial.gemm_mt(0.0, &left, &right, 1.0).unwrap();
         assert_eq!(serial.elements(), &[2.0, 4.0, 6.0, 8.0]);
-        serial
-            .gemm_mt(0.0, left.clone(), right.clone(), -0.5)
-            .unwrap();
+        serial.gemm_mt(0.0, &left, &right, -0.5).unwrap();
         assert_eq!(serial.elements(), &[-1.0, -2.0, -3.0, -4.0]);
-        serial.gemm(0.0, left.clone(), right.clone(), 0.0).unwrap();
+        serial.gemm(0.0, &left, &right, 0.0).unwrap();
         assert_eq!(serial.elements(), &[0.0; 4]);
 
         let mut backing = Matrix::new(3, 3, vec![1.0; 9]).unwrap();
         backing
             .slice_mut(1..3, 1..3)
             .unwrap()
-            .gemm(0.0, left.clone(), right.clone(), 3.0)
+            .gemm(0.0, &left, &right, 3.0)
             .unwrap();
         backing
             .slice_mut(0..2, 0..2)
             .unwrap()
-            .gemm_mt(0.0, left, right, 0.0)
+            .gemm_mt(0.0, &left, &right, 0.0)
             .unwrap();
         assert_eq!(
             backing.elements(),
@@ -628,21 +647,21 @@ mod tests {
         let left = Matrix::<i32>::new(2, 0, vec![]).unwrap();
         let right = Matrix::<i32>::new(0, 3, vec![]).unwrap();
 
-        output.gemm(1, left.clone(), right.clone(), 1).unwrap();
-        output.gemm_mt(-1, left.clone(), right.clone(), 1).unwrap();
+        output.gemm(1, &left, &right, 1).unwrap();
+        output.gemm_mt(-1, &left, &right, 1).unwrap();
         assert_eq!(output.elements(), &[1, 2, 3, 4, 5, 6]);
         // An empty inner dimension gives a zero product, so only the beta scaling remains.
-        output.gemm(5, left.clone(), right.clone(), 2).unwrap();
+        output.gemm(5, &left, &right, 2).unwrap();
         assert_eq!(output.elements(), &[2, 4, 6, 8, 10, 12]);
-        output.gemm_mt(5, left, right, 0).unwrap();
+        output.gemm_mt(5, &left, &right, 0).unwrap();
         assert_eq!(output.elements(), &[0; 6]);
 
         let mut empty_rows = Matrix::<i32>::new(0, 3, vec![]).unwrap();
         empty_rows
             .gemm_mt(
                 1,
-                Matrix::new(0, 2, vec![]).unwrap(),
-                Matrix::new(2, 3, vec![1; 6]).unwrap(),
+                &Matrix::new(0, 2, vec![]).unwrap(),
+                &Matrix::new(2, 3, vec![1; 6]).unwrap(),
                 1,
             )
             .unwrap();
@@ -650,8 +669,8 @@ mod tests {
         empty_cols
             .gemm(
                 -1,
-                Matrix::new(2, 3, vec![1; 6]).unwrap(),
-                Matrix::new(3, 0, vec![]).unwrap(),
+                &Matrix::new(2, 3, vec![1; 6]).unwrap(),
+                &Matrix::new(3, 0, vec![]).unwrap(),
                 1,
             )
             .unwrap();
@@ -663,8 +682,8 @@ mod tests {
         slice
             .gemm_mt(
                 1,
-                Matrix::new(2, 0, vec![]).unwrap(),
-                Matrix::new(0, 3, vec![]).unwrap(),
+                &Matrix::new(2, 0, vec![]).unwrap(),
+                &Matrix::new(0, 3, vec![]).unwrap(),
                 1,
             )
             .unwrap();
@@ -743,24 +762,19 @@ mod noncommutative_gemm_tests {
         let zeros = Matrix::new(2, 2, vec![NC::zero(); 4]).unwrap();
 
         let mut out = zeros.clone();
-        out.gemm(NC::one(), left.clone(), right.clone(), NC::one())
-            .unwrap();
+        out.gemm(NC::one(), &left, &right, NC::one()).unwrap();
         assert_eq!(out, expected);
-        out.gemm(NC::one(), left.clone(), right.clone(), NC::zero())
-            .unwrap();
+        out.gemm(NC::one(), &left, &right, NC::zero()).unwrap();
         assert_eq!(out, expected);
         let mut out = zeros.clone();
-        out.gemm_mt(NC::one(), left.clone(), right.clone(), NC::one())
-            .unwrap();
+        out.gemm_mt(NC::one(), &left, &right, NC::one()).unwrap();
         assert_eq!(out, expected);
 
         let mut backing = Matrix::new(4, 4, vec![NC::zero(); 16]).unwrap();
         let mut slice = backing.slice_mut(1..3, 1..3).unwrap();
-        slice
-            .gemm(NC::one(), left.clone(), right.clone(), NC::one())
-            .unwrap();
+        slice.gemm(NC::one(), &left, &right, NC::one()).unwrap();
         assert_eq!(slice.clone_into_matrix(), expected);
-        slice.gemm_mt(NC::one(), left, right, NC::zero()).unwrap();
+        slice.gemm_mt(NC::one(), &left, &right, NC::zero()).unwrap();
         assert_eq!(slice.clone_into_matrix(), expected);
     }
 
@@ -782,13 +796,13 @@ mod noncommutative_gemm_tests {
 
         let mut serial = start.clone();
         serial
-            .gemm(alpha.clone(), left.clone(), right.clone(), beta.clone())
+            .gemm(alpha.clone(), &left, &right, beta.clone())
             .unwrap();
         assert_eq!(serial, expected);
 
         let mut parallel = start.clone();
         parallel
-            .gemm_mt(alpha.clone(), left.clone(), right.clone(), beta.clone())
+            .gemm_mt(alpha.clone(), &left, &right, beta.clone())
             .unwrap();
         assert_eq!(parallel, expected);
 
@@ -796,11 +810,11 @@ mod noncommutative_gemm_tests {
         let mut slice = backing.slice_mut(0..2, 0..2).unwrap();
         slice.set_all(&start).unwrap();
         slice
-            .gemm(alpha.clone(), left.clone(), right.clone(), beta.clone())
+            .gemm(alpha.clone(), &left, &right, beta.clone())
             .unwrap();
         assert_eq!(slice.clone_into_matrix(), expected);
         slice.set_all(&start).unwrap();
-        slice.gemm_mt(alpha, left, right, beta).unwrap();
+        slice.gemm_mt(alpha, &left, &right, beta).unwrap();
         assert_eq!(slice.clone_into_matrix(), expected);
     }
 }

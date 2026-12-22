@@ -125,9 +125,8 @@ mod gram_schmidt_tests {
             Matrix::<f64>::new(3, 3, vec![1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
         let orthogonal_vectors = gram_schmidt(vectors.clone()).unwrap();
         let dot_product = orthogonal_vectors
-            .clone()
             .transpose_mt()
-            .mat_mul_mt(orthogonal_vectors.clone())
+            .mat_mul_mt(&orthogonal_vectors)
             .unwrap();
         let id = Matrix::identity(3);
         assert!(dot_product.approx_eq(&id, Tol::absolute(1e-10)));
@@ -139,7 +138,7 @@ mod gram_schmidt_tests {
         let dot_product_c64 = orthogonal_vectors_c64
             .clone()
             .conj_transpose_mt()
-            .mat_mul_mt(orthogonal_vectors_c64.clone())
+            .mat_mul_mt(&orthogonal_vectors_c64)
             .unwrap();
         let id_c64 = Matrix::identity(3);
         assert!(dot_product_c64.approx_eq(&id_c64, Tol::absolute(1e-10)));
@@ -167,9 +166,8 @@ mod gram_schmidt_tests {
             Matrix::<f32>::new(3, 3, vec![1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
         let orthonormal = gram_schmidt(vectors.clone()).unwrap();
         assert!(orthonormal
-            .clone()
             .transpose()
-            .mat_mul(orthonormal)
+            .mat_mul(&orthonormal)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
 
@@ -178,7 +176,7 @@ mod gram_schmidt_tests {
         assert!(orthonormal
             .clone()
             .conj_transpose()
-            .mat_mul(orthonormal)
+            .mat_mul(&orthonormal)
             .unwrap()
             .approx_eq(&Matrix::identity(3), tol));
     }
@@ -190,9 +188,8 @@ mod gram_schmidt_tests {
         for scale in [1e-30, 1e30] {
             let orthonormal = gram_schmidt(vectors.clone() * scale).unwrap();
             assert!(orthonormal
-                .clone()
                 .transpose()
-                .mat_mul(orthonormal)
+                .mat_mul(&orthonormal)
                 .unwrap()
                 .approx_eq(&Matrix::identity(3), Tol::absolute(1e-12)));
         }
@@ -214,10 +211,10 @@ mod gram_schmidt_tests {
         assert!(q
             .clone()
             .conj_transpose()
-            .mat_mul(q.clone())
+            .mat_mul(q)
             .unwrap()
             .approx_eq(&Matrix::identity(n), tol));
-        let r = q.clone().conj_transpose().mat_mul(vectors.clone()).unwrap();
+        let r = q.clone().conj_transpose().mat_mul(vectors).unwrap();
         for row in 0..n {
             assert!(r[(row, row)].re > 0.0);
             assert!(r[(row, row)].im.approx_eq(&0.0, tol));
@@ -277,9 +274,8 @@ mod gram_schmidt_tests {
         .unwrap();
         let q = gram_schmidt(hilbert.clone()).unwrap();
         assert!(q
-            .clone()
             .transpose()
-            .mat_mul(q.clone())
+            .mat_mul(&q)
             .unwrap()
             .approx_eq(&Matrix::identity(n), Tol::absolute(1e-14)));
         assert_gram_schmidt_of(&hilbert.into_complex(), &q.into_complex(), 1e-10);

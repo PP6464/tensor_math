@@ -123,7 +123,7 @@ impl<T: Scalar> Matrix<T> {
                 .clone_into_matrix()
                 .conj_transpose();
             // C = U_rᴴ B: the coordinates of the projection of B onto the range of A.
-            let mut c = u_r_h.mat_mul_unchecked_mt(b);
+            let mut c = u_r_h.mat_mul_unchecked_mt(&b);
             // σ₀..σ_{r-1} are all above the cutoff, which is positive, so these divisions are
             // finite: the truncated σs, which may be zero, are never divided by. Dividing rather
             // than multiplying by a reciprocal saves a rounding.
@@ -133,7 +133,7 @@ impl<T: Scalar> Matrix<T> {
                 }
             }
             let v_r = v.slice_unchecked(0..n, 0..r).clone_into_matrix();
-            v_r.mat_mul_unchecked_mt(c)
+            v_r.mat_mul_unchecked_mt(&c)
         };
         Ok(x)
     }
@@ -145,7 +145,7 @@ mod least_squares_tests {
     use num::complex::Complex64;
 
     fn product<T: Scalar>(a: &Matrix<T>, b: &Matrix<T>) -> Matrix<T> {
-        a.clone().mat_mul(b.clone()).unwrap()
+        a.mat_mul(b).unwrap()
     }
 
     /// The largest entry of `a - b` in magnitude.
