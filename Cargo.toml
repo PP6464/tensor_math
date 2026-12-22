@@ -65,6 +65,11 @@ path = "benches/math/householder.rs"
 harness = false
 
 [[bench]]
+name = "least_squares"
+path = "benches/math/least_squares.rs"
+harness = false
+
+[[bench]]
 name = "lu_decomp"
 path = "benches/math/lu_decomp.rs"
 harness = false

@@ -31,6 +31,7 @@ pub mod gram_schmidt;
 pub mod hessenberg;
 pub mod householder;
 pub mod kronecker;
+pub mod least_squares;
 pub mod lu_decomp;
 pub mod mat_vec_mul;
 pub mod outer_product;
