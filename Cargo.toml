@@ -2,6 +2,7 @@
 name = "tensor_math"
 version = "0.1.0"
 edition = "2021"
+exclude = ["profile/"]
 
 [dependencies]
 thiserror = "2.0.16"
@@ -11,11 +12,22 @@ rayon = "1.12.0"
 
 [dev-dependencies]
 criterion = "0.8.2"
-rayon = "1.12.0"
 
 [profile.profiling]
 inherits = "release"
 debug = "full"
+
+[[example]]
+name = "profile_hessenberg"
+path = "profile/profile_hessenberg.rs"
+
+[[example]]
+name = "profile_householder"
+path = "profile/profile_householder.rs"
+
+[[example]]
+name = "profile_row_echelon"
+path = "profile/profile_row_echelon.rs"
 
 [[bench]]
 name = "contract_mul"
