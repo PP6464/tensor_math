@@ -1,3 +1,4 @@
+use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::traits::Scalar;
 use crate::math::reflectors::{
@@ -105,6 +106,31 @@ impl<T: Scalar> BiDiagonalRaw<T> {
     /// Forms the unitary left factor `U = Q_U · diag(u_phases)`, of shape (m, m).
     pub fn form_u(&self) -> Matrix<T> {
         scale_leading_columns(self.u_reflectors.accumulate(), &self.u_phases)
+    }
+
+    /// Forms the first `k` columns of the left factor `U = Q_U · diag(u_phases)`, of shape
+    /// (m, k), without forming the rest of `U`. These are the columns of `U` that a thin
+    /// decomposition of a tall matrix needs.
+    ///
+    /// # Errors
+    /// [`TensorErrors::SliceIndicesOutOfBounds`] if `k` is greater than m, the number of columns
+    /// of `U`.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    ///
+    /// let matrix = Matrix::<f64>::new(3, 2, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+    /// let bidiagonal = matrix.upper_bidiagonal_raw();
+    /// let u1 = bidiagonal.form_u_thin(2).unwrap();
+    /// assert_eq!((u1.rows(), u1.cols()), (3, 2));
+    /// assert!(bidiagonal.form_u_thin(4).is_err());
+    /// ```
+    pub fn form_u_thin(&self, k: usize) -> Result<Matrix<T>, TensorErrors> {
+        let q = self.u_reflectors.accumulate_thin(k)?;
+        // Only the phases of the columns that were kept apply.
+        let phases = &self.u_phases[..self.u_phases.len().min(k)];
+        Ok(scale_leading_columns(q, phases))
     }
 
     /// Forms the real bidiagonal factor `B`, of shape (m, n), from its bands, with `e` on the
@@ -409,6 +435,52 @@ mod bidiagonal_tests {
     use crate::definitions::matrix::Matrix;
     use crate::math::reflectors::{householder_vector, HouseholderReflectors};
     use num::complex::Complex64;
+
+    #[test]
+    fn form_u_thin_is_the_leading_columns_of_form_u() {
+        use crate::definitions::approx_eq::{ApproxEq, Tol};
+        use crate::definitions::errors::TensorErrors;
+
+        for (m, n) in [(6, 3), (5, 5), (3, 6), (4, 1), (1, 4), (3, 0), (0, 3)] {
+            let re = Matrix::<f64>::rand(m, n);
+            let z = Matrix::new(
+                m,
+                n,
+                re.elements()
+                    .iter()
+                    .zip(Matrix::<f64>::rand(m, n).elements())
+                    .map(|(&a, &b)| Complex64::new(a, b))
+                    .collect(),
+            )
+            .unwrap();
+            for raw in [re.clone().upper_bidiagonal_raw(), re.lower_bidiagonal_raw()] {
+                let u = raw.form_u();
+                for k in 0..=m {
+                    let expected = u.slice(0..m, 0..k).unwrap().clone_into_matrix();
+                    let thin = raw.form_u_thin(k).unwrap();
+                    assert!(
+                        thin.approx_eq(&expected, Tol::absolute(1e-12)),
+                        "{m} x {n}, k = {k}"
+                    );
+                }
+                assert!(matches!(
+                    raw.form_u_thin(m + 1),
+                    Err(TensorErrors::SliceIndicesOutOfBounds { .. })
+                ));
+            }
+            for raw in [z.clone().upper_bidiagonal_raw(), z.lower_bidiagonal_raw()] {
+                let u = raw.form_u();
+                for k in 0..=m {
+                    let expected = u.slice(0..m, 0..k).unwrap().clone_into_matrix();
+                    let thin = raw.form_u_thin(k).unwrap();
+                    assert!(
+                        thin.approx_eq(&expected, Tol::absolute(1e-12)),
+                        "complex {m} x {n}, k = {k}"
+                    );
+                }
+            }
+        }
+    }
 
     /// A raw decomposition with no reflections, so that `Q_U` and `Q_V` are identities.
     fn raw_without_reflections<T: crate::definitions::traits::Scalar>(

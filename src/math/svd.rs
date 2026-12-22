@@ -11,14 +11,27 @@ use num::{Float, Zero};
 /// converging.
 pub(crate) const SVD_MAX_SWEEPS: usize = 30;
 
+/// A tall m x n matrix is first reduced to its n x n triangular factor by a QR decomposition
+/// when m > QR_CROSSOVER · n, as the bidiagonalization of the triangular factor is then cheaper
+/// than that of the whole matrix by more than the QR decomposition costs.
+const QR_CROSSOVER: f64 = 1.6;
+
 /*
 --------------------------------------------
 * SVD
 --------------------------------------------
 */
 
-/// The singular value decomposition `A = USVᴴ` given by [`Matrix::svd_full`], where `S` is the
-/// diagonal matrix formed from the singular values by [`svd_form_s`].
+/// The singular value decomposition `A = USVᴴ` given by [`Matrix::svd_full`] or
+/// [`Matrix::svd_thin`], where `S` is the diagonal matrix formed from the singular values by
+/// [`svd_form_s`].
+///
+/// For an m x n matrix with `k = min(m, n)`, the shapes depend on which one returned it:
+///
+/// | | `u` | `S` | `v` |
+/// |---|---|---|---|
+/// | [`svd_full`](Matrix::svd_full) | m x m | m x n | n x n |
+/// | [`svd_thin`](Matrix::svd_thin) | m x k | k x k | n x k |
 ///
 /// Note that `v` is `V` itself, not its conjugate transpose `Vᴴ` (which, for example, NumPy's
 /// `svd` returns instead).
@@ -34,11 +47,15 @@ pub(crate) const SVD_MAX_SWEEPS: usize = 30;
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Svd<T: Scalar> {
-    /// The unitary matrix of left singular vectors (as columns), of shape m x m.
+    /// The left singular vectors, as orthonormal columns: unitary, of shape m x m, from
+    /// [`svd_full`](Matrix::svd_full), and of shape m x min(m, n) from
+    /// [`svd_thin`](Matrix::svd_thin).
     pub u: Matrix<T>,
     /// The `min(m, n)` singular values, in descending order.
     pub singular_values: Vec<T::Real>,
-    /// The unitary matrix of right singular vectors (as columns), of shape n x n.
+    /// The right singular vectors, as orthonormal columns: unitary, of shape n x n, from
+    /// [`svd_full`](Matrix::svd_full), and of shape n x min(m, n) from
+    /// [`svd_thin`](Matrix::svd_thin).
     pub v: Matrix<T>,
 }
 
@@ -117,7 +134,7 @@ impl<T: Scalar> Matrix<T> {
         let mut qr_q = None;
 
         // Only do QR reduction if m > 1.6 * n, otherwise the bidiagonalization is more efficient.
-        let to_reduce = if m as f64 > n as f64 * 1.6 {
+        let to_reduce = if m as f64 > n as f64 * QR_CROSSOVER {
             let Qr { q, mut r } = self.householder();
             r.elements.truncate(n * n);
             r.rows = n;
@@ -127,21 +144,9 @@ impl<T: Scalar> Matrix<T> {
             self
         };
 
-        let bidiagonal = to_reduce.upper_bidiagonal_raw();
-        let mut ub = bidiagonal.form_u();
-        let mut vb = bidiagonal.form_v();
-        let BiDiagonalRaw { mut d, mut e, .. } = bidiagonal;
-
-        implicit_shifted_qr(&mut d, &mut e, Some(&mut ub), Some(&mut vb))?;
-
-        // After the iteration, `e` is exactly zero: each entry was set to zero once it was negligible
-        // next to its neighbouring diagonal entries, which changes B by no more than rounding already
-        // had. So `d` holds the singular values of `to_reduce` (unsorted, possibly negative), with
-        // `to_reduce = ub · diag(d) · vbᴴ`.
-
-        // Now we sort the singular values into descending order, making them non-negative and
-        // swapping the matching columns of `ub` and `vb` so that `ub · diag(d) · vbᴴ` is unchanged.
-        fix_signs_and_sort(&mut d, &mut ub, &mut vb);
+        // All the columns of `ub`: `svd_full` keeps the whole of U.
+        let ub_cols = to_reduce.rows;
+        let (ub, d, vb) = bidiagonal_svd(to_reduce, ub_cols)?;
 
         let u = if let Some(q) = qr_q {
             // SAFETY: `ub` is nxn, `q` is mxm, and n < m.
@@ -162,6 +167,130 @@ impl<T: Scalar> Matrix<T> {
             singular_values: d,
             v: vb,
         })
+    }
+
+    /// Returns the thin (or economy) [`Svd`] of this matrix: with `k = min(m, n)`, only the first
+    /// `k` left and right singular vectors, such that `self = U * S * Vᴴ` where `S` is the k x k
+    /// diagonal matrix of the singular values (formed by `svd_form_s(&singular_values, k, k)`)
+    /// and `Vᴴ` is the conjugate transpose of `v` (just the transpose for real values).
+    ///
+    /// If `self` is m x n, then `U` is m x k, `S` is k x k, and `V` is n x k. So for a tall
+    /// matrix (m > n) `U` is trimmed and `V` is square, for a wide one (m < n) `V` is trimmed and
+    /// `U` is square, and for a square one this is the full SVD.
+    ///
+    /// # Contract
+    /// For an m x n matrix with `k = min(m, n)`, the result satisfies:
+    /// - `singular_values` has length `k`, holds non-negative values, and is in descending order.
+    ///   These are the same values as [`singular_values`](Self::singular_values) returns.
+    /// - `u` (m x k) and `v` (n x k) have orthonormal columns: `UᴴU = VᴴV = I_k`. Only the
+    ///   square factor is unitary: for a tall matrix, `UUᴴ` is the projection onto the column
+    ///   space of `U`, not `I_m` (and likewise `VVᴴ` for a wide one).
+    /// - `self = U * S * Vᴴ`, up to rounding error.
+    /// - Column `i` of `u` and of `v` is a pair of left and right singular vectors for
+    ///   `singular_values[i]`, so `A vᵢ = σᵢ uᵢ` and `Aᴴ uᵢ = σᵢ vᵢ`. This holds for the zero
+    ///   singular values too: their columns are still orthonormal, and are not zero.
+    /// - The columns that are dropped, compared to [`svd_full`](Self::svd_full), are exactly the
+    ///   ones that multiply the zero rows or columns of the full `S`: the last `m - k` columns of
+    ///   the full `U`, which span the orthogonal complement of the column space (the null space
+    ///   of `Aᴴ`), or the last `n - k` columns of the full `V`, which span part of the null
+    ///   space of `A`. Use [`svd_full`](Self::svd_full) when those are needed.
+    /// - As for any SVD, the singular vectors are not unique: each pair `(uᵢ, vᵢ)` can be scaled
+    ///   by the same unit-modulus factor (a sign, for real values), and the vectors of a repeated
+    ///   singular value can be any orthonormal basis of their subspace. So `u` and `v` need not
+    ///   be equal to the leading columns of the factors from [`svd_full`](Self::svd_full), but
+    ///   they are equally valid.
+    /// - If m or n is 0 then `k` is 0: there are no singular values, and `u` and `v` have shapes
+    ///   m x 0 and n x 0.
+    ///
+    /// The thin factors are cheaper to compute than the full ones, by most of the work of forming
+    /// `U` (or `V`) when m is much larger than n (or n than m).
+    ///
+    /// This only fails if the iteration does not converge, in which case
+    /// [`TensorErrors::SVDDidNotConverge`] is returned.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::svd::{svd_form_s, Svd};
+    ///
+    /// let input = Matrix::<f64>::new(3, 2, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+    /// let Svd { u, singular_values, v } = input.clone().svd_thin().unwrap();
+    /// assert_eq!((u.rows(), u.cols()), (3, 2));
+    /// assert_eq!(singular_values.len(), 2);
+    /// assert_eq!((v.rows(), v.cols()), (2, 2));
+    ///
+    /// let s = svd_form_s(&singular_values, 2, 2);
+    /// let reconstructed = u
+    ///     .mat_mul_mt(&s)
+    ///     .unwrap()
+    ///     .mat_mul_mt(&v.transpose_mt())
+    ///     .unwrap();
+    /// assert!(reconstructed.elements().iter().zip(input.elements()).all(|(actual, expected)|
+    ///     (actual - expected).abs() < 1e-10
+    /// ));
+    /// ```
+    ///
+    /// For a wide matrix, `V` is the trimmed factor:
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::svd::Svd;
+    ///
+    /// let input = Matrix::<f64>::new(2, 3, vec![3.0, 2.0, 2.0, 2.0, 3.0, -2.0]).unwrap();
+    /// let Svd { u, singular_values, v } = input.svd_thin().unwrap();
+    /// assert_eq!((u.rows(), u.cols()), (2, 2));
+    /// assert!((singular_values[0] - 5.0).abs() < 1e-12 && (singular_values[1] - 3.0).abs() < 1e-12);
+    /// assert_eq!((v.rows(), v.cols()), (3, 2));
+    /// ```
+    pub fn svd_thin(self) -> Result<Svd<T>, TensorErrors<T::Real>> {
+        let (m, n) = (self.rows, self.cols);
+
+        if m < n {
+            // If Aᴴ = USVᴴ then A = VSUᴴ, so the roles of U and V swap. Aᴴ is tall, so its thin
+            // SVD trims its U, which is the V of A: only the tall case trims anything.
+            let transposed = self.conj_transpose_mt().svd_thin()?;
+            return Ok(Svd {
+                u: transposed.v,
+                singular_values: transposed.singular_values,
+                v: transposed.u,
+            });
+        }
+
+        // From here m >= n, so k = n: U is m x n and V is n x n.
+        if n == 0 {
+            return Ok(Svd {
+                u: Matrix::zeros(m, 0),
+                singular_values: Vec::new(),
+                v: Matrix::zeros(0, 0),
+            });
+        }
+
+        if m as f64 > n as f64 * QR_CROSSOVER {
+            // A = Q [R₁; 0] and R₁ = ub · S · vbᴴ, so A = (Q [ub; 0]) · S · vbᴴ, and the thin U is
+            // Q [ub; 0]. Applying the reflectors of Q to [ub; 0] gives it directly, without
+            // forming Q (or even its first n columns) and then multiplying by `ub`.
+            let QrRaw { mut r, reflectors } = self.householder_r();
+            r.elements.truncate(n * n);
+            r.rows = n;
+
+            let (mut u, d, v) = bidiagonal_svd(r, n)?;
+            u.elements.resize(m * n, T::zero());
+            u.rows = m;
+            // SAFETY: `u` has m rows, the order of the reflectors of an m x n QR decomposition.
+            unsafe { reflectors.apply_left_unchecked(u.slice_unchecked_mut(0..m, 0..n)) };
+
+            Ok(Svd {
+                u,
+                singular_values: d,
+                v,
+            })
+        } else {
+            let (u, d, v) = bidiagonal_svd(self, n)?;
+            Ok(Svd {
+                u,
+                singular_values: d,
+                v,
+            })
+        }
     }
 
     /// Returns the `min(m, n)` singular values of this matrix (of shape (m, n)), in descending
@@ -193,7 +322,7 @@ impl<T: Scalar> Matrix<T> {
         // As in `svd_full`, a tall matrix is reduced to R₁ (the top n x n block of R in A = QR)
         // first, which has the same singular values. Q is never needed here, so only the
         // reflectors are computed, and they are dropped.
-        let to_reduce = if m as f64 > n as f64 * 1.6 {
+        let to_reduce = if m as f64 > n as f64 * QR_CROSSOVER {
             let QrRaw { mut r, .. } = self.householder_r();
             r.elements.truncate(n * n);
             r.rows = n;
@@ -219,6 +348,46 @@ impl<T: Scalar> Matrix<T> {
 * Bidiagonal SVD
 --------------------------------------------
 */
+
+/// `(U, singular values, V)`, as [`bidiagonal_svd`] returns them.
+type SvdParts<T> = (
+    Matrix<T>,
+    Vec<<T as num::complex::ComplexFloat>::Real>,
+    Matrix<T>,
+);
+
+/// The SVD of an m x n matrix `a` with m >= n >= 1, by bidiagonalization and implicit shifted QR
+/// iteration: returns `(U, singular values, V)` with `a = U · S · Vᴴ`, the singular values
+/// non-negative and in descending order, `V` n x n, and `U` m x `u_cols` (the first `u_cols`
+/// columns of the full U, for `n <= u_cols <= m`).
+///
+/// `u_cols` is m for a full SVD and n for a thin one: the iteration only ever rotates the first
+/// n columns of U, so the rest are the same as after the bidiagonalization, and only needed for
+/// a full SVD.
+fn bidiagonal_svd<T: Scalar>(
+    a: Matrix<T>,
+    u_cols: usize,
+) -> Result<SvdParts<T>, TensorErrors<T::Real>> {
+    debug_assert!(a.cols >= 1 && a.cols <= u_cols && u_cols <= a.rows);
+    let bidiagonal = a.upper_bidiagonal_raw();
+    let mut ub = bidiagonal
+        .form_u_thin(u_cols)
+        .expect("u_cols is at most m, the number of columns of U");
+    let mut vb = bidiagonal.form_v();
+    let BiDiagonalRaw { mut d, mut e, .. } = bidiagonal;
+
+    implicit_shifted_qr(&mut d, &mut e, Some(&mut ub), Some(&mut vb))?;
+
+    // After the iteration, `e` is exactly zero: each entry was set to zero once it was negligible
+    // next to its neighbouring diagonal entries, which changes B by no more than rounding already
+    // had. So `d` holds the singular values of `a` (unsorted, possibly negative), with
+    // `a = ub · diag(d) · vbᴴ`.
+
+    // Now we sort the singular values into descending order, making them non-negative and
+    // swapping the matching columns of `ub` and `vb` so that `ub · diag(d) · vbᴴ` is unchanged.
+    fix_signs_and_sort(&mut d, &mut ub, &mut vb);
+    Ok((ub, d, vb))
+}
 
 /// Diagonalises the real upper bidiagonal matrix `B` with diagonal `d` and superdiagonal `e`
 /// (`e.len() == d.len() - 1`, or both empty) by implicit shifted QR iteration, the core of the
@@ -1715,8 +1884,13 @@ mod svd_tests {
         for scale in [1e-150, 1e-100, 1e100, 1e150] {
             let a = Matrix::<f64>::new(4, 3, entries.iter().map(|x| x * scale).collect()).unwrap();
             let sigma = a.clone().singular_values().unwrap();
+            let thin = a.clone().svd_thin().unwrap().singular_values;
             let full = a.svd_full().unwrap().singular_values;
             for i in 0..2 {
+                assert!(
+                    relative_error(thin[i], base[i] * scale) < 1e-13,
+                    "{scale:e}: {thin:?}"
+                );
                 assert!(
                     relative_error(sigma[i], base[i] * scale) < 1e-13,
                     "{scale:e}: {sigma:?}"
@@ -1733,9 +1907,14 @@ mod svd_tests {
             let a = Matrix::<f32>::new(4, 3, entries.iter().map(|&x| x as f32 * scale).collect())
                 .unwrap();
             let sigma = a.clone().singular_values().unwrap();
+            let thin = a.clone().svd_thin().unwrap().singular_values;
             let full = a.svd_full().unwrap().singular_values;
             for i in 0..2 {
                 let expected = base_f32[i] * scale;
+                assert!(
+                    ((thin[i] - expected) / expected).abs() < 1e-5,
+                    "{scale:e}: {thin:?}"
+                );
                 assert!(
                     ((sigma[i] - expected) / expected).abs() < 1e-5,
                     "{scale:e}: {sigma:?}"
@@ -1911,5 +2090,254 @@ mod svd_tests {
         let row = Matrix::<f64>::new(1, 3, vec![3.0, 0.0, -4.0]).unwrap();
         assert_eq!(row.clone().singular_values().unwrap(), vec![5.0]);
         assert_eq!(row.transpose().singular_values().unwrap(), vec![5.0]);
+    }
+
+    // ------------------------------------------------------------------------------
+    // Thin SVD
+    // ------------------------------------------------------------------------------
+
+    /// Checks the contract of `svd_thin` for the m x n matrix `a` (row-major), and returns the
+    /// singular values: with k = min(m, n), `u` is m x k and `v` is n x k with orthonormal
+    /// columns, the k singular values are non-negative and descending, `A = U S Vᴴ`, and each
+    /// pair of columns satisfies A vᵢ = σᵢ uᵢ and Aᴴ uᵢ = σᵢ vᵢ.
+    fn assert_valid_thin_svd<T>(a: &[T], m: usize, n: usize) -> Vec<f64>
+    where
+        T: Scalar + crate::definitions::traits::Scalar<Real = f64>,
+    {
+        let Svd {
+            u,
+            singular_values: sigma,
+            v,
+        } = Matrix::new(m, n, a.to_vec()).unwrap().svd_thin().unwrap();
+        let k = m.min(n);
+        assert_eq!((u.rows(), u.cols()), (m, k), "U must be m x k");
+        assert_eq!((v.rows(), v.cols()), (n, k), "V must be n x k");
+        assert_eq!(sigma.len(), k, "one singular value per min(m, n)");
+        assert!(
+            sigma.iter().all(|s| s.is_finite() && *s >= 0.0),
+            "{sigma:?}"
+        );
+        assert!(
+            sigma.windows(2).all(|w| w[0] >= w[1]),
+            "not descending: {sigma:?}"
+        );
+        let (u, v) = (u.elements(), v.elements());
+
+        let a_norm = frobenius(a);
+        let scale = a_norm.max(1.0);
+
+        // UᴴU = VᴴV = I_k, even for the columns of zero singular values.
+        let uhu = matmul(&conj_transpose(u, m, k), k, m, u, k);
+        let d = max_abs_diff(&uhu, &identity(k));
+        assert!(d < TOL, "{m} x {n}: ||U^H U - I||_max = {d:e}");
+        let vhv = matmul(&conj_transpose(v, n, k), k, n, v, k);
+        let d = max_abs_diff(&vhv, &identity(k));
+        assert!(d < TOL, "{m} x {n}: ||V^H V - I||_max = {d:e}");
+
+        // A = U S Vᴴ, with S k x k.
+        // Column j of U S and of V S is column j of U and of V times σⱼ.
+        let scale_columns = |f: &[T]| -> Vec<T> {
+            f.iter()
+                .enumerate()
+                .map(|(i, &x)| x * sigma[i % k])
+                .collect()
+        };
+        let us = scale_columns(u);
+        let recon = matmul(&us, m, k, &conj_transpose(v, n, k), n);
+        let d = max_abs_diff(&recon, a);
+        assert!(d < TOL * scale, "{m} x {n}: max |A - U S V^H| = {d:e}");
+
+        // A V = U S and Aᴴ U = V S: each column pair belongs to its singular value.
+        let av = matmul(a, m, n, v, k);
+        let d = max_abs_diff(&av, &us);
+        assert!(d < TOL * scale, "{m} x {n}: max |A V - U S| = {d:e}");
+        let vs = scale_columns(v);
+        let ahu = matmul(&conj_transpose(a, m, n), n, m, u, k);
+        let d = max_abs_diff(&ahu, &vs);
+        assert!(d < TOL * scale, "{m} x {n}: max |A^H U - V S| = {d:e}");
+
+        sigma
+    }
+
+    /// Shapes on both sides of the QR crossover (m > 1.6 n), at it, and wide ones through the
+    /// transpose.
+    const THIN_SHAPES: [(usize, usize); 16] = [
+        (1, 1),
+        (3, 3),
+        (5, 3),
+        (8, 3),
+        (3, 5),
+        (3, 8),
+        (16, 10),
+        (17, 10),
+        (10, 16),
+        (10, 17),
+        (20, 13),
+        (40, 10),
+        (10, 40),
+        (64, 4),
+        (4, 64),
+        (24, 24),
+    ];
+
+    #[test]
+    fn svd_thin_satisfies_the_contract_for_many_shapes() {
+        let mut rng = Lcg(31337);
+        for (m, n) in THIN_SHAPES {
+            let a = rng.real(m * n);
+            let sigma = assert_valid_thin_svd(&a, m, n);
+            let expected = Matrix::new(m, n, a).unwrap().singular_values().unwrap();
+            for (x, y) in sigma.iter().zip(&expected) {
+                assert!((x - y).abs() < TOL * expected[0].max(1.0), "{m} x {n}");
+            }
+
+            let z = rng.complex(m * n);
+            let sigma = assert_valid_thin_svd(&z, m, n);
+            let expected = Matrix::new(m, n, z).unwrap().singular_values().unwrap();
+            for (x, y) in sigma.iter().zip(&expected) {
+                assert!(
+                    (x - y).abs() < TOL * expected[0].max(1.0),
+                    "complex {m} x {n}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn svd_thin_spans_the_same_singular_subspaces_as_svd_full() {
+        // With distinct singular values, each singular vector is unique up to a unit factor, so
+        // column i of the thin factors is column i of the full ones times some |c| = 1, and
+        // |⟨thin_i, full_i⟩| = 1.
+        let mut rng = Lcg(2718);
+        for (m, n) in [(9, 4), (5, 4), (4, 9), (4, 5), (30, 6)] {
+            let z = Matrix::new(m, n, rng.complex(m * n)).unwrap();
+            let thin = z.clone().svd_thin().unwrap();
+            let full = z.svd_full().unwrap();
+            let k = m.min(n);
+            assert!(thin
+                .singular_values
+                .windows(2)
+                .all(|w| w[0] - w[1] > 1e-6 * w[0]));
+            for (thin_f, full_f, rows) in [(&thin.u, &full.u, m), (&thin.v, &full.v, n)] {
+                for j in 0..k {
+                    let dot: Complex64 = (0..rows)
+                        .map(|i| thin_f[(i, j)].conj() * full_f[(i, j)])
+                        .sum();
+                    assert!(
+                        (dot.norm() - 1.0).abs() < 1e-10,
+                        "{m} x {n}, column {j}: {dot}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn svd_thin_of_rank_deficient_matrices_keeps_orthonormal_columns() {
+        // Rank 1, of both orientations, on both sides of the QR crossover, and all zeros: the
+        // columns for the zero singular values must still be orthonormal (checked by
+        // `assert_valid_thin_svd`), not zero.
+        let x = [1.0, -2.0, 0.5, 3.0, 1.0, -1.0, 2.0];
+        let y = [2.0, 1.0, -1.0];
+        for m in [4, 7] {
+            let a: Vec<f64> = (0..m * 3).map(|i| x[i / 3] * y[i % 3]).collect();
+            let sigma = assert_valid_thin_svd(&a, m, 3);
+            assert!(sigma[1] < 1e-14 && sigma[2] < 1e-14, "{sigma:?}");
+            let at = conj_transpose(&a, m, 3);
+            assert_valid_thin_svd(&at, 3, m);
+        }
+        for (m, n) in [(7, 3), (3, 7), (4, 4)] {
+            let sigma = assert_valid_thin_svd(&vec![0.0; m * n], m, n);
+            assert!(sigma.iter().all(|s| *s == 0.0));
+            assert_valid_thin_svd(&vec![c(0.0, 0.0); m * n], m, n);
+        }
+    }
+
+    #[test]
+    fn svd_thin_handles_empty_and_degenerate_shapes() {
+        let mut rng = Lcg(4321);
+        for (m, n) in DEGENERATE_SHAPES {
+            assert_valid_thin_svd(&rng.real(m * n), m, n);
+            assert_valid_thin_svd(&rng.complex(m * n), m, n);
+            assert_valid_thin_svd(&vec![0.0; m * n], m, n);
+        }
+        // With a zero dimension, both factors have no columns.
+        for (m, n) in [(0, 0), (0, 4), (4, 0)] {
+            let Svd {
+                u,
+                singular_values,
+                v,
+            } = Matrix::<f64>::zeros(m, n).svd_thin().unwrap();
+            assert!(singular_values.is_empty());
+            assert_eq!((u.rows(), u.cols(), v.rows(), v.cols()), (m, 0, n, 0));
+        }
+    }
+
+    #[test]
+    fn svd_thin_square_matrices_have_unitary_factors() {
+        // For a square matrix k = m = n, so the thin SVD is a full SVD.
+        let mut rng = Lcg(55);
+        for n in [1, 2, 6, 15] {
+            let a = rng.real(n * n);
+            let Svd {
+                u,
+                singular_values,
+                v,
+            } = Matrix::new(n, n, a.clone()).unwrap().svd_thin().unwrap();
+            assert_valid_svd(&a, n, n, u.elements(), &singular_values, v.elements());
+        }
+    }
+
+    #[test]
+    fn f32_and_complex32_svd_thin_reconstructs() {
+        use num::complex::Complex32;
+        let mut rng = Lcg(808);
+        for (m, n) in [(12, 4), (6, 4), (4, 12)] {
+            let a: Vec<f32> = rng.real(m * n).iter().map(|&x| x as f32).collect();
+            let Svd {
+                u,
+                singular_values,
+                v,
+            } = Matrix::new(m, n, a.clone()).unwrap().svd_thin().unwrap();
+            let k = m.min(n);
+            let s = svd_form_s(&singular_values, k, k);
+            let recon = u.mat_mul(&s).unwrap().mat_mul(&v.transpose()).unwrap();
+            let err = recon
+                .elements()
+                .iter()
+                .zip(&a)
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0f32, f32::max);
+            assert!(err < 1e-5, "f32 {m} x {n}: {err:e}");
+
+            let z: Vec<Complex32> = rng
+                .complex(m * n)
+                .iter()
+                .map(|w| Complex32::new(w.re as f32, w.im as f32))
+                .collect();
+            let Svd {
+                u,
+                singular_values,
+                v,
+            } = Matrix::new(m, n, z.clone()).unwrap().svd_thin().unwrap();
+            let s = Matrix::new(
+                k,
+                k,
+                svd_form_s(&singular_values, k, k)
+                    .elements()
+                    .iter()
+                    .map(|&x| Complex32::new(x, 0.0))
+                    .collect(),
+            )
+            .unwrap();
+            let recon = u.mat_mul(&s).unwrap().mat_mul(&v.conj_transpose()).unwrap();
+            let err = recon
+                .elements()
+                .iter()
+                .zip(&z)
+                .map(|(x, y)| (x - y).norm())
+                .fold(0.0f32, f32::max);
+            assert!(err < 1e-5, "complex32 {m} x {n}: {err:e}");
+        }
     }
 }

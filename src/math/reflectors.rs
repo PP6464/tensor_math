@@ -1,3 +1,4 @@
+use crate::definitions::errors::TensorErrors;
 use crate::definitions::matrix::Matrix;
 use crate::definitions::matrix_slice_mut::MatrixSliceMut;
 use crate::definitions::traits::{real, Scalar};
@@ -206,6 +207,8 @@ impl<T: Scalar> HouseholderReflectors<T> {
 
     /// Appends a step that needed no reflection.
     pub(crate) fn push_noop(&mut self) {
+        // Every step acts on at least one index, which `apply_left_unchecked` relies on.
+        debug_assert!(self.vectors.len() + self.offset < self.rows);
         self.vectors.push(Vec::new());
     }
 
@@ -248,28 +251,107 @@ impl<T: Scalar> HouseholderReflectors<T> {
     /// assert_eq!((q.rows(), q.cols()), (3, 3));
     /// ```
     pub fn accumulate(&self) -> Matrix<T> {
+        self.accumulate_thin(self.rows)
+            .expect("all `rows` columns of Q are always in bounds")
+    }
+
+    /// Accumulates the first `k` columns of `Q = P_0 P_1 ... P_(r-1)`, a matrix of shape
+    /// (rows, k), without forming the rest of `Q`.
+    ///
+    /// This is the factor of a thin decomposition: for a tall matrix, the columns of `Q` past the
+    /// number of columns of the matrix are not needed, and forming them costs most of the work.
+    ///
+    /// # Errors
+    /// [`TensorErrors::SliceIndicesOutOfBounds`] if `k` is greater than [`rows`](Self::rows), the
+    /// number of columns of `Q`.
+    ///
+    /// # Examples
+    /// ```
+    /// use tensor_math::definitions::matrix::Matrix;
+    /// use tensor_math::math::householder::QrRaw;
+    ///
+    /// let matrix = Matrix::new(3, 2, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+    /// let QrRaw { reflectors, .. } = matrix.householder_r();
+    /// let q1 = reflectors.accumulate_thin(2).unwrap();
+    /// assert_eq!((q1.rows(), q1.cols()), (3, 2));
+    /// assert!(reflectors.accumulate_thin(4).is_err());
+    /// ```
+    pub fn accumulate_thin(&self, k: usize) -> Result<Matrix<T>, TensorErrors> {
         let n = self.rows;
-        let mut q = Matrix::identity(n);
-        let mut w = vec![T::zero(); n];
+        if k > n {
+            return Err(TensorErrors::SliceIndicesOutOfBounds {
+                axis: 1,
+                length: n,
+                start: 0,
+                end: k,
+            });
+        }
+        let mut q = Matrix::zeros(n, k);
+        for i in 0..k {
+            q[&[i, i]] = T::one();
+        }
+        let mut w = vec![T::zero(); k];
         let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(n));
 
-        // Backward accumulation: Q = P_0 (P_1 (... (P_(r-1) I))). When P_k is applied, the product
-        // so far only differs from I in rows and columns k + 1 + offset.., and P_k only touches
-        // rows k + offset.., so the block from (k + offset, k + offset) is the only part of Q that
-        // changes.
-        // SAFETY: vectors[k] is either empty (skipped) or has length rows - k - offset, so the
-        // block k + offset..n is within Q and has as many rows as the reflector has entries.
+        // Backward accumulation: Q = P_0 (P_1 (... (P_(r-1) I[:, ..k]))). When P_k is applied, the
+        // product so far only differs from I[:, ..k] in rows and columns k + 1 + offset.., and P_k
+        // only touches rows k + offset.., where the columns before k + offset are still 0. So the
+        // block from (k + offset, k + offset) is the only part of Q that changes, and a reflector
+        // that starts at or past column k changes nothing.
+        // SAFETY: vectors[k] is either empty (skipped) or has length n - s, so s < n, the block
+        // s..n x s..k is within Q (as s < k), and it has as many rows as the reflector has entries.
         unsafe {
-            for (k, u) in self.vectors.iter().enumerate().rev() {
-                if u.is_empty() {
-                    continue; // a no-op step
+            for (step, u) in self.vectors.iter().enumerate().rev() {
+                let s = step + self.offset;
+                if u.is_empty() || s >= k {
+                    continue; // a no-op step, or one that only touches columns past k
                 }
-                let s = k + self.offset;
-                let mut blk = q.slice_unchecked_mut(s..n, s..n);
+                let mut blk = q.slice_unchecked_mut(s..n, s..k);
                 reflect_left(&mut blk, u, &mut uc, &mut w);
             }
         }
-        q
+        Ok(q)
+    }
+
+    /// Applies `Q` to the left of a matrix B in place: B ← Q B, using the first `self.rows` rows
+    /// of `b`.
+    ///
+    /// # Safety
+    /// `b` must have at least `self.rows` rows.
+    pub(crate) unsafe fn apply_left_unchecked<'a>(&self, b: MatrixSliceMut<'a, T>) {
+        debug_assert!(
+            b.rows() >= self.rows,
+            "apply_left_unchecked: B has {} rows, fewer than {}",
+            b.rows(),
+            self.rows
+        );
+        let Some(last) = self.vectors.len().checked_sub(1) else {
+            return;
+        };
+        let rows = b.rows();
+        let cols = b.cols();
+        let mut w = vec![T::zero(); cols];
+        let mut uc = Vec::with_capacity(conj_scratch_capacity::<T>(self.rows));
+
+        // Q B = P_0 (P_1 (... (P_(r-1) B))), so the reflectors are applied last to first, each to
+        // rows k + offset..self.rows. The block starts at the last reflector's rows and grows by
+        // one row upwards per step.
+        let mut block = b
+            .reslice_mut(
+                ((last + self.offset) as isize, 0),
+                (self.rows as isize - rows as isize, 0),
+            )
+            .unwrap_unchecked();
+
+        for (k, u) in self.vectors.iter().enumerate().rev() {
+            if !u.is_empty() {
+                reflect_left(&mut block, u, &mut uc, &mut w);
+            }
+
+            if k > 0 {
+                block = block.reslice_mut((-1, 0), (0, 0)).unwrap_unchecked();
+            }
+        }
     }
 
     /// Applies `Q*` to the left of a matrix B in place: B ← Q* B, using the first `self.rows`
@@ -350,8 +432,139 @@ impl<T: Scalar> HouseholderReflectors<T> {
 #[cfg(test)]
 mod reflectors_tests {
     use super::{householder_vector, HouseholderReflectors};
+    use crate::definitions::approx_eq::{ApproxEq, Tol};
+    use crate::definitions::errors::TensorErrors;
     use crate::definitions::matrix::Matrix;
+    use crate::definitions::traits::Scalar;
     use num::complex::Complex64;
+
+    /// (rows, cols) of the matrices whose reflectors the tests accumulate and apply: tall, wide,
+    /// square, single rows and columns, and empty.
+    const SHAPES: [(usize, usize); 10] = [
+        (5, 3),
+        (7, 2),
+        (3, 5),
+        (4, 4),
+        (1, 4),
+        (4, 1),
+        (1, 1),
+        (0, 3),
+        (3, 0),
+        (0, 0),
+    ];
+
+    fn random_complex(rows: usize, cols: usize) -> Matrix<Complex64> {
+        let (re, im) = (
+            Matrix::<f64>::rand(rows, cols),
+            Matrix::<f64>::rand(rows, cols),
+        );
+        let elements = re
+            .elements()
+            .iter()
+            .zip(im.elements())
+            .map(|(&re, &im)| Complex64::new(re, im))
+            .collect();
+        Matrix::new(rows, cols, elements).unwrap()
+    }
+
+    /// The reflectors of a QR decomposition (offset 0) and of both factors of an upper and a
+    /// lower bidiagonal decomposition (offsets 0 and 1) of `a`.
+    fn reflector_sets<T: Scalar>(a: &Matrix<T>) -> Vec<HouseholderReflectors<T>> {
+        let qr = a.clone().householder_r().reflectors;
+        let upper = a.clone().upper_bidiagonal_raw();
+        let lower = a.clone().lower_bidiagonal_raw();
+        vec![
+            qr,
+            upper.u_reflectors,
+            upper.v_reflectors,
+            lower.u_reflectors,
+            lower.v_reflectors,
+        ]
+    }
+
+    fn check_thin_and_apply_left<T: Scalar>(
+        a: Matrix<T>,
+        random: impl Fn(usize, usize) -> Matrix<T>,
+    ) where
+        Matrix<T>: ApproxEq<Matrix<T>, Real = T::Real>,
+        T::Real: From<f64>,
+    {
+        let tol = Tol::absolute(1e-12.into());
+        for reflectors in reflector_sets(&a) {
+            let n = reflectors.rows();
+            let q = reflectors.accumulate();
+            assert_eq!((q.rows(), q.cols()), (n, n));
+
+            for k in 0..=n {
+                let thin = reflectors.accumulate_thin(k).unwrap();
+                let expected = q.slice(0..n, 0..k).unwrap().clone_into_matrix();
+                assert_eq!((thin.rows(), thin.cols()), (n, k));
+                assert!(
+                    thin.approx_eq(&expected, tol),
+                    "accumulate_thin({k}) for order {n}"
+                );
+            }
+
+            // B has 2 more rows than Q, which apply_left_unchecked must leave alone.
+            for cols in [0, 1, 3] {
+                let b = random(n + 2, cols);
+                let mut applied = b.clone();
+                unsafe {
+                    reflectors.apply_left_unchecked(applied.slice_mut(0..n + 2, 0..cols).unwrap())
+                };
+
+                let head = b.slice(0..n, 0..cols).unwrap().clone_into_matrix();
+                let expected = q.mat_mul(&head).unwrap();
+                let got = applied.slice(0..n, 0..cols).unwrap().clone_into_matrix();
+                assert!(
+                    got.approx_eq(&expected, tol),
+                    "apply_left for order {n}, {cols} columns"
+                );
+                for i in n..n + 2 {
+                    for j in 0..cols {
+                        assert!(applied[&[i, j]] == b[&[i, j]], "row {i} was changed");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn accumulate_thin_and_apply_left_match_the_full_q() {
+        for (rows, cols) in SHAPES {
+            check_thin_and_apply_left(Matrix::<f64>::rand(rows, cols), Matrix::<f64>::rand);
+            check_thin_and_apply_left(random_complex(rows, cols), random_complex);
+        }
+    }
+
+    #[test]
+    fn accumulate_thin_skips_reflectors_past_the_kept_columns() {
+        // One reflector that acts on indices 2..: the first 2 columns of Q are those of I.
+        let mut x: Vec<f64> = vec![3.0, 4.0];
+        householder_vector(&mut x).unwrap();
+        let mut reflectors = HouseholderReflectors::<f64>::new(4, 2, 1);
+        reflectors.push(x);
+        let thin = reflectors.accumulate_thin(2).unwrap();
+        assert_eq!(
+            thin,
+            Matrix::new(4, 2, vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]).unwrap()
+        );
+    }
+
+    #[test]
+    fn accumulate_thin_rejects_more_columns_than_rows() {
+        let reflectors = HouseholderReflectors::<f64>::new(2, 0, 0);
+        assert!(matches!(
+            reflectors.accumulate_thin(3),
+            Err(TensorErrors::SliceIndicesOutOfBounds {
+                axis: 1,
+                length: 2,
+                start: 0,
+                end: 3
+            })
+        ));
+        assert_eq!(reflectors.accumulate_thin(2).unwrap(), Matrix::eye(2));
+    }
 
     #[test]
     fn noop_reflectors_accumulate_to_identity() {
