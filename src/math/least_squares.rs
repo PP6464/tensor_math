@@ -105,7 +105,7 @@ impl<T: Scalar> Matrix<T> {
             u,
             singular_values,
             v,
-        } = self.svd_full()?;
+        } = self.svd_thin()?;
         let r = numerical_rank(&singular_values, tol);
         if r == 0 {
             // A zero (or empty) matrix, or one whose singular values are all negligible: every X
@@ -115,8 +115,9 @@ impl<T: Scalar> Matrix<T> {
 
         // X = V[:, ..r] · diag(1/σ₀, …, 1/σ_{r-1}) · U[:, ..r]ᴴ · B, evaluated right to left so
         // that only (r, k) and (n, k) matrices are formed, and never the (n, m) matrix A⁺.
-        // SAFETY: r ≤ min(m, n), U is m x m and V is n x n, so both slices are in bounds. U_rᴴ is
-        // (r, m) and B is (m, k), checked above; V_r is (n, r) and C is (r, k).
+        // SAFETY: r ≤ min(m, n), U is m x min(m, n) and V is n x min(m, n) (the thin SVD), so both
+        // slices are in bounds. U_rᴴ is (r, m) and B is (m, k), checked above; V_r is (n, r) and C
+        // is (r, k).
         let x = unsafe {
             let u_r_h = u
                 .slice_unchecked(0..m, 0..r)
