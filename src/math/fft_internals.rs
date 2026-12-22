@@ -42,12 +42,13 @@ fn make_twiddles<R: RealField>(l: usize) -> Vec<Complex<R>> {
 /// Computes the chirp filter for Bluestein's algorithm for a given length `n`.
 /// The chirp filter is defined as w_i = e^{-iπ i²/n} for i = 0..<n.
 fn make_chirp<R: RealField>(n: usize) -> Vec<Complex<R>> {
+    let period = 2 * n as u128;
     (0..n)
         .map(|i| {
-            Complex::from_polar(
-                R::one(),
-                -R::PI() * real::<R>((i % (2 * n)).pow(2)) / real::<R>(n),
-            )
+            // Take the modulo of i² with 2n to reduce the angle and avoid losing accuracy for large n.
+            // We also use u128 to avoid overflow for large i (e.g., i > 2^32).
+            let i2_mod = (i as u128 * i as u128) % period;
+            Complex::from_polar(R::one(), -R::PI() * real::<R>(i2_mod) / real::<R>(n))
         })
         .collect()
 }
@@ -503,6 +504,75 @@ mod fft_plan_tests {
         for (i, &val) in x.iter().enumerate() {
             assert!((val.re - i as f64).abs() < 1e-10);
             assert!(val.im.abs() < 1e-10);
+        }
+    }
+
+    /// The forward FFT of the pure tone `x_j = e^{2πi·k0·j/n}` is `n` in bin `k0` and 0
+    /// everywhere else. The tone is built from the angle reduced mod 2π (via `k0·j mod n`),
+    /// so the input is accurate to rounding and any error comes from the FFT itself.
+    /// Lengths that are not powers of two go through Bluestein's algorithm, whose chirp
+    /// `e^{-iπ i²/n}` loses accuracy as `n` grows unless `i²` is reduced mod `2n` first.
+    #[test]
+    fn fft_pure_tone_accuracy_test() {
+        use super::FFTPlan;
+        use num::complex::Complex64;
+        use std::f64::consts::TAU;
+
+        for n in [1024, 4097, 10007, 30000] {
+            let k0 = n / 3 + 1;
+            let plan = FFTPlan::new(n);
+            let mut x = (0..n)
+                .map(|j| Complex64::from_polar(1.0, TAU * ((k0 * j) % n) as f64 / n as f64))
+                .collect::<Vec<_>>();
+            let mut scratch = vec![Complex64::default(); plan.scratch_len()];
+            plan.forward(&mut x, &mut scratch);
+
+            let max_err = x
+                .iter()
+                .enumerate()
+                .map(|(k, v)| {
+                    let expected = if k == k0 { n as f64 } else { 0.0 };
+                    (v - Complex64::new(expected, 0.0)).norm()
+                })
+                .fold(0.0, f64::max);
+            // An accurate FFT's error grows like ε·n·log n relative to the peak of n,
+            // so the relative error here is ~1e-15; the bug gave ~1e-12 at n = 10007.
+            assert!(
+                max_err / (n as f64) < 1e-14,
+                "n = {n}: max error {max_err:e} (relative {:e})",
+                max_err / n as f64
+            );
+        }
+    }
+
+    /// `ifft(fft(x)) = x` to near machine precision, for Bluestein lengths as well as radix-2.
+    #[test]
+    fn fft_round_trip_precision_test() {
+        use super::FFTPlan;
+        use num::complex::Complex64;
+
+        for n in [1000, 1024, 10007, 30000] {
+            let plan = FFTPlan::new(n);
+            let original = (0..n)
+                .map(|i| {
+                    Complex64::new(
+                        ((i * 7919) % 1000) as f64 / 1000.0,
+                        ((i * 104729) % 997) as f64 / 997.0,
+                    )
+                })
+                .collect::<Vec<_>>();
+            let mut x = original.clone();
+            let mut scratch = vec![Complex64::default(); plan.scratch_len()];
+            plan.forward(&mut x, &mut scratch);
+            plan.inverse(&mut x, &mut scratch);
+
+            let max_err = x
+                .iter()
+                .zip(&original)
+                .map(|(a, b)| (a - b).norm())
+                .fold(0.0, f64::max);
+            // Entries have magnitude ≤ √2; the bug gave ~3e-12 at n = 10007.
+            assert!(max_err < 1e-14, "n = {n}: max round-trip error {max_err:e}");
         }
     }
 
