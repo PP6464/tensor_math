@@ -80,7 +80,7 @@ impl<T: Scalar> Matrix<T> {
             u,
             singular_values,
             v,
-        } = self.svd_full()?;
+        } = self.svd_thin()?;
         let r = numerical_rank(&singular_values, tol);
         if r == 0 {
             // A zero (or empty) matrix, or one whose singular values are all negligible.
@@ -89,8 +89,8 @@ impl<T: Scalar> Matrix<T> {
 
         // A⁺ = V[:, ..r] · diag(1/σ₀, …, 1/σ_{r-1}) · U[:, ..r]ᴴ. Only the first r columns of U and
         // V are used: the others would only be multiplied by the zeros of Σ⁺.
-        // SAFETY: r ≤ min(m, n), U is m x m and V is n x n, so both slices are in bounds, and
-        // the product of an (n, r) and an (r, m) matrix is well defined.
+        // SAFETY: r ≤ min(m, n), U is m x min(m, n) and V is n x min(m, n) (the thin SVD), so both
+        // slices are in bounds, and the product of an (n, r) and an (r, m) matrix is well defined.
         let pinv = unsafe {
             let mut v_r = v.slice_unchecked(0..n, 0..r).clone_into_matrix();
             // σ₀..σ_{r-1} are all above the cutoff, which is positive, so the reciprocals are
