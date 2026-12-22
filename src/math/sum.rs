@@ -17,10 +17,7 @@ fn sum_slice<T: AddAssign + Add<Output = T> + Clone + Zero>(slice: &[T]) -> T {
         acc[3] += chunk[3].clone();
     }
 
-    let mut sum = acc
-        .into_iter()
-        .reduce(T::add)
-        .map_or_else(T::zero, std::convert::identity);
+    let mut sum = acc.into_iter().reduce(T::add).unwrap_or_else(T::zero);
 
     let remainder = slice.len() % 4;
 
