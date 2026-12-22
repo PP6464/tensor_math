@@ -101,12 +101,6 @@ impl<T: Scalar> Matrix<T> {
                 op: "least_square_solution",
             });
         }
-        if k == 0 {
-            // No right-hand sides, so nothing to solve. This also keeps (·, 0) operands away from
-            // `mat_mul_unchecked_mt`, which cannot split an empty output into rows.
-            return Ok(Matrix::zeros(n, 0));
-        }
-
         let Svd {
             u,
             singular_values,

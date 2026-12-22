@@ -340,6 +340,15 @@ impl<T> Matrix<T> {
             self.shape(),
             other.shape()
         );
+        if other.cols == 0 {
+            // An m x 0 product has no entries. The output cannot be split into rows below: a
+            // chunk size of zero is not allowed, even for an empty buffer.
+            return Matrix {
+                rows: self.rows,
+                cols: 0,
+                elements: Vec::new(),
+            };
+        }
         let mut elements = Vec::with_capacity(self.rows * other.cols);
         let buf = elements.spare_capacity_mut();
         let other_transpose = other.transpose_mt();
@@ -470,6 +479,202 @@ mod contract_mul_tests {
         assert_eq!(res2.rows(), 0);
         assert_eq!(res2.cols(), 2);
         assert_eq!(res2.len(), 0);
+    }
+
+    /// The product of `a` and `b` by the textbook triple loop, as the reference for the shapes
+    /// below.
+    fn naive_product(a: &Matrix<i64>, b: &Matrix<i64>) -> Matrix<i64> {
+        let (m, p, n) = (a.rows(), a.cols(), b.cols());
+        assert_eq!(p, b.rows());
+        let elements = (0..m)
+            .flat_map(|i| (0..n).map(move |j| (i, j)))
+            .map(|(i, j)| (0..p).map(|k| a[(i, k)] * b[(k, j)]).sum())
+            .collect();
+        Matrix::new(m, n, elements).unwrap()
+    }
+
+    /// A matrix of distinct small integers, so a misplaced entry changes the product.
+    fn numbered(rows: usize, cols: usize, offset: i64) -> Matrix<i64> {
+        let elements = (0..(rows * cols) as i64)
+            .map(|x| (x * 7 + offset) % 23 - 11)
+            .collect();
+        Matrix::new(rows, cols, elements).unwrap()
+    }
+
+    /// Checks that `mat_mul` and `mat_mul_mt` both give the reference product of an m x p and a
+    /// p x n matrix.
+    fn assert_both_mat_muls(m: usize, p: usize, n: usize) {
+        let a = numbered(m, p, 1);
+        let b = numbered(p, n, 5);
+        let expected = naive_product(&a, &b);
+        let serial = a.clone().mat_mul(b.clone()).unwrap();
+        let mt = a.mat_mul_mt(b).unwrap();
+        assert_eq!(
+            (serial.rows(), serial.cols()),
+            (m, n),
+            "mat_mul {m}x{p} * {p}x{n}"
+        );
+        assert_eq!(serial, expected, "mat_mul {m}x{p} * {p}x{n}");
+        assert_eq!(mt, expected, "mat_mul_mt {m}x{p} * {p}x{n}");
+    }
+
+    #[test]
+    fn mat_mul_handles_every_combination_of_zero_dimensions() {
+        // Every m x p by p x n product with each dimension 0, 1 or 3: an empty inner dimension
+        // gives zeros, and an empty outer one gives an empty matrix of the right shape.
+        for m in [0, 1, 3] {
+            for p in [0, 1, 3] {
+                for n in [0, 1, 3] {
+                    assert_both_mat_muls(m, p, n);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mat_mul_of_vector_shapes() {
+        // Inner product (1 x n by n x 1), outer product (n x 1 by 1 x n), and their row and
+        // column vector relatives.
+        for (m, p, n) in [(1, 7, 1), (7, 1, 7), (1, 7, 4), (4, 7, 1), (1, 1, 1)] {
+            assert_both_mat_muls(m, p, n);
+        }
+        let row = Matrix::<i64>::new(1, 3, vec![1, 2, 3]).unwrap();
+        let col = Matrix::<i64>::new(3, 1, vec![4, 5, 6]).unwrap();
+        assert_eq!(
+            row.clone().mat_mul_mt(col.clone()).unwrap().elements(),
+            &[32]
+        );
+        assert_eq!(
+            col.mat_mul_mt(row).unwrap().elements(),
+            &[4, 8, 12, 5, 10, 15, 6, 12, 18]
+        );
+    }
+
+    #[test]
+    fn mat_mul_mt_matches_mat_mul_on_non_square_and_large_shapes() {
+        // Large enough for rayon to split both the rows and the columns of the output, and
+        // non-square so that a mixed-up rows/cols stride would show.
+        for (m, p, n) in [
+            (2, 3, 5),
+            (5, 3, 2),
+            (65, 129, 33),
+            (1, 500, 300),
+            (300, 1, 200),
+        ] {
+            assert_both_mat_muls(m, p, n);
+        }
+        let a = Matrix::<f64>::rand(37, 91);
+        let b = Matrix::<f64>::rand(91, 53);
+        // Both sum each dot product in the same order, so even floats agree exactly.
+        assert_eq!(
+            a.clone().mat_mul(b.clone()).unwrap(),
+            a.mat_mul_mt(b).unwrap()
+        );
+    }
+
+    #[test]
+    fn mat_mul_by_the_identity_is_unchanged() {
+        let a = numbered(4, 6, 3);
+        for (left, right) in [
+            (Matrix::identity(4), a.clone()),
+            (a.clone(), Matrix::identity(6)),
+        ] {
+            assert_eq!(left.clone().mat_mul(right.clone()).unwrap(), a);
+            assert_eq!(left.mat_mul_mt(right).unwrap(), a);
+        }
+    }
+
+    #[test]
+    fn mat_mul_of_complex_matrices_does_not_conjugate() {
+        use num::complex::Complex64;
+        let i = Complex64::I;
+        let one = Complex64::ONE;
+        // [[i, 1]] * [[i], [1]] = i·i + 1·1 = 0, while a conjugated product would give 2.
+        let a = Matrix::new(1, 2, vec![i, one]).unwrap();
+        let b = Matrix::new(2, 1, vec![i, one]).unwrap();
+        assert_eq!(
+            a.clone().mat_mul(b.clone()).unwrap().elements(),
+            &[Complex64::ZERO]
+        );
+        assert_eq!(a.mat_mul_mt(b).unwrap().elements(), &[Complex64::ZERO]);
+    }
+
+    #[test]
+    fn mat_mul_errors_report_both_shapes() {
+        // Mismatches, including ones where a dimension is zero: 0 columns against 3 rows and
+        // 2 columns against 0 rows are still incompatible.
+        for ((m, p), (q, n)) in [
+            ((3, 3), (2, 3)),
+            ((2, 0), (3, 4)),
+            ((0, 2), (0, 2)),
+            ((1, 1), (0, 0)),
+        ] {
+            let a = Matrix::<i64>::zeros(m, p);
+            let b = Matrix::<i64>::zeros(q, n);
+            for err in [
+                a.clone().mat_mul(b.clone()).unwrap_err(),
+                a.clone().mat_mul_mt(b.clone()).unwrap_err(),
+            ] {
+                assert_eq!(
+                    err,
+                    TensorErrors::IncompatibleShapes {
+                        shape_1: shape![m, p],
+                        shape_2: shape![q, n],
+                        op: "mat_mul",
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn contract_mul_with_empty_trailing_dimensions() {
+        // The product's trailing dimensions come from `other`, so a zero there gives an empty
+        // product of the right shape, whatever else is in the shapes.
+        let cases = [
+            (shape![2, 3], shape![3, 0], shape![2, 0]),
+            (shape![2, 3], shape![3, 2, 0], shape![2, 2, 0]),
+            (shape![2, 0, 3], shape![3, 4], shape![2, 0, 4]),
+            (shape![0, 3], shape![3, 0], shape![0, 0]),
+        ];
+        for (left, right, expected) in cases {
+            let a = Tensor::<i64>::new(left.clone(), vec![1; left.0.iter().product()]).unwrap();
+            let b = Tensor::<i64>::new(right.clone(), vec![1; right.0.iter().product()]).unwrap();
+            let serial = a.clone().contract_mul(b.clone()).unwrap();
+            let mt = a.contract_mul_mt(b).unwrap();
+            assert_eq!(serial.shape(), expected);
+            assert_eq!(serial.len(), 0);
+            assert_eq!(mt, serial);
+        }
+    }
+
+    #[test]
+    fn contract_mul_of_rank_one_tensors() {
+        let v = Tensor::<i64>::new(shape![3], vec![1, 2, 3]).unwrap();
+        let w = Tensor::<i64>::new(shape![3], vec![4, 5, 6]).unwrap();
+        let m = Tensor::<i64>::new(shape![3, 2], vec![1, 2, 3, 4, 5, 6]).unwrap();
+        let mt = Tensor::<i64>::new(shape![2, 3], vec![1, 3, 5, 2, 4, 6]).unwrap();
+        let cases = [
+            // Vector by vector contracts to a rank-0 tensor: the inner product.
+            (
+                v.clone(),
+                w.clone(),
+                Tensor::new(shape![], vec![32]).unwrap(),
+            ),
+            // Vector by matrix and matrix by vector.
+            (v.clone(), m, Tensor::new(shape![2], vec![22, 28]).unwrap()),
+            (mt, v.clone(), Tensor::new(shape![2], vec![22, 28]).unwrap()),
+            // Empty vectors contract to zero.
+            (
+                Tensor::new(shape![0], vec![]).unwrap(),
+                Tensor::new(shape![0], vec![]).unwrap(),
+                Tensor::new(shape![], vec![0]).unwrap(),
+            ),
+        ];
+        for (a, b, expected) in cases {
+            assert_eq!(a.clone().contract_mul(b.clone()).unwrap(), expected);
+            assert_eq!(a.contract_mul_mt(b).unwrap(), expected);
+        }
     }
 
     #[test]
@@ -804,20 +1009,21 @@ mod noncommutative_mul_tests {
     }
 
     #[test]
-    fn mat_mul_alias_uses_contract_mul() {
-        // mat_mul / mat_mul_mt are thin aliases of contract_mul. Verify that
-        // they route through the same code for the non-commutative type so a
-        // future refactor that diverges them would be caught.
+    fn contract_mul_of_rank_two_tensors_matches_mat_mul() {
+        // `contract_mul` reshapes its operands into matrices and multiplies those, so on rank-2
+        // tensors it must agree with `mat_mul`, operand order included.
         let a = Matrix::<NC>::new(2, 3, vec![nc(1), nc(2), nc(3), nc(4), nc(5), nc(6)]).unwrap();
         let b = Matrix::<NC>::new(3, 2, vec![nc(7), nc(8), nc(9), nc(10), nc(11), nc(12)]).unwrap();
+        let ta = Tensor::new(shape![2, 3], a.elements().to_vec()).unwrap();
+        let tb = Tensor::new(shape![3, 2], b.elements().to_vec()).unwrap();
 
+        let product = a.clone().mat_mul(b.clone()).unwrap();
+        let contracted = ta.clone().contract_mul(tb.clone()).unwrap();
+        assert_eq!(contracted.elements(), product.elements());
+        let contracted_mt = ta.contract_mul_mt(tb).unwrap();
         assert_eq!(
-            a.clone().mat_mul(b.clone()).unwrap(),
-            a.clone().mat_mul(b.clone()).unwrap()
-        );
-        assert_eq!(
-            a.clone().mat_mul_mt(b.clone()).unwrap(),
-            a.clone().mat_mul_mt(b.clone()).unwrap()
+            contracted_mt.elements(),
+            a.mat_mul_mt(b).unwrap().elements()
         );
     }
 
