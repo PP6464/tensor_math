@@ -1,4 +1,9 @@
-# tensor_math
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/PP6464/tensor_math/main/assets/logo-dark.svg">
+    <img alt="tensor_math" src="https://raw.githubusercontent.com/PP6464/tensor_math/main/assets/logo-light.svg" width="480">
+  </picture>
+</h1>
 
 [![crates.io](https://img.shields.io/crates/v/tensor_math.svg)](https://crates.io/crates/tensor_math)
 [![docs.rs](https://img.shields.io/docsrs/tensor_math)](https://docs.rs/tensor_math)
