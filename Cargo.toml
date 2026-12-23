@@ -9,7 +9,7 @@ repository = "https://github.com/PP6464/tensor_math"
 readme = "README.md"
 keywords = ["tensor", "matrix", "linear-algebra", "fft", "svd"]
 categories = ["mathematics", "science"]
-exclude = ["profile/", ".github/"]
+exclude = ["profile/", ".github/", "assets/"]
 
 [dependencies]
 thiserror = "2.0.16"
